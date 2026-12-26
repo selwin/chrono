@@ -55,7 +55,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 **Goal**: Create sends a real invite with a working Meet link, and Delete cancels it.
 **Success Criteria**: An outside guest receives the invite and can join, and a forced timeout creates only one event.
 **Tests** (stubbed responses): request contents; 401, 403 and 429 rate limits, 409, timeout; Meet link pending, ready and failed; deleting a meeting, one already gone, and a failed delete.
-**Status**: Not Started
+**Status**: In Progress (3.1 to 3.3 built, not yet smoke tested; 3.4 not started, so real meetings have no Delete yet)
 
 | Step | Build | Smoke test |
 |---|---|---|
@@ -110,16 +110,17 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | `PlainMeetingParser` | The first `MeetingParser`, in plain Swift | Plain function |
 | `DateResolver` | Turns those words into a `EventDraft` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
 | `CalendarSync` | Loads each account's events through `CalendarAPI` and saves them as `CalendarEvent`s, and removes the ones that are gone | An in-memory database, and a `CalendarAPI` using the stubbed session |
-| `MeetingComposer` | Observable: holds the current draft, runs the parser, creates the meeting and saves the result | Given a parser, an in-memory database, and a `CalendarAPI` using the stubbed session |
+| `NewMeetingViewModel` | View model of the New Meeting form: holds the current draft, runs the parser, creates the meeting and saves the result | Given a parser, an in-memory database, and a `CalendarAPI` using the stubbed session |
 
+- **Lightweight MVVM.** `AGENTS.md` has the rules.
 - Use concrete types, and no dependency injection framework. The one protocol is `MeetingParser`, because it is the one part we expect to replace. Each type receives what it needs through its initializer.
 - **Follow Apple's SwiftData samples.** Models are singular nouns with no suffix. Views read them with `@Query`, so the main window and the menu bar window show the same meetings without a class in between.
 - **`CalendarEvent`, not `Meeting`.** To Google, a meeting is an event with guests and a Meet link, so one model will also fit other calendar events later. The screens still say "meeting".
 - **Nest a model's enums inside it**, as in `Account.State`. Call them `State`, not `Status`, even where Google says "status". This is our convention, not a SwiftData rule.
-- **Writes go through a class only when they involve more than SwiftData.** `AccountStore` keeps accounts in step with the Keychain, and `CalendarSync` and `MeetingComposer` talk to Google.
+- **Writes go through a class only when they involve more than SwiftData.** `AccountStore` keeps accounts in step with the Keychain, and `CalendarSync` and `NewMeetingViewModel` talk to Google.
 - **Rows check that their model still exists.** SwiftUI can redraw a row once more after its model is deleted, and reading a deleted model crashes.
-- **One shared `MeetingComposer`**, so both windows show the same draft.
-- **State lives outside the views from the start.** The menu bar window will close whenever you click elsewhere, so the draft is kept in `MeetingComposer` and sign-in runs in `GoogleAuth`. Moving them there in Stage 5 would mean rework.
+- **One shared `NewMeetingViewModel`**, so both windows show the same draft.
+- **State lives outside the views from the start.** The menu bar window will close whenever you click elsewhere, so the draft is kept in `NewMeetingViewModel` and sign-in runs in `GoogleAuth`. Moving them there in Stage 5 would mean rework.
 - **The Dock icon stays** after the menu bar window is added. Menu bar apps without a Dock icon are reported to have trouble opening other windows.
 - `GoogleAuth` runs on the main actor, because AppAuth's objects aren't built for Swift 6 concurrency.
 
@@ -130,7 +131,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 **Stored data**
 - SwiftData: one `Account` per connected account, and one `CalendarEvent` per meeting from Stage 3, in `~/Library/Application Support/com.selwin.chrono/chrono.store`. It isn't SwiftData's default file, because that one is shared by every app outside the sandbox.
 - Keychain: each account's sign-in tokens, under the same key as its `Account`: the provider and its permanent ID for the account, such as `google:1234`. Never put tokens in SwiftData, because its file isn't encrypted.
-- UserDefaults, from Stage 3: the last account used.
+- UserDefaults: the last account used.
 - Google Calendar is the source of truth for meetings. The saved copy is only for showing them quickly and offline, and can be loaded again at any time.
 
 ### Keeping an iPhone app possible
@@ -190,8 +191,8 @@ POST /calendar/v3/calendars/primary/events
 {
   "id": "<lowercase UUID without dashes>",
   "summary": "Project sync",
-  "start": {"dateTime": "2026-12-31T14:00:00", "timeZone": "Asia/Jakarta"},
-  "end":   {"dateTime": "2026-12-31T14:30:00", "timeZone": "Asia/Jakarta"},
+  "start": {"dateTime": "2026-12-31T14:00:00+07:00", "timeZone": "Asia/Jakarta"},
+  "end":   {"dateTime": "2026-12-31T14:30:00+07:00", "timeZone": "Asia/Jakarta"},
   "attendees": [{"email": "guest@example.com"}],
   "extendedProperties": {"private": {"createdBy": "meeting-invite-app"}},
   "conferenceData": {"createRequest": {
@@ -202,10 +203,12 @@ POST /calendar/v3/calendars/primary/events
 ```
 
 - **One screen**: the form shows everything that will be sent: the sending account, title, guests, day, time, duration and time zone. There is no separate review step. Nothing is sent until the user clicks Create or presses ⌘Return. Plain Return does nothing, so it can't send an invite by accident.
-- **No duplicates**: the draft keeps one `id`. After a timeout, fetch that `id` first, and create again only if Google returns 404. Don't rely on 409 alone: Google doesn't guarantee it will notice a repeated `id`. If a 409 does arrive, fetch the event.
-- **Locked while unconfirmed**: after a timeout the draft can't be edited until Try again settles it. Otherwise an edit could be lost to the version already sent.
+- **Times include the UTC offset**, because a local time happens twice when clocks go back.
+- **No duplicates**: the draft keeps one `id`. After a timeout, or any other failure where Google may have the event, such as a server error, fetch that `id` first, and create again only if Google returns 404. Don't rely on 409 alone: Google doesn't guarantee it will notice a repeated `id`. If a 409 does arrive, fetch the event.
+- **Locked while unconfirmed**: after a timeout the draft can't be edited until Try again settles it. Otherwise an edit could be lost to the version already sent. Discard Draft gives up on it, for when its account is gone.
 - **Other errors**: show the reason and keep the draft, so Try again works with the same `id`.
-- **Meet link**: while it is pending, fetch the event again after 1, 2, 4 and 8 seconds. If it fails, say so on the row. The invite itself has still been sent.
+- **Meet link**: while it is pending, fetch the event again after 1, 2, 4 and 8 seconds. If it is still pending after that, ask again the next time the window opens. If it fails, say so on the row. The invite itself has still been sent.
+- **Account removed meanwhile**: before sending, stop and keep the draft. After sending, say that the meeting is in Google Calendar but not in chrono.
 
 ## Deleting a meeting
 
@@ -312,7 +315,7 @@ struct EventDraft: Sendable {
 
 ### Swapping the parser
 
-- **To swap**: write a new type that conforms to `MeetingParser`, then change the one line where the app creates `MeetingComposer`.
+- **To swap**: write a new type that conforms to `MeetingParser`, then change the one line where the app creates `NewMeetingViewModel`.
 - **Shared check**: drop any day, time, duration, time zone or guest that isn't in the typed text, so no parser can invent one.
 - **Failure**: if a parser throws, the form opens with the whole line as the title.
 - **Slow parsers**: `parse` is async, so a model fits. Each keystroke cancels the previous preview.

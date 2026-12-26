@@ -1,0 +1,366 @@
+import Foundation
+import SwiftData
+import Testing
+
+extension GoogleTests {
+    @MainActor
+    final class NewMeetingViewModelTests {
+        private let container: ModelContainer
+        private let defaultsName = "chronoTests-\(UUID())"
+        private lazy var viewModel = makeViewModel()
+
+        init() throws {
+            container = try ModelContainer(
+                for: Account.self, CalendarEvent.self,
+                configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            CalendarEndpoint.install()
+        }
+
+        isolated deinit { UserDefaults().removePersistentDomain(forName: defaultsName) }
+
+        /// Its draft is ready to send.
+        private func makeViewModel(
+            accessToken: @escaping NewMeetingViewModel.AccessToken = { "token-\($0.email)" }
+        ) -> NewMeetingViewModel {
+            let viewModel = NewMeetingViewModel(
+                container: container, api: CalendarAPI(session: CalendarEndpoint.session()),
+                defaults: UserDefaults(suiteName: defaultsName)!, linkDelays: [.zero, .zero, .zero],
+                accessToken: accessToken)
+            viewModel.draft.title = "Sync"
+            viewModel.draft.guestText = "ana@example.com"
+            let tomorrow = Date.now.addingTimeInterval(86400)
+            viewModel.draft.day = viewModel.draft.calendar.dateComponents([.year, .month, .day], from: tomorrow)
+            viewModel.draft.time = DateComponents(hour: 14, minute: 0)
+            return viewModel
+        }
+
+        @discardableResult
+        private func addAccount(_ id: String, _ email: String, state: Account.State = .connected) -> Account {
+            let account = Account(provider: .google, externalID: id, email: email)
+            account.state = state
+            container.mainContext.insert(account)
+            return account
+        }
+
+        /// The account the form shows.
+        private func sender(of viewModel: NewMeetingViewModel) throws -> Account? {
+            let accounts = try container.mainContext.fetch(FetchDescriptor(sortBy: [SortDescriptor(\Account.email)]))
+            return viewModel.sender(from: accounts)
+        }
+
+        /// Clicks Create.
+        private func create() async throws {
+            await viewModel.create(from: try sender(of: viewModel)?.key)
+        }
+
+        private func events() throws -> [CalendarEvent] {
+            try container.mainContext.fetch(CalendarEvent.bySoonest)
+        }
+
+        @Test func createSavesGooglesReplyAndStartsANewDraft() async throws {
+            addAccount("1", "a@example.com")
+            let id = viewModel.draft.id
+            CalendarEndpoint.install(.event(title: "From Google"))
+
+            try await create()
+            #expect(viewModel.errorMessage == nil)
+            let event = try #require(try events().first)
+            #expect(event.key == "google:1:event1")
+            #expect(event.title == "From Google")
+            #expect(event.start == (try Date("2026-12-31T07:00:00Z", strategy: .iso8601)))
+            #expect(event.end == event.start.addingTimeInterval(1800))
+            #expect(event.guests == [CalendarEvent.Guest(email: "ana@example.com", response: .accepted)])
+            #expect(event.meetURL?.absoluteString == "https://meet.google.com/abc-defg-hij")
+            #expect(event.calendarURL != nil)
+            #expect(viewModel.draft.id != id)
+            #expect(viewModel.draft.title.isEmpty)
+        }
+
+        @Test(arguments: [
+            ("success", CalendarEvent.MeetState.ready, String?("https://meet.google.com/abc-defg-hij")),
+            ("failure", .failed, nil),
+        ])
+        func aPendingLinkIsFetchedUntilGoogleDecides(
+            result: String, state: CalendarEvent.MeetState, url: String?
+        ) async throws {
+            addAccount("1", "a@example.com")
+            // Being offline for one request doesn't end the wait.
+            CalendarEndpoint.install(
+                .event(meet: "pending"), .event(meet: "pending"), .failure(.notConnectedToInternet),
+                .event(meet: result))
+            try await create()
+            let event = try #require(try events().first)
+            #expect(event.meetState == .pending)
+
+            try await waitUntil { event.meetState != .pending }
+            #expect(event.meetState == state)
+            #expect(event.meetURL?.absoluteString == url)
+            #expect(CalendarEndpoint.methods == ["POST", "GET", "GET", "GET"])
+            #expect(CalendarEndpoint.requests.last?.url.path() == "/calendar/v3/calendars/primary/events/event1")
+        }
+
+        @Test func theVideoEntryPointIsUsedWithoutAHangoutLink() async throws {
+            addAccount("1", "a@example.com")
+            CalendarEndpoint.install(.event(hasHangoutLink: false))
+            try await create()
+            let event = try #require(try events().first)
+            #expect(event.meetState == .ready)
+            #expect(event.meetURL?.absoluteString == "https://meet.google.com/abc-defg-hij")
+        }
+
+        private func addMeeting(
+            _ id: String, from account: Account, endsIn seconds: TimeInterval = 3600,
+            meetState: CalendarEvent.MeetState = .pending
+        ) {
+            container.mainContext.insert(
+                CalendarEvent(
+                    account: account, externalID: id, title: id, start: .now,
+                    end: .now.addingTimeInterval(seconds), meetState: meetState))
+        }
+
+        @Test func pendingLinksAreCheckedAgainWithOneTokenPerAccount() async throws {
+            let account = addAccount("1", "a@example.com")
+            addMeeting("pending1", from: account)
+            addMeeting("pending2", from: account)
+            addMeeting("failed", from: account, meetState: .failed)
+            addMeeting("ended", from: account, endsIn: -60)
+            var tokens = 0
+            viewModel = makeViewModel { _ in
+                tokens += 1
+                return "token"
+            }
+            CalendarEndpoint.install(.event(), .event())
+            await viewModel.checkPendingLinks()
+
+            #expect(tokens == 1)
+            #expect(Set(CalendarEndpoint.requests.map(\.url.lastPathComponent)) == ["pending1", "pending2"])
+            #expect(try events().filter { $0.meetState == .ready }.count == 2)
+        }
+
+        @Test func removingAnAccountWhileItsLinkIsPendingDoesNotBringItBack() async throws {
+            let account = addAccount("1", "a@example.com")
+            addMeeting("pending", from: account)
+            try container.mainContext.save()
+            let reply = HeldReply()
+            CalendarEndpoint.install(.held(reply, .event()))
+            let check = Task { await viewModel.checkPendingLinks() }
+            try await reply.waitForRequest()
+            container.mainContext.delete(account)
+            try container.mainContext.save()
+            reply.release()
+            await check.value
+
+            #expect(try events().isEmpty)
+        }
+
+        /// Gives up after 5 seconds.
+        private func waitUntil(_ condition: () -> Bool) async throws {
+            for _ in 0..<500 where !condition() { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(condition())
+        }
+
+        @Test func theLastAccountUsedIsRememberedWhileItWorks() async throws {
+            addAccount("1", "a@example.com", state: .needsReconnect)
+            addAccount("2", "b@example.com")
+            let last = addAccount("3", "c@example.com")
+            #expect(try sender(of: viewModel)?.email == "b@example.com")
+
+            CalendarEndpoint.install(.event())
+            viewModel.pickedAccountKey = last.key
+            try await create()
+            #expect(CalendarEndpoint.requests.map(\.authorization) == ["Bearer token-c@example.com"])
+            #expect(try sender(of: makeViewModel())?.email == "c@example.com")
+
+            // The next draft on the same view model must not be stuck with it either.
+            last.state = .needsReconnect
+            #expect(try sender(of: viewModel)?.email == "b@example.com")
+        }
+
+        @Test func creatingNeedsAnAccount() async throws {
+            try await create()
+            #expect(viewModel.errorMessage?.contains("No account") == true)
+            #expect(CalendarEndpoint.requests.isEmpty)
+        }
+
+        /// The start can pass while the form is open.
+        @Test func aDraftThatExpiredIsNotSent() async throws {
+            addAccount("1", "a@example.com")
+            viewModel.draft.day = DateComponents(year: 2020, month: 1, day: 1)
+            try await create()
+            #expect(viewModel.errorMessage?.contains("Check the details") == true)
+            #expect(CalendarEndpoint.requests.isEmpty)
+        }
+
+        /// Text fields write back unchanged text when they get the focus.
+        @Test func onlyARealEditClearsTheError() async throws {
+            try await create()
+            let title = viewModel.draft.title
+            viewModel.draft.title = title
+            #expect(viewModel.errorMessage != nil)
+
+            viewModel.draft.title = "Edited"
+            #expect(viewModel.errorMessage == nil)
+        }
+
+        @Test func choosingAnotherSenderClearsTheError() async throws {
+            addAccount("1", "a@example.com")
+            let other = addAccount("2", "b@example.com")
+            CalendarEndpoint.install(.error(401))
+            try await create()
+            #expect(viewModel.errorMessage != nil)
+
+            viewModel.pickedAccountKey = other.key
+            #expect(viewModel.errorMessage == nil)
+        }
+
+        @Test(arguments: [
+            (CalendarEndpoint.Reply.error(401), "didn't accept the sign-in"),
+            (.error(403, reason: "rateLimitExceeded"), "too many requests"),
+            (.error(429), "too many requests"),
+            (.error(403, reason: "forbidden", message: "Not allowed."), "Not allowed."),
+            (.failure(.notConnectedToInternet), "couldn't be reached"),
+        ])
+        func aRefusedMeetingKeepsTheDraft(reply: CalendarEndpoint.Reply, reason: String) async throws {
+            addAccount("1", "a@example.com")
+            let id = viewModel.draft.id
+            CalendarEndpoint.install(reply, .event())
+            try await create()
+            #expect(viewModel.errorMessage?.contains(reason) == true)
+            #expect(viewModel.draft.id == id)
+            #expect(viewModel.state == .editing)
+            #expect(try events().isEmpty)
+
+            try await create()
+            #expect(viewModel.errorMessage == nil)
+            #expect(CalendarEndpoint.methods == ["POST", "POST"])
+            #expect(try events().count == 1)
+        }
+
+        @Test(arguments: [
+            CalendarEndpoint.Reply.failure(.timedOut), .failure(.networkConnectionLost), .error(503), .json(200, "{"),
+        ])
+        func anUnconfirmedMeetingIsLookedForBeforeCreatingIt(reply: CalendarEndpoint.Reply) async throws {
+            addAccount("1", "a@example.com")
+            let eventID = viewModel.draft.eventID
+            CalendarEndpoint.install(reply, .failure(.timedOut), .event())
+            try await create()
+            #expect(viewModel.state == .unconfirmed)
+            #expect(viewModel.errorMessage?.contains("couldn't confirm") == true)
+
+            // The check itself can fail too.
+            try await create()
+            #expect(viewModel.state == .unconfirmed)
+
+            try await create()
+            #expect(viewModel.state == .editing)
+            #expect(viewModel.errorMessage == nil)
+            #expect(CalendarEndpoint.methods == ["POST", "GET", "GET"])
+            #expect(CalendarEndpoint.requests.last?.url.lastPathComponent == eventID)
+            #expect(try events().count == 1)
+        }
+
+        @Test func aMeetingGoogleNeverReceivedIsCreatedWithTheSameID() async throws {
+            addAccount("1", "a@example.com")
+            CalendarEndpoint.install(.failure(.timedOut), .error(404), .event())
+            try await create()
+            try await create()
+            #expect(CalendarEndpoint.methods == ["POST", "GET", "POST"])
+            // Parsed, because JSONEncoder doesn't keep the keys in a steady order.
+            let sent = try [0, 2].map {
+                try JSONSerialization.jsonObject(with: CalendarEndpoint.requests[$0].body) as? NSDictionary
+            }
+            #expect(sent[0] != nil)
+            #expect(sent[0] == sent[1])
+            #expect(try events().count == 1)
+        }
+
+        @Test func aTakenIDIsFetchedInsteadOfFailing() async throws {
+            addAccount("1", "a@example.com")
+            CalendarEndpoint.install(.error(409), .event())
+            try await create()
+            #expect(viewModel.errorMessage == nil)
+            #expect(CalendarEndpoint.methods == ["POST", "GET"])
+            #expect(try events().count == 1)
+        }
+
+        @Test func theDebugMenuLosesOneResponse() async throws {
+            addAccount("1", "a@example.com")
+            viewModel.losesNextResponse = true
+            CalendarEndpoint.install(.event(), .event())
+            try await create()
+            #expect(viewModel.state == .unconfirmed)
+            #expect(!viewModel.losesNextResponse)
+
+            try await create()
+            #expect(CalendarEndpoint.methods == ["POST", "GET"])
+            #expect(try events().count == 1)
+        }
+
+        /// Asking another account would find nothing and create the meeting twice.
+        @Test func onlyTheSameAccountCanSettleAnUnconfirmedMeeting() async throws {
+            let account = addAccount("1", "a@example.com")
+            addAccount("2", "b@example.com")
+            CalendarEndpoint.install(.failure(.timedOut))
+            try await create()
+            container.mainContext.delete(account)
+            try container.mainContext.save()
+
+            try await create()
+            #expect(CalendarEndpoint.methods == ["POST"])
+            #expect(viewModel.errorMessage?.contains("discard the draft") == true)
+
+            viewModel.discardDraft()
+            #expect(viewModel.state == .editing)
+            #expect(viewModel.errorMessage == nil)
+            #expect(try sender(of: viewModel)?.email == "b@example.com")
+        }
+
+        @Test func anAccountGoogleRefusesIsNamed() async throws {
+            addAccount("1", "a@example.com")
+            viewModel = makeViewModel { account in
+                account.state = .needsReconnect
+                throw URLError(.userAuthenticationRequired)
+            }
+            try await create()
+            #expect(viewModel.errorMessage?.contains("a@example.com needs reconnecting") == true)
+            #expect(CalendarEndpoint.requests.isEmpty)
+        }
+
+        @Test func nothingIsSentFromAnAccountRemovedBeforeSending() async throws {
+            addAccount("1", "a@example.com")
+            viewModel = makeViewModel { [container] account in
+                container.mainContext.delete(account)
+                try container.mainContext.save()
+                return "token"
+            }
+            let id = viewModel.draft.id
+            try await create()
+            #expect(viewModel.errorMessage?.contains("account was removed") == true)
+            #expect(viewModel.state == .editing)
+            #expect(viewModel.draft.id == id)
+            #expect(CalendarEndpoint.requests.isEmpty)
+        }
+
+        @Test func aMeetingWhoseAccountWasRemovedWhileSendingIsReported() async throws {
+            let account = addAccount("1", "a@example.com")
+            try container.mainContext.save()
+            let reply = HeldReply()
+            CalendarEndpoint.install(.held(reply, .event()), .event())
+            let creation = Task { try await create() }
+            try await reply.waitForRequest()
+            container.mainContext.delete(account)
+            try container.mainContext.save()
+            reply.release()
+            try await creation.value
+            #expect(viewModel.errorMessage?.contains("is in Google Calendar") == true)
+            #expect(try events().isEmpty)
+
+            // Connecting the account again saves the meeting without sending it twice.
+            addAccount("1", "a@example.com")
+            try await create()
+            #expect(CalendarEndpoint.methods == ["POST", "GET"])
+            #expect(viewModel.errorMessage == nil)
+            #expect(try events().count == 1)
+        }
+    }
+}

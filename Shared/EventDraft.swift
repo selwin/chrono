@@ -1,8 +1,7 @@
 import Foundation
 
 /// What the form edits. Day and time are separate because either can be missing.
-struct EventDraft: Sendable {
-    /// Becomes the Google event ID.
+struct EventDraft: Equatable, Sendable {
     let id = UUID()
     var title = ""
     /// As typed, so an unfinished address isn't lost.
@@ -13,6 +12,9 @@ struct EventDraft: Sendable {
     var time: DateComponents?
     var minutes = 30
     var timeZone = TimeZone.current
+
+    /// Google allows only lowercase letters up to v, and digits.
+    var eventID: String { id.uuidString.lowercased().replacingOccurrences(of: "-", with: "") }
 
     /// Each address once, even if it was typed twice.
     var guests: [String] {

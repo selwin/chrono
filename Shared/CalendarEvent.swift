@@ -32,6 +32,17 @@ final class CalendarEvent {
         self.meetURL = meetURL
         self.calendarURL = calendarURL
     }
+
+    convenience init(account: Account, event: CalendarAPI.EventResponse) {
+        self.init(
+            account: account, externalID: event.id, title: event.summary ?? "(No title)",
+            start: event.start.dateTime, end: event.end.dateTime,
+            guests: (event.attendees ?? []).map {
+                Guest(email: $0.email, response: $0.responseStatus.flatMap(Guest.Response.init) ?? .needsAction)
+            },
+            state: event.status.flatMap(State.init) ?? .confirmed, meetState: MeetState(event),
+            meetURL: event.meetURL, calendarURL: event.htmlLink)
+    }
 }
 
 extension CalendarEvent {
@@ -47,6 +58,19 @@ extension CalendarEvent {
         case pending
         case ready
         case failed
+
+        /// Nil if Google neither has a link nor is making one, as when a Workspace turns Meet off.
+        init?(_ event: CalendarAPI.EventResponse) {
+            if event.meetURL != nil {
+                self = .ready
+                return
+            }
+            switch event.conferenceData?.createRequest?.status?.statusCode {
+            case "pending": self = .pending
+            case "failure": self = .failed
+            default: return nil
+            }
+        }
     }
 
     struct Guest: Codable, Hashable {
@@ -61,6 +85,9 @@ extension CalendarEvent {
             case tentative
         }
     }
+
+    /// Google's ID, the last part of `key`.
+    var externalID: String { String(key[(key.lastIndex(of: ":").map(key.index(after:)) ?? key.startIndex)...]) }
 
     /// Soonest first. The key keeps meetings that start together in a steady order.
     static var bySoonest: FetchDescriptor<CalendarEvent> {

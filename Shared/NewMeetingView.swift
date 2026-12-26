@@ -1,51 +1,77 @@
+import SwiftData
 import SwiftUI
 
 struct NewMeetingView: View {
-    @Bindable var composer: MeetingComposer
+    @Bindable var viewModel: NewMeetingViewModel
+    @Query(sort: \Account.email) private var accounts: [Account]
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let errors = composer.draft.errors()
+        let errors = viewModel.draft.errors()
+        let accountKey = viewModel.sender(from: accounts)?.key
         NavigationStack {
             MeetingForm(
-                draft: $composer.draft, errors: errors, senderEmail: composer.sender?.email,
-                errorMessage: composer.errorMessage
+                draft: $viewModel.draft,
+                accountKey: Binding(get: { accountKey }, set: { viewModel.pickedAccountKey = $0 }),
+                accounts: accounts, errors: errors, errorMessage: viewModel.errorMessage
             )
+            .disabled(viewModel.state != .editing)
             .navigationTitle("New Meeting")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }
                 }
+                if viewModel.state == .unconfirmed {
+                    ToolbarItem(placement: .destructiveAction) {
+                        Button("Discard Draft", role: .destructive) { viewModel.discardDraft() }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button {
-                        if composer.create() { dismiss() }
+                        Task { await viewModel.create(from: accountKey) }
                     } label: {
-                        HStack(spacing: 6) {
-                            Text("Create")
-                            Text("⌘↩").opacity(0.6)
+                        if viewModel.state == .creating {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            HStack(spacing: 6) {
+                                Text(createTitle)
+                                Text("⌘↩").opacity(0.6)
+                            }
                         }
                     }
-                    .accessibilityLabel("Create")
+                    .accessibilityLabel(viewModel.state == .creating ? "Creating" : createTitle)
                     // Plain Return in a text field would send the invite by accident.
                     .keyboardShortcut(.return, modifiers: .command)
-                    .disabled(!errors.isEmpty)
+                    // The start may pass before an unconfirmed meeting is settled.
+                    .disabled(viewModel.state == .creating || viewModel.state == .editing && !errors.isEmpty)
                 }
             }
         }
         .frame(minWidth: 460, minHeight: 440)
+        // A new draft means this one was created or discarded, even if the form was reopened meanwhile.
+        .onChange(of: viewModel.draft.id) { dismiss() }
     }
+
+    private var createTitle: String { viewModel.state == .unconfirmed ? "Try Again" : "Create" }
 }
 
 private struct MeetingForm: View {
     @Binding var draft: EventDraft
+    @Binding var accountKey: String?
+    let accounts: [Account]
     let errors: Set<EventDraft.Error>
-    let senderEmail: String?
     let errorMessage: String?
 
     var body: some View {
         Form {
             Section {
-                LabeledContent("From", value: senderEmail ?? "No connected account")
+                Picker("From", selection: $accountKey) {
+                    if accountKey == nil { Text("No connected account").tag(String?.none) }
+                    ForEach(accounts) { account in
+                        Text(account.state == .needsReconnect ? "\(account.email) (needs reconnecting)" : account.email)
+                            .tag(Optional(account.key))
+                    }
+                }
                 TextField("Title", text: $draft.title)
                 TextField("Guests", text: $draft.guestText, prompt: Text("Email addresses, separated by commas"))
             } footer: {
@@ -81,11 +107,16 @@ private struct MeetingForm: View {
             }
             Section {
             } footer: {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let errorMessage { ErrorText(errorMessage) }
-                    Text("Sample data: this only adds a row to the list. Nobody is emailed.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                if let errorMessage {
+                    ErrorText(errorMessage)
+                } else {
+                    Text(
+                        draft.guests.isEmpty
+                            ? "Create adds this to your Google Calendar."
+                            : "Create adds this to your Google Calendar and emails the guests."
+                    )
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         }

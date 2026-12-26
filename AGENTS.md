@@ -1,0 +1,22 @@
+# Architecture
+
+chrono uses lightweight MVVM: SwiftUI views, a few `@Observable` view models, and services.
+
+| Layer | What goes there | Examples |
+|---|---|---|
+| View | Layout, and small state only that view needs, in `@State` | `NewMeetingView`, `MeetingsView` |
+| View model | Validation, async work, or state that must outlive the view | `NewMeetingViewModel` |
+| Service | Google, the Keychain, and writes that involve more than SwiftData | `CalendarAPI`, `GoogleAuth`, `AccountStore` |
+| Model | Saved data, as SwiftData `@Model` classes | `Account`, `CalendarEvent` |
+
+- **Add a view model only when a view needs one**, not one per view. Name it after its view, with the `ViewModel` suffix.
+- **View models are `@MainActor @Observable` classes.** Don't use `ObservableObject`, `@Published` or `@StateObject`.
+- **Whatever must outlive a view can't be owned by it.** `ChronoApp` owns `NewMeetingViewModel`, so closing the form loses neither the draft nor a request in progress.
+- **Views read saved data with `@Query`**, not through a view model.
+- **Services don't know about views or view models.** `CalendarAPI` returns plain structs, never SwiftData models.
+- **Pass dependencies through initializers.** Use `@Environment` only for what SwiftUI provides, such as `dismiss`.
+- **Use async/await**, not Combine.
+
+`GoogleAuth` is an exception: it is a service that also holds the Accounts screen's state.
+
+`IMPLEMENTATION_PLAN.md` describes each type and the decisions behind it. The commands are in `README.md`.

@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// Serialized because its suites share `TokenEndpoint`.
+/// Serialized because its suites share `TokenEndpoint` and `CalendarEndpoint`.
 @Suite(.serialized) struct GoogleTests {}
 
 extension GoogleTests {

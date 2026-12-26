@@ -1,0 +1,78 @@
+import Foundation
+import Testing
+
+extension GoogleTests {
+    struct CalendarAPITests {
+        private let api = CalendarAPI(session: CalendarEndpoint.session())
+
+        private func payload(zone: String, day: DateComponents, hour: Int) throws -> CalendarAPI.EventPayload {
+            var draft = EventDraft()
+            draft.title = " Sync "
+            draft.guestText = "ana@example.com"
+            draft.day = day
+            draft.time = DateComponents(hour: hour, minute: 30)
+            draft.timeZone = try #require(TimeZone(identifier: zone))
+            return try #require(CalendarAPI.getEventPayload(draft))
+        }
+
+        @Test func createSendsTheWholeMeeting() async throws {
+            CalendarEndpoint.install(.event())
+            let payload = try payload(
+                zone: "Asia/Jakarta", day: DateComponents(year: 2026, month: 12, day: 31), hour: 14)
+            _ = await api.createEvent(payload, accessToken: "token")
+
+            let request = try #require(CalendarEndpoint.requests.first)
+            #expect(request.method == "POST")
+            #expect(
+                request.url.absoluteString
+                    == "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+                    + "?conferenceDataVersion=1&sendUpdates=all")
+            #expect(request.authorization == "Bearer token")
+            #expect(payload.id.wholeMatch(of: /[a-v0-9]{32}/) != nil)
+            let expected: NSDictionary = [
+                "id": payload.id,
+                "summary": "Sync",
+                "start": ["dateTime": "2026-12-31T14:30:00+07:00", "timeZone": "Asia/Jakarta"],
+                "end": ["dateTime": "2026-12-31T15:00:00+07:00", "timeZone": "Asia/Jakarta"],
+                "attendees": [["email": "ana@example.com"]],
+                "extendedProperties": ["private": ["createdBy": "meeting-invite-app"]],
+                "conferenceData": [
+                    "createRequest": [
+                        "requestId": payload.id, "conferenceSolutionKey": ["type": "hangoutsMeet"],
+                    ]
+                ],
+            ]
+            #expect(try JSONSerialization.jsonObject(with: request.body) as? NSDictionary == expected)
+        }
+
+        @Test(arguments: [
+            (CalendarEndpoint.Reply.error(400), false, Int?(400)),
+            (.failure(.notConnectedToInternet), false, nil),
+            (.error(503), true, 503),
+            (.failure(.timedOut), true, nil),
+            (.json(200, "{"), true, nil),
+            // The stub then fails the lookup.
+            (.error(409), true, 409),
+        ])
+        func aFailedCreateSaysWhetherTheEventMayExist(
+            reply: CalendarEndpoint.Reply, mayExist: Bool, status: Int?
+        ) async throws {
+            CalendarEndpoint.install(reply)
+            let payload = try payload(
+                zone: "Asia/Jakarta", day: DateComponents(year: 2026, month: 12, day: 31), hour: 14)
+            switch await api.createEvent(payload, accessToken: "token") {
+            case .created: Issue.record("Nothing was created")
+            case .notCreated(let response): #expect(!mayExist && response?.status == status)
+            case .unconfirmed(let response): #expect(mayExist && response?.status == status)
+            }
+        }
+
+        /// New York's clocks go back from 02:00 to 01:00 on 1 November 2026, so 01:00 happens twice.
+        @Test func theEndKeepsItsPlaceWhenClocksGoBack() throws {
+            let payload = try payload(
+                zone: "America/New_York", day: DateComponents(year: 2026, month: 11, day: 1), hour: 1)
+            #expect(payload.start.dateTime == "2026-11-01T01:30:00-04:00")
+            #expect(payload.end.dateTime == "2026-11-01T01:00:00-05:00")
+        }
+    }
+}
