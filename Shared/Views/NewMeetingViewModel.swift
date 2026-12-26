@@ -31,6 +31,7 @@ final class NewMeetingViewModel {
     private let api: CalendarAPI
     private let defaults: UserDefaults
     private let linkDelays: [Duration]
+    private let onCreate: @MainActor (_ accountKey: String) -> Void
     private let getAccessToken: GetAccessToken
 
     private static let lastSenderKey = "lastSenderKey"
@@ -38,12 +39,14 @@ final class NewMeetingViewModel {
     init(
         container: ModelContainer, api: CalendarAPI = CalendarAPI(), defaults: UserDefaults = .standard,
         linkDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)],
+        onCreate: @escaping @MainActor (_ accountKey: String) -> Void = { _ in },
         getAccessToken: @escaping GetAccessToken
     ) {
         self.container = container
         self.api = api
         self.defaults = defaults
         self.linkDelays = linkDelays
+        self.onCreate = onCreate
         self.getAccessToken = getAccessToken
     }
 
@@ -115,6 +118,7 @@ final class NewMeetingViewModel {
             }
             defaults.set(accountKey, forKey: Self.lastSenderKey)
             startNewDraft()
+            onCreate(accountKey)
         } catch {
             // Try Again finds the event and saves it then.
             state = .unconfirmed

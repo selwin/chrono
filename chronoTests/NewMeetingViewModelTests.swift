@@ -8,6 +8,7 @@ extension GoogleTests {
         private let container: ModelContainer
         private let defaultsName = "chronoTests-\(UUID())"
         private lazy var viewModel = makeViewModel()
+        private var createdFrom: [String] = []
 
         init() throws {
             container = try ModelContainer(
@@ -25,6 +26,7 @@ extension GoogleTests {
             let viewModel = NewMeetingViewModel(
                 container: container, api: CalendarAPI(session: CalendarEndpoint.session()),
                 defaults: UserDefaults(suiteName: defaultsName)!, linkDelays: [.zero, .zero, .zero],
+                onCreate: { [unowned self] in createdFrom.append($0) },
                 getAccessToken: getAccessToken)
             viewModel.draft.title = "Sync"
             viewModel.draft.guestText = "ana@example.com"
@@ -74,6 +76,7 @@ extension GoogleTests {
             #expect(event.calendarURL != nil)
             #expect(viewModel.draft.id != id)
             #expect(viewModel.draft.title.isEmpty)
+            #expect(createdFrom == ["google:1"])
         }
 
         @Test(arguments: [

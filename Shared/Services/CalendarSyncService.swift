@@ -16,12 +16,27 @@ final class CalendarSyncService {
         self.getAccessToken = getAccessToken
     }
 
+    /// Syncs now and after every `interval`, until its task is cancelled.
+    func syncRepeatedly(every interval: Duration = .seconds(60)) async {
+        while !Task.isCancelled {
+            await syncAccounts()
+            try? await Task.sleep(for: interval)
+        }
+    }
+
     /// An account that fails keeps its saved meetings.
     func syncAccounts() async {
         let accounts = (try? container.mainContext.fetch(FetchDescriptor<Account>())) ?? []
         // Separate, so one account can't hold back the others.
         let tasks = accounts.map(syncTask)
         for task in tasks { _ = await task.result }
+    }
+
+    /// Starts after any running sync, which may have asked Google before the latest change.
+    func syncAgain(_ accountKey: String) async {
+        _ = await syncTasks[accountKey]?.result
+        guard let account = try? container.mainContext.account(accountKey) else { return }
+        _ = await syncTask(for: account).result
     }
 
     /// Joins the account's sync if one is running.

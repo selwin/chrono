@@ -9,6 +9,14 @@ chrono uses lightweight MVVM: SwiftUI views, a few `@Observable` view models, an
 | Service | Google, the Keychain, and writes that involve more than SwiftData | `CalendarAPI`, `GoogleAuth`, `AccountStore` |
 | Model | Saved data, as SwiftData `@Model` classes | `Account`, `CalendarEvent` |
 
+`Shared` has a folder for each kind of file:
+
+- `Views`: screens, each next to its view model
+- `Models`: saved data, plain data such as `EventDraft`, sample data and SwiftData helpers
+- `Services`: the services and their helpers, such as `GoogleClient` and `AccessToken`
+
+## Rules
+
 - **Add a view model only when a view needs one**, not one per view. Name it after its view, with the `ViewModel` suffix.
 - **View models are `@MainActor @Observable` classes.** Don't use `ObservableObject`, `@Published` or `@StateObject`.
 - **Whatever must outlive a view can't be owned by it.** `ChronoApp` owns `NewMeetingViewModel`, so closing the form loses neither the draft nor a request in progress.

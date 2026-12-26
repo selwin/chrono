@@ -68,7 +68,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 **Goal**: The list shows what Google Calendar says now. **This is the first version worth using daily.**
 **Success Criteria**: A time change, a guest reply and a cancellation made in Google Calendar each appear within 60 seconds while the window is open.
 **Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works; loading twice adds no duplicates; events Google no longer returns are removed, but not after a failed load; a meeting deleted in chrono does not come back; removing an account removes its events.
-**Status**: In Progress (4.1 built, not yet smoke tested)
+**Status**: In Progress (4.1 and 4.2 built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
@@ -209,7 +209,7 @@ POST /calendar/v3/calendars/primary/events
 - **No duplicates**: the draft keeps one `id`. After a timeout, or any other failure where Google may have the event, such as a server error, fetch that `id` first, and create again only if Google returns 404. Don't rely on 409 alone: Google doesn't guarantee it will notice a repeated `id`. If a 409 does arrive, fetch the event.
 - **Locked while unconfirmed**: after a timeout the draft can't be edited until Try again settles it. Otherwise an edit could be lost to the version already sent. Discard Draft gives up on it, for when its account is gone.
 - **Other errors**: show the reason and keep the draft, so Try again works with the same `id`.
-- **Meet link**: while it is pending, fetch the event again after 1, 2, 4 and 8 seconds. If it is still pending after that, ask again the next time the window opens. If it fails, say so on the row. The invite itself has still been sent.
+- **Meet link**: while it is pending, fetch the event again after 1, 2, 4 and 8 seconds. If it is still pending after that, the next refresh brings it, and opening the window asks again. If it fails, say so on the row. The invite itself has still been sent.
 - **Account removed meanwhile**: before sending, stop and keep the draft. After sending, say that the meeting is in Google Calendar but not in chrono.
 
 ## Deleting a meeting
@@ -232,7 +232,7 @@ GET /calendar/v3/calendars/primary/events
 ```
 
 - Load each account's pages until Google stops returning `nextPageToken`. Sort the saved meetings with `@Query`, because Google sorts by start time only when `singleEvents` is on.
-- Run one load per account at a time. A refresh during a load waits for that load, because an older answer arriving last would overwrite newer data.
+- Run one load per account at a time. A refresh during a load waits for that load, because an older answer arriving last would overwrite newer data. After creating a meeting, load its account once more when that load ends, because it may have started before the meeting existed.
 - The tag means meetings also appear on another Mac signed in to the same account.
 - Refreshing stops when no chrono window is open.
 - Cancelled meetings are marked "Cancelled" until Google removes them or they leave the 24-hour window.
