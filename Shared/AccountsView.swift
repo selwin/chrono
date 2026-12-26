@@ -60,7 +60,7 @@ struct AccountsView: View {
 
     private func status(of account: Account) -> String {
         switch account.state {
-        case .connected: account.type.name
+        case .connected: account.provider.name
         case .needsReconnect: "Needs reconnecting. \(account.errorDescription ?? "")"
         case .checkFailed: "Couldn't check this account. \(account.errorDescription ?? "")"
         }

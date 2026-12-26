@@ -22,15 +22,17 @@ final class AccountStore {
 
     /// Updates an existing account itself, because inserting another with the same key
     /// would reset its other fields.
-    func save(type: AccountType, externalID: String, email: String, tokens: Data) throws {
-        let key = Account.key(type, externalID)
+    func save(provider: Account.Provider, externalID: String, email: String, tokens: Data) throws {
+        let key = Account.key(provider, externalID)
         try keychain.save(tokens, for: key)
         if let account = try account(key) {
             account.email = email
             account.connectedAt = .now
-            try setState(.connected, for: account)
+            account.state = .connected
+            account.errorCode = nil
+            account.errorDescription = nil
         } else {
-            context.insert(Account(type: type, externalID: externalID, email: email))
+            context.insert(Account(provider: provider, externalID: externalID, email: email))
         }
         try saveContext()
     }
@@ -39,12 +41,12 @@ final class AccountStore {
         try context.fetch(FetchDescriptor(predicate: #Predicate { $0.key == key })).first
     }
 
-    func accounts(of type: AccountType) throws -> [Account] {
-        try context.fetch(FetchDescriptor(predicate: #Predicate { $0.type == type }))
+    func accounts(of provider: Account.Provider) throws -> [Account] {
+        try context.fetch(FetchDescriptor(predicate: #Predicate { $0.provider == provider }))
     }
 
     func setState(
-        _ state: AccountState, errorCode: String? = nil, errorDescription: String? = nil, for account: Account
+        _ state: Account.State, errorCode: String? = nil, errorDescription: String? = nil, for account: Account
     ) throws {
         guard (account.state, account.errorCode, account.errorDescription) != (state, errorCode, errorDescription)
         else { return }
