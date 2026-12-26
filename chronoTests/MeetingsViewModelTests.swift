@@ -21,7 +21,7 @@ extension GoogleTests {
         }
 
         private func makeViewModel(
-            getAccessToken: @escaping MeetingsViewModel.GetAccessToken = { _ in "token" }
+            getAccessToken: @escaping GetAccessToken = { _, _ in "token" }
         ) -> MeetingsViewModel {
             MeetingsViewModel(
                 container: container, api: CalendarAPI(session: CalendarEndpoint.session()),
@@ -56,7 +56,7 @@ extension GoogleTests {
         }
 
         @Test func anAccountGoogleRefusesIsNamed() async throws {
-            let viewModel = makeViewModel { account in
+            let viewModel = makeViewModel { account, _ in
                 account.state = .needsReconnect
                 throw URLError(.userAuthenticationRequired)
             }

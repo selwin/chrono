@@ -20,7 +20,7 @@ extension GoogleTests {
 
         /// Its draft is ready to send.
         private func makeViewModel(
-            getAccessToken: @escaping NewMeetingViewModel.GetAccessToken = { "token-\($0.email)" }
+            getAccessToken: @escaping GetAccessToken = { account, _ in "token-\(account.email)" }
         ) -> NewMeetingViewModel {
             let viewModel = NewMeetingViewModel(
                 container: container, api: CalendarAPI(session: CalendarEndpoint.session()),
@@ -125,7 +125,7 @@ extension GoogleTests {
             addMeeting("failed", from: account, meetState: .failed)
             addMeeting("ended", from: account, endsIn: -60)
             var tokens = 0
-            viewModel = makeViewModel { _ in
+            viewModel = makeViewModel { _, _ in
                 tokens += 1
                 return "token"
             }
@@ -205,7 +205,7 @@ extension GoogleTests {
         @Test func choosingAnotherSenderClearsTheError() async throws {
             addAccount("1", "a@example.com")
             let other = addAccount("2", "b@example.com")
-            CalendarEndpoint.install(.error(401))
+            CalendarEndpoint.install(.error(429))
             try await create()
             #expect(viewModel.errorMessage != nil)
 
@@ -214,8 +214,7 @@ extension GoogleTests {
         }
 
         @Test(arguments: [
-            (CalendarEndpoint.Reply.error(401), "didn't accept the sign-in"),
-            (.error(403, reason: "rateLimitExceeded"), "too many requests"),
+            (CalendarEndpoint.Reply.error(403, reason: "rateLimitExceeded"), "too many requests"),
             (.error(429), "too many requests"),
             (.error(403, reason: "forbidden", message: "Not allowed."), "Not allowed."),
             (.failure(.notConnectedToInternet), "couldn't be reached"),
@@ -234,6 +233,15 @@ extension GoogleTests {
             #expect(viewModel.errorMessage == nil)
             #expect(CalendarEndpoint.methods == ["POST", "POST"])
             #expect(try events().count == 1)
+        }
+
+        @Test func aRefusedSignInIsReportedAfterASecondTry() async throws {
+            addAccount("1", "a@example.com")
+            CalendarEndpoint.install(.error(401), .error(401))
+            try await create()
+            #expect(viewModel.errorMessage?.contains("didn't accept the sign-in") == true)
+            #expect(viewModel.state == .editing)
+            #expect(CalendarEndpoint.methods == ["POST", "POST"])
         }
 
         @Test(arguments: [
@@ -317,7 +325,7 @@ extension GoogleTests {
 
         @Test func anAccountGoogleRefusesIsNamed() async throws {
             addAccount("1", "a@example.com")
-            viewModel = makeViewModel { account in
+            viewModel = makeViewModel { account, _ in
                 account.state = .needsReconnect
                 throw URLError(.userAuthenticationRequired)
             }
@@ -328,7 +336,7 @@ extension GoogleTests {
 
         @Test func nothingIsSentFromAnAccountRemovedBeforeSending() async throws {
             addAccount("1", "a@example.com")
-            viewModel = makeViewModel { [container] account in
+            viewModel = makeViewModel { [container] account, _ in
                 container.mainContext.delete(account)
                 try container.mainContext.save()
                 return "token"

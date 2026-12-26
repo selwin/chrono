@@ -32,9 +32,9 @@ struct ChronoApp: App {
             return try await BrowserSignIn().signIn(client, email: email)
         }
         self.auth = auth
-        calendarSync = CalendarSyncService(container: container, getAccessToken: auth.refreshAccessToken)
-        meetingsViewModel = MeetingsViewModel(container: container, getAccessToken: auth.refreshAccessToken)
-        newMeeting = NewMeetingViewModel(container: container, getAccessToken: auth.refreshAccessToken)
+        calendarSync = CalendarSyncService(container: container, getAccessToken: auth.getAccessToken)
+        meetingsViewModel = MeetingsViewModel(container: container, getAccessToken: auth.getAccessToken)
+        newMeeting = NewMeetingViewModel(container: container, getAccessToken: auth.getAccessToken)
     }
 
     var body: some Scene {

@@ -4,8 +4,6 @@ import SwiftData
 /// Keeps the saved meetings in step with Google Calendar.
 @MainActor
 final class CalendarSyncService {
-    typealias GetAccessToken = @MainActor (Account) async throws -> String
-
     /// By account key. Shared, because an older sync could finish last and overwrite a newer one.
     private var syncTasks: [String: Task<Void, any Error>] = [:]
     private let container: ModelContainer
@@ -42,9 +40,10 @@ final class CalendarSyncService {
         // The account can be removed while Google answers, so only these are used after that.
         let accountKey = account.key
         let initialEventKeys = Set(account.events.map(\.key))
-        let accessToken = try await getAccessToken(account)
         let endTimeCutoff = Date.now.addingTimeInterval(-24 * 60 * 60)
-        let events = try await api.listEvents(endingAfter: endTimeCutoff, accessToken: accessToken)
+        let events = try await withAccessToken(for: account, from: getAccessToken) {
+            try await api.listEvents(endingAfter: endTimeCutoff, accessToken: $0)
+        }
         guard let account = try container.mainContext.account(accountKey) else { return }
         try save(events, to: account, initialEventKeys: initialEventKeys)
     }

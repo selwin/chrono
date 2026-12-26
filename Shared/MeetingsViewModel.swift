@@ -5,8 +5,6 @@ import SwiftData
 /// Deletes meetings outside the view, so closing the window doesn't interrupt it.
 @MainActor @Observable
 final class MeetingsViewModel {
-    typealias GetAccessToken = @MainActor (Account) async throws -> String
-
     /// Meetings with a delete in progress.
     private(set) var deletingKeys: Set<String> = []
     private(set) var errorMessage: String?
@@ -28,7 +26,9 @@ final class MeetingsViewModel {
         let (key, eventID, title, accountKey) = (event.key, event.externalID, event.title, account.key)
         defer { deletingKeys.remove(key) }
         do {
-            try await api.deleteEvent(id: eventID, accessToken: try await getAccessToken(account))
+            try await withAccessToken(for: account, from: getAccessToken) {
+                try await api.deleteEvent(id: eventID, accessToken: $0)
+            }
             try removeLocalEvent(key)
         } catch {
             let account = try? container.mainContext.account(accountKey)

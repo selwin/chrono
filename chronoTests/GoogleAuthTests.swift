@@ -24,10 +24,11 @@ extension GoogleTests {
         @discardableResult
         private func connect(
             _ id: String, _ email: String, to store: AccountStore, reconnecting account: Account? = nil,
-            scope: String = GoogleStub.allScopes, refreshToken: String? = nil
+            scope: String = GoogleStub.allScopes, refreshToken: String? = nil, expiresIn: Int = 3600
         ) async -> GoogleAuth {
             let auth = GoogleAuth(client: GoogleStub.client, store: store) { _, _ in
-                GoogleStub.authState(id: id, email: email, scope: scope, refreshToken: refreshToken)
+                GoogleStub.authState(
+                    id: id, email: email, scope: scope, refreshToken: refreshToken, expiresIn: expiresIn)
             }
             await auth.connect(reconnecting: account)
             return auth
@@ -204,6 +205,51 @@ extension GoogleTests {
 
             // Only a refresh in progress is shared.
             #expect(try await auth.refreshAccessToken(for: budi) == "new2")
+        }
+
+        @Test func getAccessTokenReusesTheSavedTokenUntilTenMinutesBeforeItExpires() async throws {
+            let store = try openStore()
+            TokenEndpoint.install { _ in
+                (200, GoogleStub.tokenBody(id: "1", email: "budi@example.com", accessToken: "new"))
+            }
+
+            let auth = await connect("1", "budi@example.com", to: store, expiresIn: 11 * 60)
+            let budi = try #require(try store.account("google:1"))
+            #expect(try await auth.getAccessToken(for: budi) == "access-1")
+
+            await connect("1", "budi@example.com", to: store, expiresIn: 9 * 60)
+            #expect(try await auth.getAccessToken(for: budi) == "new")
+            // The new one is saved and reused too.
+            TokenEndpoint.install { _ in nil }
+            #expect(try await auth.getAccessToken(for: budi) == "new")
+        }
+
+        @Test func getAccessTokenReplacesATokenThatMayNotWork() async throws {
+            let store = try openStore()
+            let auth = await connect("1", "budi@example.com", to: store)
+            let budi = try #require(try store.account("google:1"))
+            let reply = HeldReply()
+            TokenEndpoint.install { _ in
+                reply.hold()
+                return (200, GoogleStub.tokenBody(id: "1", email: "budi@example.com", accessToken: "new"))
+            }
+            let replacement = Task { try await auth.getAccessToken(for: budi, rejectedToken: "access-1") }
+            try await reply.waitForRequest()
+            // Immediate, so it asks before the replacement arrives.
+            let meanwhile = Task.immediate { try await auth.getAccessToken(for: budi) }
+            reply.release()
+            #expect(try await replacement.value == "new")
+            #expect(try await meanwhile.value == "new")
+
+            // Another request already replaced the rejected one.
+            TokenEndpoint.install { _ in
+                (200, GoogleStub.tokenBody(id: "1", email: "budi@example.com", accessToken: "newer"))
+            }
+            #expect(try await auth.getAccessToken(for: budi, rejectedToken: "access-1") == "new")
+
+            try store.setState(.checkFailed, for: budi)
+            #expect(try await auth.getAccessToken(for: budi) == "newer")
+            #expect(budi.state == .connected)
         }
 
         @Test func removingAnAccountDuringItsCheckDoesNotBringItBack() async throws {

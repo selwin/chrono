@@ -8,8 +8,9 @@ enum GoogleStub {
     static let client = GoogleClient(id: "client-id", secret: "client-secret")
     static let allScopes = "openid https://www.googleapis.com/auth/userinfo.email \(GoogleClient.calendarScope)"
 
-    static func tokenReply(id: String, email: String, scope: String = allScopes, nonce: String? = nil) -> [String: Any]
-    {
+    static func tokenReply(
+        id: String, email: String, scope: String = allScopes, nonce: String? = nil, expiresIn: Int = 3600
+    ) -> [String: Any] {
         let now = Int(Date.now.timeIntervalSince1970)
         var claims: [String: Any] = [
             "iss": "https://accounts.google.com", "aud": client.id, "sub": id, "email": email,
@@ -18,7 +19,7 @@ enum GoogleStub {
         claims["nonce"] = nonce
         return [
             "access_token": "access-\(id)", "refresh_token": "refresh-\(id)", "token_type": "Bearer",
-            "expires_in": 3600, "scope": scope, "id_token": "\(encode(["alg": "none"])).\(encode(claims)).c2ln",
+            "expires_in": expiresIn, "scope": scope, "id_token": "\(encode(["alg": "none"])).\(encode(claims)).c2ln",
         ]
     }
 
@@ -29,7 +30,7 @@ enum GoogleStub {
     }
 
     @MainActor static func authState(
-        id: String, email: String, scope: String = allScopes, refreshToken: String? = nil
+        id: String, email: String, scope: String = allScopes, refreshToken: String? = nil, expiresIn: Int = 3600
     ) -> OIDAuthState {
         let url = URL(string: "https://example.com")!
         let request = OIDAuthorizationRequest(
@@ -37,7 +38,7 @@ enum GoogleStub {
             clientId: client.id, clientSecret: client.secret, scopes: nil, redirectURL: url,
             responseType: OIDResponseTypeCode, additionalParameters: nil)
         let response = OIDAuthorizationResponse(request: request, parameters: ["code": "code" as NSString])
-        var reply = tokenReply(id: id, email: email, scope: scope)
+        var reply = tokenReply(id: id, email: email, scope: scope, expiresIn: expiresIn)
         if let refreshToken { reply["refresh_token"] = refreshToken }
         return OIDAuthState(
             authorizationResponse: response,

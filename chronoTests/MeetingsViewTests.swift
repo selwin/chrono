@@ -50,9 +50,9 @@ struct MeetingsViewTests {
         let store = AccountStore(container: container, keychain: AccountKeychain(service: "com.selwin.chronoTests"))
         let auth = GoogleAuth(client: nil, store: store) { _, _ in throw CancellationError() }
         let view = MeetingsView(
-            auth: auth, viewModel: MeetingsViewModel(container: container) { _ in throw CancellationError() },
-            newMeeting: NewMeetingViewModel(container: container) { _ in throw CancellationError() },
-            calendarSync: CalendarSyncService(container: container) { _ in throw CancellationError() },
+            auth: auth, viewModel: MeetingsViewModel(container: container) { _, _ in throw CancellationError() },
+            newMeeting: NewMeetingViewModel(container: container) { _, _ in throw CancellationError() },
+            calendarSync: CalendarSyncService(container: container) { _, _ in throw CancellationError() },
             container: container, isSample: true
         ) { _ in }
         let window = NSWindow(

@@ -18,7 +18,7 @@ extension GoogleTests {
         }
 
         private func makeService(
-            getAccessToken: @escaping CalendarSyncService.GetAccessToken = { _ in "token" }
+            getAccessToken: @escaping GetAccessToken = { _, _ in "token" }
         ) -> CalendarSyncService {
             CalendarSyncService(
                 container: container, api: CalendarAPI(session: CalendarEndpoint.session()),
@@ -98,7 +98,7 @@ extension GoogleTests {
             try addEvent("theirs", to: other)
             CalendarEndpoint.install(.page(.event(title: "Kept")))
             // The other account fails, so its meetings stay.
-            await makeService { account in
+            await makeService { account, _ in
                 if account.email == "b@example.com" { throw URLError(.userAuthenticationRequired) }
                 return "token"
             }.syncAccounts()

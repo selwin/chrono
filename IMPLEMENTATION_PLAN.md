@@ -101,7 +101,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | `Account` | SwiftData model: a unique key, `provider` (only Google so far), email, last sign-in time, `state`, `errorCode` and `errorDescription`. Stage 2 adds its `events` and when they were last loaded | Through `AccountStore` |
 | `CalendarEvent` | SwiftData model: one event as Google last reported it, with a unique key, its account, title, times, guests, `state` and Meet link | Through `CalendarSyncService` |
 | `AccountStore` | Saves, lists and removes accounts of every provider, and records each one's `state` | A real database file under a throwaway name |
-| `GoogleAuth` | The accounts screen's actions (connect, reconnect, remove) and its one error message; also checks accounts and supplies fresh tokens | Unit tests with a stand-in for Google, then by hand |
+| `GoogleAuth` | The accounts screen's actions (connect, reconnect, remove) and its one error message; also checks accounts and supplies access tokens | Unit tests with a stand-in for Google, then by hand |
 | `AccountKeychain` | Keeps each account's sign-in tokens | The real Keychain, under a throwaway name |
 | `GoogleClient` | The Google client ID and secret, from `Config/Local.xcconfig` | By hand: without them, the app says sign-in isn't set up |
 | `BrowserSignIn` | Mac only: runs sign-in in the default browser | The real local redirect, with a stand-in for Google |
@@ -170,7 +170,8 @@ Unverified, the app shows a warning at sign-in and is capped at 100 new users fo
 - Google lets users untick the calendar permission. Check the granted scopes after sign-in and don't save the account without it.
 - If a Workspace blocks the app, Google may show the error only in the browser and never tell chrono. So the waiting screen always has Cancel, plus "Blocked by your organization?" with the client ID to copy for an admin.
 - Cancel must also work after the browser returns. AppAuth is then fetching tokens and can't be stopped, so chrono stops waiting and ignores the late answer.
-- Accounts are checked when the accounts screen opens, and from Stage 4 also when their meetings load. The result is saved in the account's `state`, with the error's code and message:
+- Access tokens are saved with the rest of the sign-in and reused until 10 minutes before they expire. If Google answers any request with a 401, chrono gets a new token and tries once more.
+- Accounts are checked when the accounts screen opens, which always asks Google for a new token, and whenever another request needs one. The result is saved in the account's `state`, with the error's code and message:
 
 | `state` | When | What the row shows |
 |---|---|---|
@@ -235,7 +236,7 @@ GET /calendar/v3/calendars/primary/events
 - The tag means meetings also appear on another Mac signed in to the same account.
 - Refreshing stops when no chrono window is open.
 - Cancelled meetings are marked "Cancelled" until Google removes them or they leave the 24-hour window.
-- On a 401, refresh the token and retry once. For rate limits (403 or 429), wait for the next refresh.
+- For rate limits (403 or 429), wait for the next refresh.
 - **Saving**: insert every loaded event, cancelled ones included. Skip one that isn't saved if it is cancelled or was deleted in chrono during the load: Google still returns meetings deleted in chrono, as cancelled, and this keeps them from coming back. Its key is the account's key plus Google's event ID, such as `google:1234:abc`, because two accounts can hold the same event. SwiftData updates the existing record when the key matches. This replaces every field, so if `CalendarEvent` ever gets a field that doesn't come from Google, update the existing record instead.
 - **Missing times**: Google guarantees only the ID of a cancelled event, so `CalendarEvent.start` and `end` are optional, as they are in Google's data.
 - **All-day events** have a day instead of a time. Read it as midnight in the Mac's time zone, because one unreadable event would make the account's whole load fail.
