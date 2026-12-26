@@ -79,6 +79,32 @@ extension GoogleTests {
             #expect(request.authorization == "Bearer token")
         }
 
+        @Test func listReadsEveryPage() async throws {
+            CalendarEndpoint.install(
+                .page(.event(id: "a"), next: "2"), .page(next: "3"), .page(.cancelled(id: "b")))
+            let events = try await api.listEvents(
+                endingAfter: Date(timeIntervalSince1970: 1_798_675_200), accessToken: "token")
+
+            #expect(events.map(\.id) == ["a", "b"])
+            #expect(events.map(\.isCancelled) == [false, true])
+            let first =
+                "https://www.googleapis.com/calendar/v3/calendars/primary/events"
+                + "?privateExtendedProperty=createdBy%3Dmeeting-invite-app&showDeleted=true"
+                + "&timeMin=2026-12-31T00:00:00Z"
+            #expect(
+                CalendarEndpoint.requests.map(\.url.absoluteString)
+                    == [first, first + "&pageToken=2", first + "&pageToken=3"])
+        }
+
+        /// One that can't be read would make the whole load fail.
+        @Test func anAllDayEventStartsAtMidnight() async throws {
+            CalendarEndpoint.install(
+                .page(.json(200, #"{"id": "a", "start": {"date": "2026-12-31"}, "end": {"date": "2027-01-01"}}"#)))
+            let events = try await api.listEvents(endingAfter: .now, accessToken: "token")
+            let midnight = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31))
+            #expect(events.first?.start?.date == midnight)
+        }
+
         /// New York's clocks go back from 02:00 to 01:00 on 1 November 2026, so 01:00 happens twice.
         @Test func theEndKeepsItsPlaceWhenClocksGoBack() throws {
             let payload = try payload(

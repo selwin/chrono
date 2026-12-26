@@ -37,12 +37,32 @@ struct CalendarAPI: Sendable {
     ]
 
     /// Nil if the calendar doesn't have it.
-    func getEvent(id: String, accessToken: String) async throws -> EventResponse? {
+    func getEvent(id: String, accessToken: String) async throws -> ProviderEvent? {
         do {
             return try await send(URLRequest(url: Self.eventsURL.appending(path: id)), accessToken: accessToken)
         } catch let response as ErrorResponse where response.status == 404 {
             return nil
         }
+    }
+
+    /// The events chrono created that end after `date`, including cancelled ones, from every page.
+    func listEvents(endingAfter date: Date, accessToken: String) async throws -> [ProviderEvent] {
+        let url = Self.eventsURL.appending(queryItems: [
+            URLQueryItem(name: "privateExtendedProperty", value: "createdBy=\(Self.createdBy)"),
+            URLQueryItem(name: "showDeleted", value: "true"),
+            URLQueryItem(name: "timeMin", value: date.ISO8601Format()),
+        ])
+        var events: [ProviderEvent] = []
+        var pageToken: String?
+        repeat {
+            let pageItems = pageToken.map { [URLQueryItem(name: "pageToken", value: $0)] } ?? []
+            let page: EventPage = try await send(
+                URLRequest(url: url.appending(queryItems: pageItems)), accessToken: accessToken)
+            // Google can send an empty page before the last one.
+            events += page.items ?? []
+            pageToken = page.nextPageToken
+        } while pageToken != nil
+        return events
     }
 
     /// Emails the guests a cancellation. Succeeds if the event is already gone.
@@ -78,7 +98,7 @@ struct CalendarAPI: Sendable {
 
 extension CalendarAPI {
     enum CreateResult {
-        case created(EventResponse)
+        case created(ProviderEvent)
         /// Google refused it. Nil if the request never reached Google.
         case notCreated(ErrorResponse?)
         /// It may exist, so look for it before sending again. Nil if no readable reply came back.
@@ -86,23 +106,27 @@ extension CalendarAPI {
     }
 
     /// An event as Google returns it, with only the fields chrono uses. Google leaves out empty ones.
-    struct EventResponse: Decodable {
+    struct ProviderEvent: Decodable {
         let id: String
         let status: String?
         let summary: String?
-        let start: Time
-        let end: Time
+        /// Google can leave the times out of a cancelled event.
+        let start: Time?
+        let end: Time?
         let attendees: [Attendee]?
         let htmlLink: URL?
         let hangoutLink: URL?
         let conferenceData: ConferenceData?
+
+        var isCancelled: Bool { status == "cancelled" }
 
         var meetURL: URL? {
             hangoutLink ?? conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri
         }
 
         struct Time: Decodable {
-            let dateTime: Date
+            /// An all-day event has only a day, read as midnight in the Mac's time zone.
+            let date: Date
         }
 
         struct Attendee: Decodable {
@@ -127,6 +151,11 @@ extension CalendarAPI {
         struct Status: Decodable {
             let statusCode: String
         }
+    }
+
+    private struct EventPage: Decodable {
+        let items: [ProviderEvent]?
+        let nextPageToken: String?
     }
 
     /// What `createEvent` sends for this draft. Nil while the draft has no day or time.
@@ -177,6 +206,23 @@ extension CalendarAPI {
         struct CreateRequest: Encodable {
             let requestId: String
             let conferenceSolutionKey = ["type": "hangoutsMeet"]
+        }
+    }
+}
+
+extension CalendarAPI.ProviderEvent.Time {
+    private enum CodingKeys: CodingKey {
+        case date
+        case dateTime
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let dateTime = try container.decodeIfPresent(Date.self, forKey: .dateTime) {
+            date = dateTime
+        } else {
+            let day = try container.decode(String.self, forKey: .date)
+            date = try Date(day, strategy: Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         }
     }
 }

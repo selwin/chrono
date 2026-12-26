@@ -55,7 +55,9 @@ final class CalendarEndpoint: StubEndpoint {
 
 extension CalendarEndpoint.Reply {
     /// Google's reply for an event. `meet` is the link's status code, or nil if none was requested.
-    static func event(title: String = "Sync", meet: String? = "success", hasHangoutLink: Bool = true) -> Self {
+    static func event(
+        id: String = "event1", title: String = "Sync", meet: String? = "success", hasHangoutLink: Bool = true
+    ) -> Self {
         let url = "https://meet.google.com/abc-defg-hij"
         let link = meet == "success" && hasHangoutLink ? #""hangoutLink": "\#(url)","# : ""
         let entryPoints =
@@ -70,13 +72,27 @@ extension CalendarEndpoint.Reply {
             200,
             """
             {
-              "id": "event1", "status": "confirmed", "summary": "\(title)", \(link) \(conference)
+              "id": "\(id)", "status": "confirmed", "summary": "\(title)", \(link) \(conference)
               "htmlLink": "https://www.google.com/calendar/event?eid=1",
               "start": {"dateTime": "2026-12-31T14:00:00+07:00", "timeZone": "Asia/Jakarta"},
               "end": {"dateTime": "2026-12-31T14:30:00+07:00", "timeZone": "Asia/Jakarta"},
               "attendees": [{"email": "ana@example.com", "responseStatus": "accepted"}]
             }
             """)
+    }
+
+    /// One page of a list. Each item is an `event` reply or `cancelled`.
+    static func page(_ items: Self..., next: String? = nil) -> Self {
+        let bodies = items.compactMap { item in
+            if case .json(_, let body) = item { body } else { nil }
+        }
+        let token = next.map { #", "nextPageToken": "\#($0)""# } ?? ""
+        return .json(200, #"{"items": [\#(bodies.joined(separator: ","))]\#(token)}"#)
+    }
+
+    /// With only the fields Google guarantees.
+    static func cancelled(id: String) -> Self {
+        .json(200, #"{"id": "\#(id)", "status": "cancelled"}"#)
     }
 
     static func error(_ status: Int, reason: String = "", message: String = "") -> Self {
