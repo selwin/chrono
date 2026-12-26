@@ -39,7 +39,7 @@ hooks-all:
 open: $(PROJECT)
 	open $(PROJECT)
 
-# Directories are listed so that adding or removing a file regenerates the project.
-$(PROJECT): project.yml $(SOURCES)
+# Every folder is listed so that adding or removing a file regenerates the project.
+$(PROJECT): project.yml $(shell find $(SOURCES) -type d)
 	xcodegen generate --quiet
 	touch $(PROJECT)
