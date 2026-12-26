@@ -55,7 +55,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 **Goal**: Create sends a real invite with a working Meet link, and Delete cancels it.
 **Success Criteria**: An outside guest receives the invite and can join, and a forced timeout creates only one event.
 **Tests** (stubbed responses): request contents; 401, 403 and 429 rate limits, 409, timeout; Meet link pending, ready and failed; deleting a meeting, one already gone, and a failed delete.
-**Status**: In Progress (3.1 to 3.3 built, not yet smoke tested; 3.4 not started, so real meetings have no Delete yet)
+**Status**: In Progress (all steps built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
@@ -111,13 +111,14 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | `DateResolver` | Turns those words into a `EventDraft` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
 | `CalendarSync` | Loads each account's events through `CalendarAPI` and saves them as `CalendarEvent`s, and removes the ones that are gone | An in-memory database, and a `CalendarAPI` using the stubbed session |
 | `NewMeetingViewModel` | View model of the New Meeting form: holds the current draft, runs the parser, creates the meeting and saves the result | Given a parser, an in-memory database, and a `CalendarAPI` using the stubbed session |
+| `MeetingsViewModel` | View model of the meeting list: deletes meetings through `CalendarAPI`, and keeps the ones in progress and any error | An in-memory database, and a `CalendarAPI` using the stubbed session |
 
 - **Lightweight MVVM.** `AGENTS.md` has the rules.
 - Use concrete types, and no dependency injection framework. The one protocol is `MeetingParser`, because it is the one part we expect to replace. Each type receives what it needs through its initializer.
 - **Follow Apple's SwiftData samples.** Models are singular nouns with no suffix. Views read them with `@Query`, so the main window and the menu bar window show the same meetings without a class in between.
 - **`CalendarEvent`, not `Meeting`.** To Google, a meeting is an event with guests and a Meet link, so one model will also fit other calendar events later. The screens still say "meeting".
 - **Nest a model's enums inside it**, as in `Account.State`. Call them `State`, not `Status`, even where Google says "status". This is our convention, not a SwiftData rule.
-- **Writes go through a class only when they involve more than SwiftData.** `AccountStore` keeps accounts in step with the Keychain, and `CalendarSync` and `NewMeetingViewModel` talk to Google.
+- **Writes go through a class only when they involve more than SwiftData.** `AccountStore` keeps accounts in step with the Keychain, and `CalendarSync`, `NewMeetingViewModel` and `MeetingsViewModel` talk to Google.
 - **Rows check that their model still exists.** SwiftUI can redraw a row once more after its model is deleted, and reading a deleted model crashes.
 - **One shared `NewMeetingViewModel`**, so both windows show the same draft.
 - **State lives outside the views from the start.** The menu bar window will close whenever you click elsewhere, so the draft is kept in `NewMeetingViewModel` and sign-in runs in `GoogleAuth`. Moving them there in Stage 5 would mean rework.

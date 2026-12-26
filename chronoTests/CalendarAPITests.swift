@@ -67,6 +67,18 @@ extension GoogleTests {
             }
         }
 
+        @Test func deleteTellsTheGuests() async throws {
+            CalendarEndpoint.install(.json(204, ""))
+            try await api.deleteEvent(id: "event1", accessToken: "token")
+
+            let request = try #require(CalendarEndpoint.requests.first)
+            #expect(request.method == "DELETE")
+            #expect(
+                request.url.absoluteString
+                    == "https://www.googleapis.com/calendar/v3/calendars/primary/events/event1?sendUpdates=all")
+            #expect(request.authorization == "Bearer token")
+        }
+
         /// New York's clocks go back from 02:00 to 01:00 on 1 November 2026, so 01:00 happens twice.
         @Test func theEndKeepsItsPlaceWhenClocksGoBack() throws {
             let payload = try payload(

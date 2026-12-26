@@ -20,12 +20,12 @@ extension GoogleTests {
 
         /// Its draft is ready to send.
         private func makeViewModel(
-            accessToken: @escaping NewMeetingViewModel.AccessToken = { "token-\($0.email)" }
+            getAccessToken: @escaping NewMeetingViewModel.GetAccessToken = { "token-\($0.email)" }
         ) -> NewMeetingViewModel {
             let viewModel = NewMeetingViewModel(
                 container: container, api: CalendarAPI(session: CalendarEndpoint.session()),
                 defaults: UserDefaults(suiteName: defaultsName)!, linkDelays: [.zero, .zero, .zero],
-                accessToken: accessToken)
+                getAccessToken: getAccessToken)
             viewModel.draft.title = "Sync"
             viewModel.draft.guestText = "ana@example.com"
             let tomorrow = Date.now.addingTimeInterval(86400)

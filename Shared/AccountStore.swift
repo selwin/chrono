@@ -35,11 +35,11 @@ final class AccountStore {
         } else {
             context.insert(Account(provider: provider, externalID: externalID, email: email))
         }
-        try saveContext()
+        try context.saveOrRollBack()
     }
 
     func account(_ key: String) throws -> Account? {
-        try context.fetch(FetchDescriptor(predicate: #Predicate { $0.key == key })).first
+        try context.account(key)
     }
 
     func accounts(of provider: Account.Provider) throws -> [Account] {
@@ -54,7 +54,7 @@ final class AccountStore {
         account.state = state
         account.errorCode = errorCode
         account.errorDescription = errorDescription
-        try saveContext()
+        try context.saveOrRollBack()
     }
 
     func tokens(for account: Account) throws -> Data? {
@@ -69,17 +69,8 @@ final class AccountStore {
     func remove(_ account: Account) throws {
         try keychain.delete(account.key)
         context.delete(account)
-        try saveContext()
+        try context.saveOrRollBack()
     }
 
     private var context: ModelContext { container.mainContext }
-
-    private func saveContext() throws {
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
-    }
 }

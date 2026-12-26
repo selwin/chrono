@@ -5,6 +5,7 @@ import SwiftUI
 struct ChronoApp: App {
     private let container: ModelContainer
     @State private var auth: GoogleAuth
+    @State private var meetingsViewModel: MeetingsViewModel
     @State private var newMeeting: NewMeetingViewModel
     #if DEBUG
         private let sampleContainer: ModelContainer
@@ -30,7 +31,8 @@ struct ChronoApp: App {
             return try await BrowserSignIn().signIn(client, email: email)
         }
         self.auth = auth
-        newMeeting = NewMeetingViewModel(container: container) { try await auth.refreshAccessToken(for: $0) }
+        meetingsViewModel = MeetingsViewModel(container: container, getAccessToken: auth.refreshAccessToken)
+        newMeeting = NewMeetingViewModel(container: container, getAccessToken: auth.refreshAccessToken)
     }
 
     var body: some Scene {
@@ -55,7 +57,8 @@ struct ChronoApp: App {
         #if DEBUG
             if showsSampleData {
                 MeetingsView(
-                    auth: auth, newMeeting: newMeeting, container: container, isSample: true, copy: Clipboard.copy
+                    auth: auth, viewModel: meetingsViewModel, newMeeting: newMeeting, container: container,
+                    isSample: true, copy: Clipboard.copy
                 )
                 .modelContainer(sampleContainer)
             } else {
@@ -67,7 +70,10 @@ struct ChronoApp: App {
     }
 
     private var realMeetings: some View {
-        MeetingsView(auth: auth, newMeeting: newMeeting, container: container, copy: Clipboard.copy)
-            .modelContainer(container)
+        MeetingsView(
+            auth: auth, viewModel: meetingsViewModel, newMeeting: newMeeting, container: container,
+            copy: Clipboard.copy
+        )
+        .modelContainer(container)
     }
 }

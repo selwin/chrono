@@ -1,6 +1,7 @@
 @preconcurrency import AppAuth
 import Foundation
 import SwiftData
+import Synchronization
 import Testing
 
 extension GoogleTests {
@@ -181,6 +182,28 @@ extension GoogleTests {
             // Also clears the earlier sign-in error.
             auth.remove(budi)
             #expect(auth.errorMessage == nil)
+        }
+
+        @Test func simultaneousRefreshesShareOneRequest() async throws {
+            let store = try openStore()
+            let auth = await connect("1", "budi@example.com", to: store)
+            let budi = try #require(try store.account("google:1"))
+            let requests = Mutex(0)
+            TokenEndpoint.install { _ in
+                let count = requests.withLock { count in
+                    count += 1
+                    return count
+                }
+                return (200, GoogleStub.tokenBody(id: "1", email: "budi@example.com", accessToken: "new\(count)"))
+            }
+
+            let first = Task { try await auth.refreshAccessToken(for: budi) }
+            let second = Task { try await auth.refreshAccessToken(for: budi) }
+            #expect(try await first.value == "new1")
+            #expect(try await second.value == "new1")
+
+            // Only a refresh in progress is shared.
+            #expect(try await auth.refreshAccessToken(for: budi) == "new2")
         }
 
         @Test func removingAnAccountDuringItsCheckDoesNotBringItBack() async throws {
