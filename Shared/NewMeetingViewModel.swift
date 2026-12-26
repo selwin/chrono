@@ -5,8 +5,6 @@ import SwiftData
 /// Keeps the draft and sends it outside the views, so closing the form loses neither.
 @MainActor @Observable
 final class NewMeetingViewModel {
-    typealias GetAccessToken = @MainActor (Account) async throws -> String
-
     /// The draft can be changed only while `editing`.
     enum State {
         case editing
@@ -78,18 +76,22 @@ final class NewMeetingViewModel {
         state = .creating
         do {
             // The account can be removed while Google answers, so only its key is used after this.
-            let token = try await getAccessToken(sender)
-            if stateIfNotSent == .unconfirmed,
-                let event = try await api.getEvent(id: draft.eventID, accessToken: token)
-            {
-                finish(event, from: accountKey, accessToken: token)
-                return
+            let result = try await withAccessToken(for: sender, from: getAccessToken) { token in
+                if stateIfNotSent == .unconfirmed,
+                    let event = try await api.getEvent(id: draft.eventID, accessToken: token)
+                {
+                    return CalendarAPI.CreateResult.created(event)
+                }
+                // Google doesn't have it, so the draft can be edited again.
+                stateIfNotSent = .editing
+                let result = await send(try checkedPayload(from: accountKey), accessToken: token)
+                // Thrown, so that it is sent again with a new token.
+                if case .notCreated(let response?) = result, response.status == 401 { throw response }
+                return result
             }
-            // Google doesn't have it, so the draft can be edited again.
-            stateIfNotSent = .editing
-            switch await send(try checkedPayload(from: accountKey), accessToken: token) {
+            switch result {
             case .created(let event):
-                finish(event, from: accountKey, accessToken: token)
+                finish(event, from: accountKey)
             case .notCreated(let response):
                 fail(.editing, because: response?.localizedDescription ?? "Google couldn't be reached.")
             case .unconfirmed(let response):
@@ -100,12 +102,16 @@ final class NewMeetingViewModel {
         }
     }
 
-    private func finish(_ event: CalendarAPI.ProviderEvent, from accountKey: String, accessToken: String) {
+    private func finish(_ event: CalendarAPI.ProviderEvent, from accountKey: String) {
         do {
             let meeting = try save(event, from: accountKey)
             if meeting.meetState == .pending {
                 let meetingKey = meeting.key
-                Task { await waitForLink(to: meetingKey, eventID: event.id, accessToken: accessToken) }
+                Task {
+                    guard let account = try? account(accountKey), let token = try? await getAccessToken(account, nil)
+                    else { return }
+                    await waitForLink(to: meetingKey, eventID: event.id, accessToken: token)
+                }
             }
             defaults.set(accountKey, forKey: Self.lastSenderKey)
             startNewDraft()
@@ -167,7 +173,7 @@ final class NewMeetingViewModel {
                 let ids = meetings.map { (key: $0.key, eventID: $0.externalID) }
                 return Task {
                     // One token for all of them, instead of asking Google for each.
-                    guard let token = try? await getAccessToken(account) else { return }
+                    guard let token = try? await getAccessToken(account, nil) else { return }
                     for id in ids { await waitForLink(to: id.key, eventID: id.eventID, accessToken: token) }
                 }
             }

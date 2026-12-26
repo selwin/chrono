@@ -12,6 +12,9 @@ final class GoogleAuth {
     private(set) var errorMessage: String?
     var isSigningIn: Bool { signInTask != nil }
 
+    /// In seconds. Access tokens with less time left are replaced before they are used.
+    private static let minimumRemainingLifetime: TimeInterval = 10 * 60
+
     private var signInTask: Task<Void, Never>?
     /// By account key. Shared, because the second of two refreshes would find the tokens changed and fail.
     private var refreshTasks: [String: Task<String, any Error>] = [:]
@@ -70,6 +73,22 @@ final class GoogleAuth {
         }
     }
 
+    /// The saved access token while it has time left, or else a new one. `rejectedToken` is one Google
+    /// has refused, so it is never returned, however long it has left.
+    func getAccessToken(for account: Account, rejectedToken: String? = nil) async throws -> String {
+        // The saved token may be the one being replaced.
+        if let task = refreshTasks[account.key] { return try await task.value }
+        // Only a refresh can clear an account's problem. A failed read is also left to it, because it records why.
+        if account.state == .connected, let saved = try? savedAuthState(of: account)?.authState.lastTokenResponse,
+            let accessToken = saved.accessToken, accessToken != rejectedToken,
+            let expiresAt = saved.accessTokenExpirationDate,
+            expiresAt.timeIntervalSinceNow > Self.minimumRemainingLifetime
+        {
+            return accessToken
+        }
+        return try await refreshAccessToken(for: account)
+    }
+
     func refreshAccessToken(for account: Account) async throws -> String {
         let key = account.key
         if let task = refreshTasks[key] { return try await task.value }
@@ -95,9 +114,7 @@ final class GoogleAuth {
     /// Always asks Google, because a saved access token can still have time left after
     /// the user revokes chrono.
     private func requestAccessToken(for account: Account) async throws -> String {
-        guard let saved = try store.tokens(for: account),
-            let authState = try? NSKeyedUnarchiver.unarchivedObject(ofClass: OIDAuthState.self, from: saved),
-            authState.refreshToken != nil
+        guard let (saved, authState) = try savedAuthState(of: account), authState.refreshToken != nil
         else { throw GoogleAuthError.missingTokens }
 
         authState.setNeedsTokenRefresh()
@@ -116,6 +133,14 @@ final class GoogleAuth {
         let accessToken = try result.get()
         try store.saveTokens(Self.archive(authState), for: account)
         return accessToken
+    }
+
+    /// Nil if it is missing or unreadable.
+    private func savedAuthState(of account: Account) throws -> (data: Data, authState: OIDAuthState)? {
+        guard let data = try store.tokens(for: account),
+            let authState = try? NSKeyedUnarchiver.unarchivedObject(ofClass: OIDAuthState.self, from: data)
+        else { return nil }
+        return (data, authState)
     }
 
     private func saveProblem(_ error: any Error, on account: Account) {
