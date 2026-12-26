@@ -4,14 +4,18 @@ import SwiftUI
 @main
 struct ChronoApp: App {
     private let container: ModelContainer
+    private let sampleContainer: ModelContainer
     @State private var auth: GoogleAuth
+    @State private var composer: MeetingComposer
 
     init() {
         do {
             container = try AccountStore.openContainer()
+            sampleContainer = try SampleMeetings.makeContainer()
         } catch {
             fatalError("Couldn't open chrono's database: \(error)")
         }
+        composer = MeetingComposer(container: sampleContainer)
         // Renaming this service would lose every saved account's sign-in.
         let keychain = AccountKeychain(service: "com.selwin.chrono.account")
         let store = AccountStore(container: container, keychain: keychain)
@@ -25,12 +29,18 @@ struct ChronoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            AccountsView(auth: auth).frame(minWidth: 420, minHeight: 300)
+            MeetingsView(auth: auth, composer: composer, accountsContainer: container, copy: Clipboard.copy)
+                .frame(minWidth: 520, minHeight: 360)
         }
-        .modelContainer(container)
-        .defaultSize(width: 480, height: 360)
+        .modelContainer(sampleContainer)
+        .defaultSize(width: 600, height: 640)
         .commands {
             CommandGroup(replacing: .newItem) {}
+            #if DEBUG
+                CommandMenu("Debug") {
+                    Button("Reset Sample Meetings") { try? SampleMeetings.reset(sampleContainer.mainContext) }
+                }
+            #endif
         }
     }
 }

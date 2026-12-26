@@ -1,10 +1,10 @@
 # chrono
 
-A small Mac app for creating Google Calendar meetings with a Meet link. Right now it connects, reconnects and removes Google accounts; `IMPLEMENTATION_PLAN.md` has the rest.
+A small Mac app for creating Google Calendar meetings with a Meet link. Right now it connects, reconnects and removes Google accounts, and lists sample meetings; `IMPLEMENTATION_PLAN.md` has the rest.
 
 ## Setup
 
-You need Xcode and `brew install xcodegen`.
+You need macOS 27, Xcode 27 and `brew install xcodegen`.
 
 ### 1. Google client
 

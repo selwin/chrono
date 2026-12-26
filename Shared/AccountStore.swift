@@ -17,7 +17,8 @@ final class AccountStore {
     static func openContainer(at url: URL = defaultURL) throws -> ModelContainer {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        return try ModelContainer(for: Account.self, configurations: ModelConfiguration(url: url))
+        return try ModelContainer(
+            for: Account.self, CalendarEvent.self, configurations: ModelConfiguration(url: url))
     }
 
     /// Updates an existing account itself, because inserting another with the same key

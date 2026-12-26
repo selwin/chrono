@@ -58,7 +58,7 @@ struct AccountsView: View {
         Task { await auth.connect() }
     }
 
-    private func status(of account: Account) -> String {
+    private func stateText(of account: Account) -> String {
         switch account.state {
         case .connected: account.provider.name
         case .needsReconnect: "Needs reconnecting. \(account.errorDescription ?? "")"
@@ -74,7 +74,7 @@ struct AccountsView: View {
                         Label {
                             VStack(alignment: .leading) {
                                 Text(account.email)
-                                Text(status(of: account))
+                                Text(stateText(of: account))
                                     .font(.callout)
                                     .foregroundStyle(account.state == .connected ? .secondary : Color.orange)
                             }
