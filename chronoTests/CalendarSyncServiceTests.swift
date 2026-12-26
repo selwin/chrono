@@ -83,6 +83,43 @@ extension GoogleTests {
             #expect(try titles() == ["New"])
         }
 
+        /// The running sync may have asked Google before the meeting was created.
+        @Test func syncingAgainWaitsForTheRunningSyncThenAsksOnce() async throws {
+            let held = HeldReply()
+            CalendarEndpoint.install(.held(held, .page(.event(title: "Old"))), .page(.event(title: "New")))
+            let service = makeService()
+            let running = Task { await service.syncAccounts() }
+            try await held.waitForRequest()
+            // Immediate, so both are waiting before the first answer arrives.
+            let again = [
+                Task.immediate { await service.syncAgain(account.key) },
+                Task.immediate { await service.syncAgain(account.key) },
+            ]
+            held.release()
+            await running.value
+            for task in again { await task.value }
+
+            #expect(CalendarEndpoint.requests.count == 2)
+            #expect(try titles() == ["New"])
+        }
+
+        @Test func syncingRepeatedlyStopsWhenCancelled() async throws {
+            let held = HeldReply()
+            CalendarEndpoint.install(
+                .page(.event(title: "First")), .page(.event(title: "Second")),
+                .held(held, .page(.event(title: "Third"))))
+            let service = makeService()
+            let loop = Task { await service.syncRepeatedly(every: .milliseconds(1)) }
+            try await held.waitForRequest()
+            loop.cancel()
+            held.release()
+            await loop.value
+
+            #expect(CalendarEndpoint.requests.count == 3)
+            // The sync in progress still finishes.
+            #expect(try titles() == ["Third"])
+        }
+
         @Test func onlySavedMeetingsBecomeCancelled() async throws {
             let event = try addEvent("saved")
             CalendarEndpoint.install(.page(.cancelled(id: "saved"), .cancelled(id: "unsaved")))

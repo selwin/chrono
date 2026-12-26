@@ -18,6 +18,9 @@ struct MeetingsView: View {
     @State private var showsAccounts = false
     @State private var deleting: CalendarEvent?
 
+    /// Nil once a sync removes the meeting, which closes the dialog.
+    private var confirmingDelete: CalendarEvent? { deleting?.modelContext == nil ? nil : deleting }
+
     var body: some View {
         NavigationStack {
             List(events) { event in
@@ -45,6 +48,11 @@ struct MeetingsView: View {
             // Afterwards, because the sync can bring some of the links.
             await newMeeting.checkPendingLinks()
         }
+        // Separate, because checking links can take longer than the interval.
+        .task {
+            guard !isSample else { return }
+            await calendarSync.syncRepeatedly()
+        }
         .sheet(isPresented: $showsNewMeeting) {
             NewMeetingView(viewModel: newMeeting).modelContainer(container)
         }
@@ -52,9 +60,9 @@ struct MeetingsView: View {
             AccountsSheet(auth: auth).modelContainer(container)
         }
         .confirmationDialog(
-            "Delete “\(deleting?.title ?? "")”?",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            presenting: deleting
+            "Delete “\(confirmingDelete?.title ?? "")”?",
+            isPresented: Binding(get: { confirmingDelete != nil }, set: { if !$0 { deleting = nil } }),
+            presenting: confirmingDelete
         ) { event in
             Button(isSample ? "Delete Sample" : "Delete Meeting", role: .destructive) { delete(event) }
         } message: { event in

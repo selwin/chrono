@@ -32,9 +32,12 @@ struct ChronoApp: App {
             return try await BrowserSignIn().signIn(client, email: email)
         }
         self.auth = auth
-        calendarSync = CalendarSyncService(container: container, getAccessToken: auth.getAccessToken)
+        let calendarSync = CalendarSyncService(container: container, getAccessToken: auth.getAccessToken)
+        self.calendarSync = calendarSync
         meetingsViewModel = MeetingsViewModel(container: container, getAccessToken: auth.getAccessToken)
-        newMeeting = NewMeetingViewModel(container: container, getAccessToken: auth.getAccessToken)
+        newMeeting = NewMeetingViewModel(
+            container: container, onCreate: { accountKey in Task { await calendarSync.syncAgain(accountKey) } },
+            getAccessToken: auth.getAccessToken)
     }
 
     var body: some Scene {
@@ -79,5 +82,9 @@ struct ChronoApp: App {
             copy: Clipboard.copy
         )
         .modelContainer(container)
+        .task {
+            let activations = NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification)
+            for await _ in activations { await calendarSync.syncAccounts() }
+        }
     }
 }
