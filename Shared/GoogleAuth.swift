@@ -13,6 +13,8 @@ final class GoogleAuth {
     var isSigningIn: Bool { signInTask != nil }
 
     private var signInTask: Task<Void, Never>?
+    /// By account key. Shared, because the second of two refreshes would find the tokens changed and fail.
+    private var refreshTasks: [String: Task<String, any Error>] = [:]
     private let store: AccountStore
     private let signIn: SignIn
 
@@ -69,6 +71,17 @@ final class GoogleAuth {
     }
 
     func refreshAccessToken(for account: Account) async throws -> String {
+        let key = account.key
+        if let task = refreshTasks[key] { return try await task.value }
+        let task = Task {
+            defer { refreshTasks[key] = nil }
+            return try await refreshAndSaveState(of: account)
+        }
+        refreshTasks[key] = task
+        return try await task.value
+    }
+
+    private func refreshAndSaveState(of account: Account) async throws -> String {
         do {
             let accessToken = try await requestAccessToken(for: account)
             try store.setState(.connected, for: account)

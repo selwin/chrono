@@ -5,7 +5,7 @@ import SwiftData
 /// Keeps the draft and sends it outside the views, so closing the form loses neither.
 @MainActor @Observable
 final class NewMeetingViewModel {
-    typealias AccessToken = @MainActor (Account) async throws -> String
+    typealias GetAccessToken = @MainActor (Account) async throws -> String
 
     /// The draft can be changed only while `editing`.
     enum State {
@@ -33,20 +33,20 @@ final class NewMeetingViewModel {
     private let api: CalendarAPI
     private let defaults: UserDefaults
     private let linkDelays: [Duration]
-    private let accessToken: AccessToken
+    private let getAccessToken: GetAccessToken
 
     private static let lastSenderKey = "lastSenderKey"
 
     init(
         container: ModelContainer, api: CalendarAPI = CalendarAPI(), defaults: UserDefaults = .standard,
         linkDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)],
-        accessToken: @escaping AccessToken
+        getAccessToken: @escaping GetAccessToken
     ) {
         self.container = container
         self.api = api
         self.defaults = defaults
         self.linkDelays = linkDelays
-        self.accessToken = accessToken
+        self.getAccessToken = getAccessToken
     }
 
     /// The picked account, or else the last one used, or else the first that works.
@@ -78,7 +78,7 @@ final class NewMeetingViewModel {
         state = .creating
         do {
             // The account can be removed while Google answers, so only its key is used after this.
-            let token = try await accessToken(sender)
+            let token = try await getAccessToken(sender)
             if stateIfNotSent == .unconfirmed,
                 let event = try await api.getEvent(id: draft.eventID, accessToken: token)
             {
@@ -164,8 +164,8 @@ final class NewMeetingViewModel {
             account.map { account in
                 let ids = meetings.map { (key: $0.key, eventID: $0.externalID) }
                 return Task {
-                    // One token for all of them, because refreshing twice at once makes one fail.
-                    guard let token = try? await accessToken(account) else { return }
+                    // One token for all of them, instead of asking Google for each.
+                    guard let token = try? await getAccessToken(account) else { return }
                     for id in ids { await waitForLink(to: id.key, eventID: id.eventID, accessToken: token) }
                 }
             }
@@ -183,10 +183,10 @@ final class NewMeetingViewModel {
             let state = CalendarEvent.MeetState(event)
             if state == .pending { continue }
             // Looked up again because the account may have been removed.
-            guard let meeting = try? meeting(key) else { return }
+            guard let meeting = try? container.mainContext.event(key) else { return }
             meeting.meetState = state
             meeting.meetURL = event.meetURL
-            try? saveContext()
+            try? container.mainContext.saveOrRollBack()
             return
         }
     }
@@ -195,35 +195,16 @@ final class NewMeetingViewModel {
         guard let account = try account(accountKey) else { throw NewMeetingError.accountRemoved }
         let meeting = CalendarEvent(account: account, event: event)
         container.mainContext.insert(meeting)
-        try saveContext()
+        try container.mainContext.saveOrRollBack()
         return meeting
     }
 
-    private func saveContext() throws {
-        let context = container.mainContext
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            throw error
-        }
-    }
-
-    private func meeting(_ key: String) throws -> CalendarEvent? {
-        try container.mainContext.fetch(FetchDescriptor(predicate: #Predicate { $0.key == key })).first
-    }
-
     private func account(_ key: String) throws -> Account? {
-        try container.mainContext.fetch(FetchDescriptor(predicate: #Predicate { $0.key == key })).first
+        try container.mainContext.account(key)
     }
 
     private func describe(_ error: any Error, from accountKey: String) -> String {
-        if let account = try? account(accountKey), account.state == .needsReconnect {
-            return "\(account.email) needs reconnecting in Accounts."
-        }
-        // The account was removed or reconnected while its token was being refreshed.
-        if error is CancellationError { return "The account changed meanwhile. Try again." }
-        return error.localizedDescription
+        Account.describe(error, for: try? account(accountKey))
     }
 }
 

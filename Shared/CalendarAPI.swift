@@ -45,17 +45,34 @@ struct CalendarAPI: Sendable {
         }
     }
 
+    /// Emails the guests a cancellation. Succeeds if the event is already gone.
+    func deleteEvent(id: String, accessToken: String) async throws {
+        let url = Self.eventsURL.appending(path: id)
+            .appending(queryItems: [URLQueryItem(name: "sendUpdates", value: "all")])
+        var request = URLRequest(url: url)
+        request.httpMethod = "DELETE"
+        do {
+            _ = try await data(for: request, accessToken: accessToken)
+        } catch let response as ErrorResponse where [404, 410].contains(response.status) {
+            return
+        }
+    }
+
     private static let eventsURL = URL(string: "https://www.googleapis.com/calendar/v3/calendars/primary/events")!
 
     private func send<Reply: Decodable>(_ request: URLRequest, accessToken: String) async throws -> Reply {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try decoder.decode(Reply.self, from: try await data(for: request, accessToken: accessToken))
+    }
+
+    private func data(for request: URLRequest, accessToken: String) async throws -> Data {
         var request = request
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
         guard let status = (response as? HTTPURLResponse)?.statusCode else { throw URLError(.badServerResponse) }
         guard (200..<300).contains(status) else { throw ErrorResponse(status: status, body: data) }
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode(Reply.self, from: data)
+        return data
     }
 }
 

@@ -49,6 +49,14 @@ extension Account {
         case checkFailed
     }
 
+    /// Why a request failed. Pass nil if the account has been removed since.
+    static func describe(_ error: any Error, for account: Account?) -> String {
+        if let account, account.state == .needsReconnect { return "\(account.email) needs reconnecting in Accounts." }
+        // The account was removed or reconnected while its token was being refreshed.
+        if error is CancellationError { return "The account changed meanwhile. Try again." }
+        return error.localizedDescription
+    }
+
     static func key(_ provider: Provider, _ externalID: String) -> String {
         "\(provider.rawValue):\(externalID)"
     }

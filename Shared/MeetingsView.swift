@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MeetingsView: View {
     let auth: GoogleAuth
+    let viewModel: MeetingsViewModel
     let newMeeting: NewMeetingViewModel
     /// The real data, even while the list shows samples.
     let container: ModelContainer
@@ -15,13 +16,11 @@ struct MeetingsView: View {
     @State private var showsNewMeeting = false
     @State private var showsAccounts = false
     @State private var deleting: CalendarEvent?
-    @State private var errorMessage: String?
 
     var body: some View {
         NavigationStack {
             List(events) { event in
-                // Real meetings can't be deleted yet: removing the row alone wouldn't cancel anything.
-                MeetingRow(event: event, copy: copy, delete: isSample ? { deleting = event } : nil)
+                MeetingRow(event: event, deletingKeys: viewModel.deletingKeys, copy: copy) { deleting = event }
             }
             .overlay {
                 if events.isEmpty {
@@ -51,27 +50,33 @@ struct MeetingsView: View {
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             presenting: deleting
         ) { event in
-            Button("Delete Sample", role: .destructive) { delete(event) }
-        } message: { _ in
-            Text("This only removes the sample. Debug > Reset Sample Meetings brings it back.")
+            Button(isSample ? "Delete Sample" : "Delete Meeting", role: .destructive) { delete(event) }
+        } message: { event in
+            Text(deletionText(for: event))
         }
         .alert(
             "Couldn't delete the meeting",
-            isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })
+            isPresented: Binding(get: { viewModel.errorMessage != nil }, set: { if !$0 { viewModel.dismissError() } })
         ) {
         } message: {
-            Text(errorMessage ?? "")
+            Text(viewModel.errorMessage ?? "")
         }
     }
 
     private func delete(_ event: CalendarEvent) {
-        context.delete(event)
-        do {
-            try context.save()
-        } catch {
-            context.rollback()
-            errorMessage = error.localizedDescription
+        if isSample {
+            context.delete(event)
+            try? context.saveOrRollBack()
+        } else {
+            Task { await viewModel.delete(event) }
         }
+    }
+
+    private func deletionText(for event: CalendarEvent) -> String {
+        if isSample { return "This only removes the sample. Debug > Reset Sample Meetings brings it back." }
+        return event.guests.isEmpty
+            ? "This removes it from Google Calendar. chrono can’t undo it."
+            : "This removes it from Google Calendar and emails the guests a cancellation. chrono can’t undo it."
     }
 }
 
@@ -94,14 +99,15 @@ private struct AccountsSheet: View {
 
 private struct MeetingRow: View {
     let event: CalendarEvent
+    let deletingKeys: Set<String>
     let copy: (URL) -> Void
-    /// Nil if this meeting can't be deleted.
-    let delete: (() -> Void)?
+    let delete: () -> Void
     @Environment(\.openURL) private var openURL
     /// Set for two seconds after a copy.
     @State private var lastCopiedAt: Date?
 
     private var isCancelled: Bool { event.state == .cancelled }
+    private var isDeleting: Bool { deletingKeys.contains(event.key) }
 
     var body: some View {
         // SwiftUI can redraw this row after SwiftData removes its event, and reading it then crashes.
@@ -117,7 +123,7 @@ private struct MeetingRow: View {
                     Label("\(guest.email), \(guest.response.text)", systemImage: guest.response.symbol)
                 }
                 .foregroundStyle(.secondary)
-                Text(event.meetingStateText)
+                Text(isDeleting ? "Deleting…" : event.meetingStateText)
                     .foregroundStyle(isCancelled || event.meetState == .failed ? .orange : .secondary)
                 if let lastLoadedText = event.lastLoadedText {
                     Label(lastLoadedText, systemImage: "exclamationmark.arrow.circlepath").foregroundStyle(.orange)
@@ -128,7 +134,7 @@ private struct MeetingRow: View {
             }
             .font(.callout)
             Spacer()
-            actions
+            actions.disabled(isDeleting)
         }
         .padding(.vertical, 6)
     }
@@ -153,7 +159,7 @@ private struct MeetingRow: View {
             if let calendarURL = event.calendarURL {
                 Button("Open in Google Calendar", systemImage: "calendar") { openURL(calendarURL) }
             }
-            if !isCancelled, let delete {
+            if !isCancelled {
                 Button("Delete…", systemImage: "trash", role: .destructive, action: delete)
             }
         }
