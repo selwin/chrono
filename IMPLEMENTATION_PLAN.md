@@ -47,7 +47,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 2.1 Meeting list | `Meeting` model, list rows, sample meetings. The list becomes the main screen, and accounts move behind a toolbar button | You see one row each for: link pending, link ready, link failed, cancelled, and "last loaded 14:03". Copy link, Join and Open in Google Calendar respond. |
+| 2.1 Meeting list | `CalendarEvent` model, list rows, and sample meetings in an in-memory container used only by the list. The list becomes the main screen, and accounts move behind a toolbar button | Your real accounts are still connected. You see one row each for: link pending, link ready, link failed, cancelled, and "last loaded 14:03". Copy link, Join and Open in Google Calendar respond. |
 | 2.2 Form and review | New Meeting opens a form, then a review screen, then Create adds a row to the sample list | Create stays disabled until the form is valid. Close a half-filled form and reopen it: the draft is still there. Create adds the meeting to the list. |
 
 ## Stage 3: Create real meetings
@@ -58,21 +58,21 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 3.1 Create | `CalendarAPI` create call, account picker that remembers the last one used | Invite your own second address. The event appears in Google Calendar and the email arrives. |
+| 3.1 Create | `CalendarAPI` create call, account picker that remembers the last one used. The list switches to the real database, and sample meetings move to Debug > Sample data | Invite your own second address. The event appears in Google Calendar and the email arrives. Quit and reopen: the meeting is still listed. |
 | 3.2 Meet link | Fetch the event again until the link is ready | The new row goes from "Creating link" to a link by itself. Join opens the right Meet call. |
 | 3.3 Safe retry | Check for the event before creating it again | Turn on Debug > "Lose next response" and click Create: the app says it couldn't confirm. Click Try again: there is one event and one email. |
 
 ## Stage 4: Live meeting list
 **Goal**: The list shows what Google Calendar says now. **This is the first version worth using daily.**
 **Success Criteria**: A time change, a guest reply and a cancellation made in Google Calendar each appear within 60 seconds while the window is open.
-**Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works.
+**Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works; loading twice adds no duplicates; events Google no longer returns are removed, but not after a failed load; removing an account removes its events.
 **Status**: Not Started
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 4.1 Load from Google | Tagged events from all accounts replace the sample list | Quit and reopen: your Stage 3 meetings are listed. An event made directly in Google Calendar is not. |
+| 4.1 Load from Google | `CalendarSync` loads tagged events from all accounts into the database | Rename a Stage 3 meeting in Google Calendar, then quit and reopen chrono: the new name is listed once. An event made directly in Google Calendar is not listed. |
 | 4.2 Stay current | Refresh when the app comes to the front, after creating, and every 60 seconds while a window is open | Keep the window open. Move a meeting, reply as the guest, then cancel it: each change appears without a click. |
-| 4.3 Partial failure | Keep the last loaded rows for an account that fails | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. |
+| 4.3 Partial failure | Keep the saved rows for an account that fails | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
 
 ## Stage 5: Quick entry
 **Goal**: Create a meeting by typing one line, from the main window or the menu bar.
@@ -92,35 +92,42 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 
 ## Architecture
 
-One SwiftUI app target and one test target, Swift 6, macOS 26 or later. No server. SwiftData stores accounts, not meetings. AppAuth is the only third-party dependency. MIT license.
+One SwiftUI app target and one test target, Swift 6, macOS 26 or later. No server. SwiftData stores accounts and a local copy of their meetings. AppAuth is the only third-party dependency. MIT license.
 
 | Type | What it does | How it's tested |
 |---|---|---|
-| `Account` | SwiftData model: a unique key, `type` (only Google so far), email, last sign-in time, `state`, `errorCode` and `errorDescription` | Through `AccountStore` |
+| `Account` | SwiftData model: a unique key, `type` (only Google so far), email, last sign-in time, `state`, `errorCode` and `errorDescription`. Stage 2 adds its `events` and when they were last loaded | Through `AccountStore` |
+| `CalendarEvent` | SwiftData model: one event as Google last reported it, with a unique key, its account, title, times, guests, Meet link and status | Through `CalendarSync` |
 | `AccountStore` | Saves, lists and removes accounts of every type, and records each one's `state` | A real database file under a throwaway name |
 | `GoogleAuth` | The accounts screen's actions (connect, reconnect, remove) and its one error message; also checks accounts and supplies fresh tokens | Unit tests with a stand-in for Google, then by hand |
 | `AccountKeychain` | Keeps each account's sign-in tokens | The real Keychain, under a throwaway name |
 | `GoogleClient` | The Google client ID and secret, from `Config/Local.xcconfig` | By hand: without them, the app says sign-in isn't set up |
 | `BrowserSignIn` | Mac only: runs sign-in in the default browser | The real local redirect, with a stand-in for Google |
-| `CalendarAPI` | Creates, fetches and lists meetings | `URLSession` with a stubbed `URLProtocol` |
+| `CalendarAPI` | Creates, fetches and lists events. Returns plain `Decodable` structs, never SwiftData models | `URLSession` with a stubbed `URLProtocol` |
 | `MeetingParser` | Protocol: finds the title, guests, and day, time, duration and time zone words in a typed line. **Swappable** | The phrase list runs against any parser |
 | `PlainMeetingParser` | The first `MeetingParser`, in plain Swift | Plain function |
 | `DateResolver` | Turns those words into a `MeetingDraft` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
-| `MeetingStore` | Holds meetings and the current draft for the views | Given a parser, and a `CalendarAPI` using the stubbed session |
+| `CalendarSync` | Loads each account's events through `CalendarAPI` and saves them as `CalendarEvent`s, and removes the ones that are gone | An in-memory database, and a `CalendarAPI` using the stubbed session |
+| `MeetingComposer` | Observable: holds the current draft, runs the parser, creates the meeting and saves the result | Given a parser, an in-memory database, and a `CalendarAPI` using the stubbed session |
 
 - Use concrete types, and no dependency injection framework. The one protocol is `MeetingParser`, because it is the one part we expect to replace. Each type receives what it needs through its initializer.
-- **One `MeetingStore`.** The main window, and later the menu bar window, show the same meetings and draft. Accounts come from one shared `AccountStore`.
-- **State lives outside the views from the start.** The menu bar window will close whenever you click elsewhere, so the draft is kept in `MeetingStore` and sign-in runs in `GoogleAuth`. Moving them there in Stage 5 would mean rework.
+- **Follow Apple's SwiftData samples.** Models are singular nouns with no suffix. Views read them with `@Query`, so the main window and the menu bar window show the same meetings without a class in between.
+- **`CalendarEvent`, not `Meeting`.** To Google, a meeting is an event with guests and a Meet link, so one model will also fit other calendar events later. The screens still say "meeting".
+- **Writes go through a class only when they involve more than SwiftData.** `AccountStore` keeps accounts in step with the Keychain, and `CalendarSync` and `MeetingComposer` talk to Google.
+- **One shared `MeetingComposer`**, so both windows show the same draft.
+- **State lives outside the views from the start.** The menu bar window will close whenever you click elsewhere, so the draft is kept in `MeetingComposer` and sign-in runs in `GoogleAuth`. Moving them there in Stage 5 would mean rework.
 - **The Dock icon stays** after the menu bar window is added. Menu bar apps without a Dock icon are reported to have trouble opening other windows.
 - `GoogleAuth` runs on the main actor, because AppAuth's objects aren't built for Swift 6 concurrency.
 
-**Adding another service later**: add a case to `AccountType` and a type like `GoogleAuth` that signs in and calls `AccountStore.save`. New details about an account become fields on `Account`; make each optional or give it a default value, so existing data still opens. Store a new enum as text, as `state` does: SwiftData crashes when it reads an enum field that was added after the account was saved.
+**Adding another service later**: add a case to `AccountType` and a type like `GoogleAuth` that signs in and calls `AccountStore.save`. New details about an account become fields on `Account`.
+
+**Changing a model**: make each new field optional or give it a default value, so existing data still opens. Store a new enum as text, as `state` does: SwiftData crashes when it reads an enum field that was added after the record was saved. SwiftData doesn't allow a field named `description`, so call Google's one `notes`.
 
 **Stored data**
-- SwiftData: one `Account` per connected account, in `~/Library/Application Support/com.selwin.chrono/chrono.store`. It isn't SwiftData's default file, because that one is shared by every app outside the sandbox.
+- SwiftData: one `Account` per connected account, and one `CalendarEvent` per meeting from Stage 3, in `~/Library/Application Support/com.selwin.chrono/chrono.store`. It isn't SwiftData's default file, because that one is shared by every app outside the sandbox.
 - Keychain: each account's sign-in tokens, under the same key as its `Account`: the type and the service's permanent ID, such as `google:1234`. Never put tokens in SwiftData, because its file isn't encrypted.
 - UserDefaults, from Stage 3: the last account used.
-- Meetings: not stored. Google Calendar holds them.
+- Google Calendar is the source of truth for meetings. The saved copy is only for showing them quickly and offline, and can be loaded again at any time.
 
 ### Keeping an iPhone app possible
 
@@ -205,12 +212,15 @@ GET /calendar/v3/calendars/primary/events
   &timeMin=<24 hours ago, with a UTC offset>
 ```
 
-- One request per account, following `nextPageToken`. Sort in the app, because Google sorts by start time only when `singleEvents` is on.
+- One request per account, following `nextPageToken`. Sort with `@Query`, because Google sorts by start time only when `singleEvents` is on.
 - The tag means meetings also appear on another Mac signed in to the same account.
 - Refreshing stops when no chrono window is open.
 - Cancelled meetings are marked "Cancelled" until Google removes them or they leave the 24-hour window.
 - On a 401, refresh the token and retry once. For rate limits (403 or 429), wait for the next refresh.
-- Last loaded rows are kept in memory only. After a restart with no connection, the list is empty and says why.
+- **Saving**: insert every loaded event. Its key is the account's key plus Google's event ID, such as `google:1234:abc`, because two accounts can hold the same event. SwiftData updates the existing record when the key matches. This replaces every field, so if `CalendarEvent` ever gets a field that doesn't come from Google, update the existing record instead.
+- **Removing**: once all of an account's pages have loaded, delete its saved events that Google didn't return. Skip events saved since the load began, such as a meeting just created. Delete nothing after a failed load.
+- If an account is removed during its load, drop the result. Removing an account deletes its events through a cascade rule on `Account.events`.
+- The list hides meetings that ended more than 24 hours ago, so old ones don't linger while offline.
 
 ## Typed input rules
 
@@ -288,7 +298,7 @@ struct MeetingDraft: Sendable {
 
 ### Swapping the parser
 
-- **To swap**: write a new type that conforms to `MeetingParser`, then change the one line where the app creates `MeetingStore`.
+- **To swap**: write a new type that conforms to `MeetingParser`, then change the one line where the app creates `MeetingComposer`.
 - **Shared check**: drop any day, time, duration, time zone or guest that isn't in the typed text, so no parser can invent one.
 - **Failure**: if a parser throws, the form opens with the whole line as the title.
 - **Slow parsers**: `parse` is async, so a model fits. Each keystroke cancels the previous preview.
@@ -316,4 +326,4 @@ Code has to apply the date rules either way, and a wrong date emails real guests
 
 ## Later, if needed
 
-An iPhone app, editing and cancelling, guest autocomplete, a global shortcut, hiding the Dock icon, typed input in Indonesian, signed public builds and Google verification.
+An iPhone app, events made outside chrono, editing and cancelling, guest autocomplete, a global shortcut, hiding the Dock icon, typed input in Indonesian, signed public builds and Google verification.
