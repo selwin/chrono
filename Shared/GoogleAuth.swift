@@ -117,7 +117,7 @@ final class GoogleAuth {
         }
     }
 
-    private static func problem(from error: any Error) -> (state: AccountState, code: String, description: String)? {
+    private static func problem(from error: any Error) -> (state: Account.State, code: String, description: String)? {
         switch error {
         case is CancellationError:
             return nil
@@ -154,7 +154,7 @@ final class GoogleAuth {
             throw GoogleAuthError.wrongAccount(email, expected: expected.email)
         }
 
-        try store.save(type: .google, externalID: token.subject, email: email, tokens: Self.archive(authState))
+        try store.save(provider: .google, externalID: token.subject, email: email, tokens: Self.archive(authState))
     }
 
     private static func archive(_ authState: OIDAuthState) throws -> Data {

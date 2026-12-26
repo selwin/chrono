@@ -37,24 +37,40 @@ extension GoogleTests {
             return try NSKeyedUnarchiver.unarchivedObject(ofClass: OIDAuthState.self, from: saved)?.refreshToken
         }
 
-        @Test func connectedAccountsSurviveARestartUntilRemoved() async throws {
+        @Test func accountsAndTheirStateSurviveARestart() async throws {
             let firstLaunch = try openStore()
             await connect("1", "budi@example.com", to: firstLaunch)
             await connect("2", "ana@example.com", to: firstLaunch)
+            try firstLaunch.setState(.needsReconnect, for: #require(try firstLaunch.account("google:2")))
+
+            let secondLaunch = try openStore()
+            let states = try secondLaunch.accounts(of: .google).map { ($0.key, $0.state) }
+            #expect(
+                Dictionary(uniqueKeysWithValues: states) == ["google:1": .connected, "google:2": .needsReconnect])
+        }
+
+        @Test func signingInAgainUpdatesTheSameAccount() async throws {
+            let firstLaunch = try openStore()
+            await connect("1", "budi@example.com", to: firstLaunch)
             let firstConnected = try #require(try firstLaunch.account("google:1")?.connectedAt)
-            // The same account, after its email changed.
             await connect("1", "budi.new@example.com", to: firstLaunch, refreshToken: "newer")
 
             let secondLaunch = try openStore()
-            #expect(try secondLaunch.accounts(of: .google).count == 2)
             let budi = try #require(try secondLaunch.account("google:1"))
             #expect(budi.email == "budi.new@example.com")
-            #expect(try #require(budi.connectedAt) > firstConnected)
+            #expect(budi.connectedAt > firstConnected)
             #expect(try refreshToken(of: "google:1") == "newer")
+            #expect(try secondLaunch.accounts(of: .google).count == 1)
+        }
 
-            try secondLaunch.remove(#require(try secondLaunch.account("google:2")))
-            let thirdLaunch = try openStore()
-            #expect(try thirdLaunch.accounts(of: .google).map(\.key) == ["google:1"])
+        @Test func removedAccountStaysRemovedAfterARestart() async throws {
+            let firstLaunch = try openStore()
+            await connect("1", "budi@example.com", to: firstLaunch)
+            await connect("2", "ana@example.com", to: firstLaunch)
+            try firstLaunch.remove(#require(try firstLaunch.account("google:2")))
+
+            let secondLaunch = try openStore()
+            #expect(try secondLaunch.accounts(of: .google).map(\.key) == ["google:1"])
             #expect(try keychain.tokens(for: "google:2") == nil)
         }
 
