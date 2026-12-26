@@ -6,6 +6,7 @@ struct ChronoApp: App {
     private let container: ModelContainer
     private let sampleContainer: ModelContainer
     @State private var auth: GoogleAuth
+    @State private var composer: MeetingComposer
 
     init() {
         do {
@@ -14,6 +15,7 @@ struct ChronoApp: App {
         } catch {
             fatalError("Couldn't open chrono's database: \(error)")
         }
+        composer = MeetingComposer(container: sampleContainer)
         // Renaming this service would lose every saved account's sign-in.
         let keychain = AccountKeychain(service: "com.selwin.chrono.account")
         let store = AccountStore(container: container, keychain: keychain)
@@ -27,7 +29,7 @@ struct ChronoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            MeetingsView(auth: auth, accountsContainer: container, copy: Clipboard.copy)
+            MeetingsView(auth: auth, composer: composer, accountsContainer: container, copy: Clipboard.copy)
                 .frame(minWidth: 520, minHeight: 360)
         }
         .modelContainer(sampleContainer)

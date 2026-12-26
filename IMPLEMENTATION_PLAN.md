@@ -43,13 +43,13 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 ## Stage 2: Meetings with sample data
 **Goal**: The list and form can be clicked through before anything is sent to Google.
 **Success Criteria**: You can read every kind of meeting row, and "create" and delete a sample meeting.
-**Tests**: Form validation (guest emails, missing day or time, start in the past); list sorting; status text for each meeting state; removing an account while its meetings are on screen.
-**Status**: In Progress (2.1 built, not yet smoke tested)
+**Tests**: Form validation (guest emails, missing day or time, start in the past, a time skipped when clocks go forward); list sorting; status text for each meeting state; removing an account while its meetings are on screen.
+**Status**: In Progress (2.1 done; 2.2 built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 2.1 Meeting list | `CalendarEvent` model, list rows, and sample meetings in an in-memory container used only by the list. The list becomes the main screen, and accounts move behind a toolbar button. Each row can delete its meeting, after a confirmation. Debug > Reset Sample Meetings brings them back | Your real accounts are still connected. You see one row each for: link pending, link ready, link failed, cancelled, and "last loaded 14:03". Copy link, Join and Open in Google Calendar respond. Delete a meeting: Cancel keeps it, and confirming removes only that row. |
-| 2.2 Form and review | New Meeting opens a form, then a review screen, then Create adds a row to the sample list | Create stays disabled until the form is valid. Close a half-filled form and reopen it: the draft is still there. Create adds the meeting to the list. |
+| 2.2 New meeting form | New Meeting opens a form, and Create adds a row to the sample list | Create stays disabled until the form is valid. Close a half-filled form and reopen it: the draft is still there. Create adds the meeting to the list. |
 
 ## Stage 3: Create real meetings
 **Goal**: Create sends a real invite with a working Meet link, and Delete cancels it.
@@ -88,7 +88,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 | 5.2 Fill the form | Return opens the form with the results, and missing parts stay empty and highlighted. Debug > Parser switches between Plain and Failing | "standup 9am" opens the form with the time filled in and the day highlighted. Switch to Failing: the same line opens the form with all the text as the title. |
 | 5.3 Phrase check | Keep your 20 phrases in one test list that can run against any parser, and fix the misses | Type them yourself and count how many need a correction. |
 | 5.4 Menu bar window | Menu bar icon whose window shows the text box and the same meeting list | Change a meeting in Google Calendar, then open the menu: the change shows up. Do this three times, because every opening must refresh. |
-| 5.5 Create from the menu bar | The same form and review inside the menu bar window | Type a line, press Return, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
+| 5.5 Create from the menu bar | The same form inside the menu bar window | Type a line, press Return, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
 
 ---
 
@@ -108,7 +108,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | `CalendarAPI` | Creates, fetches, lists and deletes events. Returns plain `Decodable` structs, never SwiftData models | `URLSession` with a stubbed `URLProtocol` |
 | `MeetingParser` | Protocol: finds the title, guests, and day, time, duration and time zone words in a typed line. **Swappable** | The phrase list runs against any parser |
 | `PlainMeetingParser` | The first `MeetingParser`, in plain Swift | Plain function |
-| `DateResolver` | Turns those words into a `MeetingDraft` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
+| `DateResolver` | Turns those words into a `EventDraft` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
 | `CalendarSync` | Loads each account's events through `CalendarAPI` and saves them as `CalendarEvent`s, and removes the ones that are gone | An in-memory database, and a `CalendarAPI` using the stubbed session |
 | `MeetingComposer` | Observable: holds the current draft, runs the parser, creates the meeting and saves the result | Given a parser, an in-memory database, and a `CalendarAPI` using the stubbed session |
 
@@ -201,7 +201,7 @@ POST /calendar/v3/calendars/primary/events
 }
 ```
 
-- **Review first**: show the sending account, title, date, time zone, duration and guests. Nothing is sent until the user clicks Create.
+- **One screen**: the form shows everything that will be sent: the sending account, title, guests, day, time, duration and time zone. There is no separate review step. Nothing is sent until the user clicks Create or presses ⌘Return. Plain Return does nothing, so it can't send an invite by accident.
 - **No duplicates**: the draft keeps one `id`. After a timeout, fetch that `id` first, and create again only if Google returns 404. Don't rely on 409 alone: Google doesn't guarantee it will notice a repeated `id`. If a 409 does arrive, fetch the event.
 - **Locked while unconfirmed**: after a timeout the draft can't be edited until Try again settles it. Otherwise an edit could be lost to the version already sent.
 - **Other errors**: show the reason and keep the draft, so Try again works with the same `id`.
@@ -264,13 +264,13 @@ The first parser is plain Swift code, not Apple's on-device model ([why](#why-no
 ### How typed input works
 
 ```
-"standup 9am" -> MeetingParser -> MeetingParts -> DateResolver -> MeetingDraft -> form
+"standup 9am" -> MeetingParser -> MeetingParts -> DateResolver -> EventDraft -> form
   String         finds words       words          applies rules    real values
 ```
 
 Example, typed on Sat, 26 Dec 2026: `Design crit 5 jan 2pm singapore time dina@example.com`
 
-| Field | `MeetingParts` (words) | `MeetingDraft` (values) |
+| Field | `MeetingParts` (words) | `EventDraft` (values) |
 |---|---|---|
 | title | "Design crit" | "Design crit" |
 | guests | "dina@example.com" | "dina@example.com" |
@@ -299,10 +299,10 @@ struct MeetingParts: Sendable {
 }
 
 /// What the form edits. Day and time are separate because either can be missing.
-struct MeetingDraft: Sendable {
+struct EventDraft: Sendable {
     let id = UUID()            // becomes the Google event ID
     var title = ""
-    var guests: [String] = []
+    var guestText = ""         // as typed; `guests` splits it into addresses
     var day: DateComponents?   // year, month, day
     var time: DateComponents?  // hour, minute
     var minutes = 30

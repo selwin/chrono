@@ -1,0 +1,73 @@
+import Foundation
+
+/// What the form edits. Day and time are separate because either can be missing.
+struct EventDraft: Sendable {
+    /// Becomes the Google event ID.
+    let id = UUID()
+    var title = ""
+    /// As typed, so an unfinished address isn't lost.
+    var guestText = ""
+    /// Year, month and day.
+    var day: DateComponents?
+    /// Hour and minute.
+    var time: DateComponents?
+    var minutes = 30
+    var timeZone = TimeZone.current
+
+    /// Each address once, even if it was typed twice.
+    var guests: [String] {
+        var seen: Set<String> = []
+        return guestText.split { $0.isWhitespace || $0 == "," || $0 == ";" }
+            .map(String.init)
+            .filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    /// Google expects days in the Gregorian calendar, whichever one this device uses.
+    var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        return calendar
+    }
+
+    var start: Date? {
+        guard let day, let time else { return nil }
+        return calendar.date(
+            from: DateComponents(
+                year: day.year, month: day.month, day: day.day, hour: time.hour, minute: time.minute))
+    }
+
+    var end: Date? { start?.addingTimeInterval(TimeInterval(minutes * 60)) }
+}
+
+extension EventDraft {
+    enum Error: Swift.Error {
+        case missingTitle
+        case invalidGuests
+        case missingDay
+        case missingTime
+        case skippedTime
+        case startsInPast
+    }
+
+    /// Empty when the meeting can be created.
+    func errors(now: Date = .now) -> Set<Error> {
+        var errors: Set<Error> = []
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { errors.insert(.missingTitle) }
+        if !invalidGuests.isEmpty { errors.insert(.invalidGuests) }
+        if day == nil { errors.insert(.missingDay) }
+        if time == nil { errors.insert(.missingTime) }
+        if let start {
+            // When clocks go forward, Calendar moves a time in the skipped hour instead of refusing it.
+            let actual = calendar.dateComponents([.hour, .minute], from: start)
+            if (actual.hour, actual.minute) != (time?.hour, time?.minute) { errors.insert(.skippedTime) }
+            if start < now { errors.insert(.startsInPast) }
+        }
+        return errors
+    }
+
+    var invalidGuests: [String] { guests.filter { !Self.isEmail($0) } }
+
+    private static func isEmail(_ text: String) -> Bool {
+        text.wholeMatch(of: /[A-Za-z0-9_%+'\-]+(\.[A-Za-z0-9_%+'\-]+)*@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+/) != nil
+    }
+}

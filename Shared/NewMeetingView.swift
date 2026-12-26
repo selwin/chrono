@@ -1,0 +1,240 @@
+import SwiftUI
+
+struct NewMeetingView: View {
+    @Bindable var composer: MeetingComposer
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let errors = composer.draft.errors()
+        NavigationStack {
+            MeetingForm(
+                draft: $composer.draft, errors: errors, senderEmail: composer.sender?.email,
+                errorMessage: composer.errorMessage
+            )
+            .navigationTitle("New Meeting")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        if composer.create() { dismiss() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("Create")
+                            Text("⌘↩").opacity(0.6)
+                        }
+                    }
+                    .accessibilityLabel("Create")
+                    // Plain Return in a text field would send the invite by accident.
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!errors.isEmpty)
+                }
+            }
+        }
+        .frame(minWidth: 460, minHeight: 440)
+    }
+}
+
+private struct MeetingForm: View {
+    @Binding var draft: EventDraft
+    let errors: Set<EventDraft.Error>
+    let senderEmail: String?
+    let errorMessage: String?
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("From", value: senderEmail ?? "No connected account")
+                TextField("Title", text: $draft.title)
+                TextField("Guests", text: $draft.guestText, prompt: Text("Email addresses, separated by commas"))
+            } footer: {
+                if errors.contains(.invalidGuests) {
+                    ErrorText("Not an email address: \(draft.invalidGuests.joined(separator: ", "))")
+                }
+            }
+            Section {
+                PickerRow(title: "Day", value: draft.day.map { _ in dayText }) { close in
+                    DatePicker("Day", selection: daySelection(then: close), displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                        .padding()
+                }
+                PickerRow(title: "Time", value: draft.time.map(draft.calendar.timeText)) { close in
+                    TimeChoices(selected: draft.time, calendar: draft.calendar) {
+                        draft.time = $0
+                        close()
+                    }
+                }
+                Picker("Duration", selection: $draft.minutes) {
+                    ForEach(durations, id: \.self) { Text(durationText($0)).tag($0) }
+                }
+                Picker("Time zone", selection: $draft.timeZone) {
+                    ForEach(timeZones, id: \.self) { Text($0.displayName).tag($0) }
+                }
+            } footer: {
+                if errors.contains(.skippedTime) {
+                    ErrorText("Clocks go forward that day and skip this time. Choose another one.")
+                } else if errors.contains(.startsInPast) {
+                    ErrorText("This time has already passed.")
+                }
+            }
+            Section {
+            } footer: {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let errorMessage { ErrorText(errorMessage) }
+                    Text("Sample data: this only adds a row to the list. Nobody is emailed.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        // So the pickers show the meeting's day and time, not this device's.
+        .environment(\.calendar, draft.calendar)
+        .environment(\.timeZone, draft.timeZone)
+    }
+
+    private var chosenDay: Date { draft.day.flatMap(draft.calendar.date(from:)) ?? .now }
+
+    private var dayText: String {
+        chosenDay.formatted(
+            Date.FormatStyle(timeZone: draft.timeZone).weekday(.abbreviated).day().month(.abbreviated).year())
+    }
+
+    /// The calendar edits a date, but the draft keeps only its day.
+    private func daySelection(then close: @escaping () -> Void) -> Binding<Date> {
+        Binding {
+            chosenDay
+        } set: {
+            draft.day = draft.calendar.dateComponents([.year, .month, .day], from: $0)
+            close()
+        }
+    }
+
+    /// Always includes the draft's own value, or the picker would show nothing.
+    private var durations: [Int] {
+        Set([15, 30, 45, 60, 90, 120, draft.minutes]).sorted()
+    }
+
+    private var timeZones: [TimeZone] {
+        Set(TimeZone.knownTimeZoneIdentifiers + [draft.timeZone.identifier]).sorted()
+            .compactMap(TimeZone.init(identifier:))
+    }
+}
+
+/// Shows the value, or a prompt while there is none. Clicking opens the choices.
+private struct PickerRow<Choices: View>: View {
+    let title: String
+    let value: String?
+    @ViewBuilder let choices: (_ close: @escaping () -> Void) -> Choices
+    @State private var isChoosing = false
+
+    var body: some View {
+        LabeledContent(title) {
+            Button(value ?? "Choose a \(title)") { isChoosing = true }
+                .accessibilityLabel(value.map { "\(title), \($0)" } ?? "Choose a \(title)")
+                .popover(isPresented: $isChoosing) {
+                    choices { isChoosing = false }
+                }
+        }
+    }
+}
+
+/// A list for the usual times, and a field for the ones between them.
+private struct TimeChoices: View {
+    let selected: DateComponents?
+    let calendar: Calendar
+    let choose: (DateComponents) -> Void
+    @State private var typed: Date
+    @State private var hovered: DateComponents?
+
+    private let times = (0..<96).map { DateComponents(hour: $0 / 4, minute: $0 % 4 * 15) }
+
+    /// Starts at the next full hour while nothing is selected.
+    init(selected: DateComponents?, calendar: Calendar, choose: @escaping (DateComponents) -> Void) {
+        self.selected = selected
+        self.calendar = calendar
+        self.choose = choose
+        let nextHour = DateComponents(hour: (calendar.component(.hour, from: .now) + 1) % 24, minute: 0)
+        _typed = State(initialValue: calendar.date(showing: selected ?? nextHour))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                DatePicker("Time", selection: $typed, displayedComponents: .hourAndMinute)
+                    .datePickerStyle(.field)
+                    .labelsHidden()
+                Button("Set") { choose(calendar.dateComponents([.hour, .minute], from: typed)) }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(10)
+            Divider()
+            list
+        }
+        .frame(width: 160, height: 280)
+    }
+
+    private var list: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(times, id: \.self) { time in
+                        Button {
+                            choose(time)
+                        } label: {
+                            Text(calendar.timeText(time))
+                                .fontWeight(time == selected ? .bold : .regular)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 5)
+                                .background(.tint.opacity(time == hovered ? 0.2 : 0), in: .rect(cornerRadius: 6))
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .onHover { hovered = $0 ? time : nil }
+                    }
+                }
+                .padding(6)
+            }
+            .onAppear {
+                let shown = calendar.dateComponents([.hour, .minute], from: typed)
+                proxy.scrollTo(
+                    DateComponents(hour: shown.hour, minute: (shown.minute ?? 0) / 15 * 15), anchor: .center)
+            }
+        }
+    }
+}
+
+extension Calendar {
+    /// On a day without a clock change, so every time can be shown.
+    fileprivate func date(showing time: DateComponents) -> Date {
+        date(from: DateComponents(year: 2001, month: 1, day: 1, hour: time.hour, minute: time.minute)) ?? .now
+    }
+
+    fileprivate func timeText(_ time: DateComponents) -> String {
+        date(showing: time).formatted(Date.FormatStyle(time: .shortened, timeZone: timeZone))
+    }
+}
+
+private struct ErrorText: View {
+    private let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.triangle")
+            .foregroundStyle(.orange)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private func durationText(_ minutes: Int) -> String {
+    Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
+}
+
+extension TimeZone {
+    fileprivate var displayName: String { identifier.replacingOccurrences(of: "_", with: " ") }
+}

@@ -3,12 +3,14 @@ import SwiftUI
 
 struct MeetingsView: View {
     let auth: GoogleAuth
+    let composer: MeetingComposer
     /// Separate from the list's own container, which holds only sample meetings for now.
     let accountsContainer: ModelContainer
     /// Each platform supplies its own.
     let copy: (URL) -> Void
     @Environment(\.modelContext) private var context
     @Query(CalendarEvent.bySoonest) private var events: [CalendarEvent]
+    @State private var showsNewMeeting = false
     @State private var showsAccounts = false
     @State private var deleting: CalendarEvent?
     @State private var errorMessage: String?
@@ -28,8 +30,13 @@ struct MeetingsView: View {
             .navigationTitle("Meetings")
             .navigationSubtitle("Sample data")
             .toolbar {
+                Button("New Meeting", systemImage: "plus") { showsNewMeeting = true }
+                    .keyboardShortcut("n")
                 Button("Accounts", systemImage: "person.crop.circle") { showsAccounts = true }
             }
+        }
+        .sheet(isPresented: $showsNewMeeting) {
+            NewMeetingView(composer: composer)
         }
         .sheet(isPresented: $showsAccounts) {
             AccountsSheet(auth: auth).modelContainer(accountsContainer)
