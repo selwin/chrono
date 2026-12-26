@@ -1,0 +1,54 @@
+name: chrono
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+packages:
+  AppAuth:
+    url: https://github.com/openid/AppAuth-iOS
+    from: 3.1.0
+targets:
+  chrono:
+    type: application
+    platform: macOS
+    sources: [Shared, Mac]
+    dependencies:
+      - package: AppAuth
+    configFiles:
+      Debug: Config/App.xcconfig
+      Release: Config/App.xcconfig
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: chrono
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        LSApplicationCategoryType: public.app-category.productivity
+        GoogleClientID: $(GOOGLE_CLIENT_ID)
+        GoogleClientSecret: $(GOOGLE_CLIENT_SECRET)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.selwin.chrono
+    scheme:
+      testTargets: [chronoTests]
+  # Compiles the sources itself instead of running inside the app, so tests never
+  # touch the accounts saved by the real app.
+  chronoTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: chronoTests
+      - path: Shared
+      - path: Mac
+        excludes: [ChronoApp.swift, Info.plist]
+    dependencies:
+      - package: AppAuth
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.selwin.chronoTests
+        GENERATE_INFOPLIST_FILE: YES

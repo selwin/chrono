@@ -1,0 +1,194 @@
+@preconcurrency import AppAuth
+import Foundation
+import Observation
+
+/// Sign-in runs here, not in a view, so it survives its window closing while the browser is in front.
+@MainActor @Observable
+final class GoogleAuth {
+    /// Each platform supplies its own.
+    typealias SignIn = @MainActor (_ client: GoogleClient, _ email: String?) async throws -> OIDAuthState
+
+    let client: GoogleClient?
+    private(set) var errorMessage: String?
+    var isSigningIn: Bool { signInTask != nil }
+
+    private var signInTask: Task<Void, Never>?
+    private let store: AccountStore
+    private let signIn: SignIn
+
+    init(client: GoogleClient?, store: AccountStore, signIn: @escaping SignIn) {
+        self.client = client
+        self.store = store
+        self.signIn = signIn
+    }
+
+    func connect(reconnecting account: Account? = nil) async {
+        guard signInTask == nil, let client else { return }
+        errorMessage = nil
+        let expected = account.map { (key: $0.key, email: $0.email) }
+        let task = Task {
+            do {
+                let authState = try await signIn(client, expected?.email)
+                try Task.checkCancellation()
+                try save(authState, expected: expected)
+            } catch is CancellationError {
+                // The user pressed Cancel.
+            } catch {
+                errorMessage = Self.describe(error)
+            }
+        }
+        signInTask = task
+        await task.value
+        signInTask = nil
+    }
+
+    func cancelConnect() {
+        signInTask?.cancel()
+    }
+
+    /// Google still lists chrono as allowed afterwards.
+    func remove(_ account: Account) {
+        errorMessage = nil
+        let email = account.email
+        do {
+            try store.remove(account)
+        } catch {
+            errorMessage = "Couldn't remove \(email). \(error.localizedDescription)"
+        }
+    }
+
+    func checkAccounts() async {
+        do {
+            let checks = try store.accounts(of: .google).map { account in
+                Task { _ = try? await refreshAccessToken(for: account) }
+            }
+            for check in checks { await check.value }
+        } catch {
+            errorMessage = "Couldn't read your saved accounts. \(error.localizedDescription)"
+        }
+    }
+
+    func refreshAccessToken(for account: Account) async throws -> String {
+        do {
+            let accessToken = try await requestAccessToken(for: account)
+            try store.setState(.connected, for: account)
+            return accessToken
+        } catch {
+            saveProblem(error, on: account)
+            throw error
+        }
+    }
+
+    /// Always asks Google, because a saved access token can still have time left after
+    /// the user revokes chrono.
+    private func requestAccessToken(for account: Account) async throws -> String {
+        guard let saved = try store.tokens(for: account),
+            let authState = try? NSKeyedUnarchiver.unarchivedObject(ofClass: OIDAuthState.self, from: saved),
+            authState.refreshToken != nil
+        else { throw GoogleAuthError.missingTokens }
+
+        authState.setNeedsTokenRefresh()
+        let result: Result<String, any Error> = await withCheckedContinuation { continuation in
+            authState.performAction { accessToken, _, error in
+                if let accessToken, error == nil {
+                    continuation.resume(returning: .success(accessToken))
+                } else {
+                    continuation.resume(returning: .failure(error ?? URLError(.badServerResponse)))
+                }
+            }
+        }
+
+        // If the account was removed or reconnected meanwhile, this answer is out of date.
+        guard try store.tokens(for: account) == saved else { throw CancellationError() }
+        let accessToken = try result.get()
+        try store.saveTokens(Self.archive(authState), for: account)
+        return accessToken
+    }
+
+    private func saveProblem(_ error: any Error, on account: Account) {
+        guard let problem = Self.problem(from: error) else { return }
+        // Failing to check a refused account doesn't mean Google accepts it again.
+        if problem.state == .checkFailed, account.state == .needsReconnect { return }
+        do {
+            try store.setState(
+                problem.state, errorCode: problem.code, errorDescription: problem.description, for: account)
+        } catch {
+            errorMessage = "Couldn't save the status of \(account.email). \(error.localizedDescription)"
+        }
+    }
+
+    private static func problem(from error: any Error) -> (state: AccountState, code: String, description: String)? {
+        switch error {
+        case is CancellationError:
+            return nil
+        case GoogleAuthError.missingTokens:
+            return (.needsReconnect, "missing_tokens", error.localizedDescription)
+        case let error as KeychainError:
+            return (.checkFailed, "keychain \(error.status)", error.localizedDescription)
+        default:
+            break
+        }
+
+        let error = error as NSError
+        if error.domain == OIDOAuthTokenErrorDomain {
+            let reply = error.userInfo[OIDOAuthErrorResponseErrorKey] as? [String: Any]
+            let code = reply?["error"] as? String ?? "\(error.code)"
+            return (.needsReconnect, code, reply?["error_description"] as? String ?? code)
+        }
+        // Being offline says nothing about the account.
+        if error.domain == OIDGeneralErrorDomain, error.code == OIDErrorCode.networkError.rawValue { return nil }
+        // AppAuth wraps the HTTP status in another error.
+        let cause = error.underlyingErrors.first as NSError? ?? error
+        return (.checkFailed, "\(cause.domain) \(cause.code)", error.localizedDescription)
+    }
+
+    private func save(_ authState: OIDAuthState, expected: (key: String, email: String)?) throws {
+        // Google lets people untick the calendar permission and still finish signing in.
+        guard authState.scope?.split(separator: " ").contains(Substring(GoogleClient.calendarScope)) == true else {
+            throw GoogleAuthError.missingCalendarAccess
+        }
+        guard let token = authState.lastTokenResponse?.idToken.flatMap(OIDIDToken.init(idTokenString:)),
+            let email = token.claims["email"] as? String
+        else { throw GoogleAuthError.missingIdentity }
+        if let expected, expected.key != Account.key(.google, token.subject) {
+            throw GoogleAuthError.wrongAccount(email, expected: expected.email)
+        }
+
+        try store.save(type: .google, externalID: token.subject, email: email, tokens: Self.archive(authState))
+    }
+
+    private static func archive(_ authState: OIDAuthState) throws -> Data {
+        try NSKeyedArchiver.archivedData(withRootObject: authState, requiringSecureCoding: true)
+    }
+
+    private static func describe(_ error: any Error) -> String {
+        if let error = error as? GoogleAuthError { return error.localizedDescription }
+        let nsError = error as NSError
+        if nsError.domain == OIDOAuthAuthorizationErrorDomain,
+            nsError.code == OIDErrorCodeOAuth.accessDenied.rawValue
+        {
+            return "Google didn't connect the account because access was declined."
+        }
+        return "Couldn't connect the account. \(error.localizedDescription)"
+    }
+}
+
+enum GoogleAuthError: LocalizedError {
+    case missingCalendarAccess
+    case missingIdentity
+    case wrongAccount(String, expected: String)
+    case missingTokens
+
+    var errorDescription: String? {
+        switch self {
+        case .missingCalendarAccess:
+            "chrono needs permission to manage your calendar events. Connect again and tick the Calendar box."
+        case .missingIdentity:
+            "Google didn't say which account this is. Try connecting again."
+        case .wrongAccount(let email, let expected):
+            "You signed in as \(email), so nothing changed. Reconnect again and choose \(expected)."
+        case .missingTokens:
+            "The saved sign-in is missing or unreadable."
+        }
+    }
+}

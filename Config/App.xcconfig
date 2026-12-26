@@ -1,0 +1,7 @@
+// Defaults that build on any Mac. Local.xcconfig overrides them and is never committed.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+GOOGLE_CLIENT_ID =
+GOOGLE_CLIENT_SECRET =
+
+#include? "Local.xcconfig"

@@ -1,0 +1,6 @@
+// Copy to Local.xcconfig and fill in. See README.md for where the values come from.
+GOOGLE_CLIENT_ID =
+GOOGLE_CLIENT_SECRET =
+
+// Uncomment once Xcode has created your Apple Development certificate.
+// CODE_SIGN_IDENTITY = Apple Development

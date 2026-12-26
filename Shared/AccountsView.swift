@@ -1,0 +1,123 @@
+import SwiftData
+import SwiftUI
+
+struct AccountsView: View {
+    let auth: GoogleAuth
+    @Query(sort: \Account.email) private var accounts: [Account]
+    @State private var removing: Account?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let errorMessage = auth.errorMessage {
+                Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding()
+                Divider()
+            }
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .navigationTitle("Accounts")
+        .task { await auth.checkAccounts() }
+        .confirmationDialog(
+            "Remove \(removing?.email ?? "")?",
+            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            presenting: removing
+        ) { account in
+            Button("Remove", role: .destructive) { auth.remove(account) }
+        } message: { _ in
+            Text("chrono will forget this account on this device. Your meetings stay in Google Calendar.")
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let client = auth.client {
+            if auth.isSigningIn {
+                WaitingForBrowser(clientID: client.id, cancel: auth.cancelConnect)
+            } else if accounts.isEmpty {
+                ContentUnavailableView {
+                    Label("No accounts", systemImage: "person.crop.circle.badge.plus")
+                } description: {
+                    Text("Connect one to create meetings from it.")
+                } actions: {
+                    Button("Connect Google Account", action: connect).buttonStyle(.borderedProminent)
+                }
+            } else {
+                accountList
+            }
+        } else {
+            ContentUnavailableView(
+                "Google sign-in isn’t set up",
+                systemImage: "key",
+                description: Text("Add your client ID and secret to Config/Local.xcconfig, then build again.")
+            )
+        }
+    }
+
+    private func connect() {
+        Task { await auth.connect() }
+    }
+
+    private func status(of account: Account) -> String {
+        switch account.state {
+        case .connected: account.type.name
+        case .needsReconnect: "Needs reconnecting. \(account.errorDescription ?? "")"
+        case .checkFailed: "Couldn't check this account. \(account.errorDescription ?? "")"
+        }
+    }
+
+    private var accountList: some View {
+        List {
+            Section {
+                ForEach(accounts) { account in
+                    HStack {
+                        Label {
+                            VStack(alignment: .leading) {
+                                Text(account.email)
+                                Text(status(of: account))
+                                    .font(.callout)
+                                    .foregroundStyle(account.state == .connected ? .secondary : Color.orange)
+                            }
+                        } icon: {
+                            Image(systemName: "person.crop.circle")
+                        }
+                        Spacer()
+                        if account.state == .needsReconnect {
+                            Button("Reconnect") { Task { await auth.connect(reconnecting: account) } }
+                                .accessibilityLabel("Reconnect \(account.email)")
+                        }
+                        Button("Remove") { removing = account }
+                            .accessibilityLabel("Remove \(account.email)")
+                    }
+                    .padding(.vertical, 4)
+                }
+            } footer: {
+                Button("Connect Another Google Account", action: connect).padding(.top, 8)
+            }
+        }
+    }
+}
+
+private struct WaitingForBrowser: View {
+    let clientID: String
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            ProgressView()
+            Text("Finish signing in with your browser").font(.headline)
+            Button("Cancel", role: .cancel, action: cancel).keyboardShortcut(.cancelAction)
+            // Google shows this block only in the browser, so chrono can't detect it.
+            DisclosureGroup("Blocked by your organization?") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Ask your Google Workspace admin to allow this client ID:")
+                    Text(clientID).font(.callout.monospaced()).textSelection(.enabled)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 8)
+            }
+            .frame(maxWidth: 360)
+        }
+        .padding()
+    }
+}
