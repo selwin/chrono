@@ -16,6 +16,9 @@ final class Account {
     /// The provider's own code, such as `invalid_grant`, if it gave one.
     var errorCode: String?
     var errorDescription: String?
+    @Relationship(deleteRule: .cascade, inverse: \CalendarEvent.account) var events: [CalendarEvent] = []
+    /// When `events` last loaded in full.
+    var eventsLoadedAt: Date?
 
     init(provider: Provider, externalID: String, email: String) {
         key = Self.key(provider, externalID)
