@@ -5,6 +5,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 ## How we work
 
 - There are 5 stages, each split into small steps. Every step ends with something to try on screen.
+- Start each stage on a fresh branch off an up-to-date `main`, in this checkout rather than a git worktree.
 - One commit per step, one pull request per stage. A step starts only after you have smoke tested the previous one.
 - Stage 1 needs the Google setup. A signing certificate avoids macOS Keychain prompts after each rebuild. `README.md` has the steps for both.
 - From Stage 2, debug builds have a **Debug** menu (sample data, forced failures) so you can see rare states without emailing anyone. Release builds leave it out.

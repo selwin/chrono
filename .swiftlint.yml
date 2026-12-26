@@ -1,0 +1,72 @@
+# `make lint` and the commit hook run SwiftLint with --strict, so every warning fails.
+# Formatting is owned by swift-format (see .swift-format); this file covers the rest.
+
+included:
+  - Shared
+  - Mac
+  - chronoTests
+
+opt_in_rules:
+  - closure_spacing
+  - contains_over_filter_count
+  - contains_over_filter_is_empty
+  - contains_over_first_not_nil
+  - contains_over_range_nil_comparison
+  - empty_count
+  - first_where
+  - last_where
+  - modifier_order
+  - redundant_nil_coalescing
+  - redundant_type_annotation
+  - sorted_first_last
+  - toggle_bool
+  - unneeded_parentheses_in_closure_argument
+  - unused_optional_binding
+  - yoda_condition
+
+disabled_rules:
+  # These three contradict how swift-format wraps code: it adds trailing commas, moves a
+  # brace off a wrapped condition, and breaks before closure parameters that do not fit.
+  - trailing_comma
+  - opening_brace
+  - closure_parameter_position
+
+identifier_name:
+  min_length: 1
+  max_length: 60
+
+type_name:
+  min_length: 2
+  max_length: 60
+
+line_length:
+  warning: 120
+  error: 200
+  ignores_comments: true
+  ignores_urls: true
+  ignores_interpolated_strings: true
+
+large_tuple:
+  warning: 4
+  error: 6
+
+nesting:
+  type_level: 2
+
+cyclomatic_complexity:
+  warning: 20
+  error: 30
+  ignores_case_statements: true
+
+function_body_length:
+  warning: 100
+  error: 200
+
+# --strict fails on the warning level, so these are the real limits.
+type_body_length:
+  warning: 600
+  error: 1000
+
+file_length:
+  warning: 1000
+  error: 2000

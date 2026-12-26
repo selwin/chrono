@@ -30,3 +30,17 @@ In Xcode, open Settings > Accounts, add your Apple ID and create an **Apple Deve
 - `make test` runs the tests
 - `make open` opens the project in Xcode
 - `make format` formats the code
+- `make lint` runs SwiftLint
+- `make hooks` installs the git hooks; `make hooks-all` runs them over every file
+
+## Git hooks
+
+After cloning, run this once:
+
+```bash
+brew install prek swiftlint && make hooks
+```
+
+Each commit then formats and lints the staged files. When a hook rewrites a file, the commit stops: re-stage the file and commit again.
+
+Pull requests run the same hooks and `make test` on GitHub (`.github/workflows/ci.yml`).

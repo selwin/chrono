@@ -1,6 +1,9 @@
 @preconcurrency import AppAuth
 import Foundation
 
+// The data here is fixed, so a crash means the stub itself is wrong.
+// swiftlint:disable force_cast force_try
+
 enum GoogleStub {
     static let client = GoogleClient(id: "client-id", secret: "client-secret")
     static let allScopes = "openid https://www.googleapis.com/auth/userinfo.email \(GoogleClient.calendarScope)"
@@ -48,3 +51,5 @@ enum GoogleStub {
             .replacingOccurrences(of: "=", with: "")
     }
 }
+
+// swiftlint:enable force_cast force_try

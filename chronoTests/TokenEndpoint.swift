@@ -16,8 +16,8 @@ final class TokenEndpoint: URLProtocol {
         OIDURLSessionProvider.setSession(URLSession(configuration: configuration))
     }
 
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override static func canInit(with request: URLRequest) -> Bool { true }
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest { request }
     override func stopLoading() {}
 
     override func startLoading() {
@@ -43,7 +43,7 @@ final class TokenEndpoint: URLProtocol {
         while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
             body.append(contentsOf: buffer[..<count])
         }
-        return String(decoding: body, as: UTF8.self)
+        return String(bytes: body, encoding: .utf8) ?? ""
     }
 }
 

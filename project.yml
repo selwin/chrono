@@ -11,7 +11,7 @@ settings:
 packages:
   AppAuth:
     url: https://github.com/openid/AppAuth-iOS
-    from: 3.1.0
+    exactVersion: 3.1.0
 targets:
   chrono:
     type: application
