@@ -1,0 +1,87 @@
+import Foundation
+import Synchronization
+
+/// Stands in for Google Calendar and keeps every request.
+/// Shared by every test, so suites using it belong in `GoogleTests`.
+final class CalendarEndpoint: StubEndpoint {
+    struct Request {
+        let method: String
+        let url: URL
+        let authorization: String?
+        let body: Data
+    }
+
+    enum Reply: Sendable {
+        case json(Int, String)
+        case failure(URLError.Code)
+        /// Waits until the test releases it.
+        indirect case held(HeldReply, Reply)
+    }
+
+    private struct State {
+        var replies: [Reply] = []
+        var requests: [Request] = []
+    }
+
+    private static let state = Mutex(State())
+
+    static var requests: [Request] { state.withLock { $0.requests } }
+    static var methods: [String] { requests.map(\.method) }
+
+    /// Used in order. Any request after them fails.
+    static func install(_ replies: Reply...) {
+        state.withLock { $0 = State(replies: replies) }
+    }
+
+    override static func reply(to request: URLRequest, body: Data) throws -> (status: Int, body: Data) {
+        var reply = state.withLock { state -> Reply? in
+            state.requests.append(
+                Request(
+                    method: request.httpMethod ?? "", url: request.url!,
+                    authorization: request.value(forHTTPHeaderField: "Authorization"), body: body))
+            return state.replies.isEmpty ? nil : state.replies.removeFirst()
+        }
+        if case .held(let held, let heldReply) = reply {
+            held.hold()
+            reply = heldReply
+        }
+        switch reply {
+        case .json(let status, let json): return (status, Data(json.utf8))
+        case .failure(let code): throw URLError(code)
+        case .held, nil: throw URLError(.resourceUnavailable)
+        }
+    }
+}
+
+extension CalendarEndpoint.Reply {
+    /// Google's reply for an event. `meet` is the link's status code, or nil if none was requested.
+    static func event(title: String = "Sync", meet: String? = "success", hasHangoutLink: Bool = true) -> Self {
+        let url = "https://meet.google.com/abc-defg-hij"
+        let link = meet == "success" && hasHangoutLink ? #""hangoutLink": "\#(url)","# : ""
+        let entryPoints =
+            meet == "success"
+            ? #", "entryPoints": [{"entryPointType": "phone", "uri": "tel:+1-555-0100"}, "#
+                + #"{"entryPointType": "video", "uri": "\#(url)"}]"# : ""
+        let conference =
+            meet.map {
+                #""conferenceData": {"createRequest": {"status": {"statusCode": "\#($0)"}}\#(entryPoints)},"#
+            } ?? ""
+        return .json(
+            200,
+            """
+            {
+              "id": "event1", "status": "confirmed", "summary": "\(title)", \(link) \(conference)
+              "htmlLink": "https://www.google.com/calendar/event?eid=1",
+              "start": {"dateTime": "2026-12-31T14:00:00+07:00", "timeZone": "Asia/Jakarta"},
+              "end": {"dateTime": "2026-12-31T14:30:00+07:00", "timeZone": "Asia/Jakarta"},
+              "attendees": [{"email": "ana@example.com", "responseStatus": "accepted"}]
+            }
+            """)
+    }
+
+    static func error(_ status: Int, reason: String = "", message: String = "") -> Self {
+        .json(
+            status,
+            #"{"error": {"code": \#(status), "message": "\#(message)", "errors": [{"reason": "\#(reason)"}]}}"#)
+    }
+}

@@ -3,9 +3,11 @@ import SwiftUI
 
 struct MeetingsView: View {
     let auth: GoogleAuth
-    let composer: MeetingComposer
-    /// Separate from the list's own container, which holds only sample meetings for now.
-    let accountsContainer: ModelContainer
+    let newMeeting: NewMeetingViewModel
+    /// The real data, even while the list shows samples.
+    let container: ModelContainer
+    /// Samples can't create meetings, so nobody is emailed by accident.
+    var isSample = false
     /// Each platform supplies its own.
     let copy: (URL) -> Void
     @Environment(\.modelContext) private var context
@@ -18,7 +20,8 @@ struct MeetingsView: View {
     var body: some View {
         NavigationStack {
             List(events) { event in
-                MeetingRow(event: event, copy: copy) { deleting = event }
+                // Real meetings can't be deleted yet: removing the row alone wouldn't cancel anything.
+                MeetingRow(event: event, copy: copy, delete: isSample ? { deleting = event } : nil)
             }
             .overlay {
                 if events.isEmpty {
@@ -28,27 +31,29 @@ struct MeetingsView: View {
                 }
             }
             .navigationTitle("Meetings")
-            .navigationSubtitle("Sample data")
+            .navigationSubtitle(isSample ? "Sample data" : "")
             .toolbar {
                 Button("New Meeting", systemImage: "plus") { showsNewMeeting = true }
                     .keyboardShortcut("n")
+                    .disabled(isSample)
                 Button("Accounts", systemImage: "person.crop.circle") { showsAccounts = true }
             }
         }
+        .task { if !isSample { await newMeeting.checkPendingLinks() } }
         .sheet(isPresented: $showsNewMeeting) {
-            NewMeetingView(composer: composer)
+            NewMeetingView(viewModel: newMeeting).modelContainer(container)
         }
         .sheet(isPresented: $showsAccounts) {
-            AccountsSheet(auth: auth).modelContainer(accountsContainer)
+            AccountsSheet(auth: auth).modelContainer(container)
         }
         .confirmationDialog(
             "Delete “\(deleting?.title ?? "")”?",
             isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
             presenting: deleting
         ) { event in
-            Button("Delete Meeting", role: .destructive) { delete(event) }
+            Button("Delete Sample", role: .destructive) { delete(event) }
         } message: { _ in
-            Text("This deletes it from Google Calendar and emails the guests a cancellation. You can't undo it.")
+            Text("This only removes the sample. Debug > Reset Sample Meetings brings it back.")
         }
         .alert(
             "Couldn't delete the meeting",
@@ -90,7 +95,8 @@ private struct AccountsSheet: View {
 private struct MeetingRow: View {
     let event: CalendarEvent
     let copy: (URL) -> Void
-    let delete: () -> Void
+    /// Nil if this meeting can't be deleted.
+    let delete: (() -> Void)?
     @Environment(\.openURL) private var openURL
     /// Set for two seconds after a copy.
     @State private var lastCopiedAt: Date?
@@ -147,7 +153,7 @@ private struct MeetingRow: View {
             if let calendarURL = event.calendarURL {
                 Button("Open in Google Calendar", systemImage: "calendar") { openURL(calendarURL) }
             }
-            if !isCancelled {
+            if !isCancelled, let delete {
                 Button("Delete…", systemImage: "trash", role: .destructive, action: delete)
             }
         }
