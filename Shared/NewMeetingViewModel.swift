@@ -100,7 +100,7 @@ final class NewMeetingViewModel {
         }
     }
 
-    private func finish(_ event: CalendarAPI.EventResponse, from accountKey: String, accessToken: String) {
+    private func finish(_ event: CalendarAPI.ProviderEvent, from accountKey: String, accessToken: String) {
         do {
             let meeting = try save(event, from: accountKey)
             if meeting.meetState == .pending {
@@ -159,7 +159,9 @@ final class NewMeetingViewModel {
     /// Asks again about links that were still pending when chrono quit or stopped asking.
     func checkPendingLinks() async {
         let meetings = (try? container.mainContext.fetch(CalendarEvent.bySoonest)) ?? []
-        let pending = meetings.filter { $0.meetState == .pending && $0.state != .cancelled && $0.end > .now }
+        let pending = meetings.filter {
+            $0.meetState == .pending && $0.state != .cancelled && ($0.end ?? .distantFuture) > .now
+        }
         let checks = Dictionary(grouping: pending, by: \.account).compactMap { account, meetings in
             account.map { account in
                 let ids = meetings.map { (key: $0.key, eventID: $0.externalID) }
@@ -191,7 +193,7 @@ final class NewMeetingViewModel {
         }
     }
 
-    private func save(_ event: CalendarAPI.EventResponse, from accountKey: String) throws -> CalendarEvent {
+    private func save(_ event: CalendarAPI.ProviderEvent, from accountKey: String) throws -> CalendarEvent {
         guard let account = try account(accountKey) else { throw NewMeetingError.accountRemoved }
         let meeting = CalendarEvent(account: account, event: event)
         container.mainContext.insert(meeting)

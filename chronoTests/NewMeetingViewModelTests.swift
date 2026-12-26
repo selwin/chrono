@@ -68,7 +68,7 @@ extension GoogleTests {
             #expect(event.key == "google:1:event1")
             #expect(event.title == "From Google")
             #expect(event.start == (try Date("2026-12-31T07:00:00Z", strategy: .iso8601)))
-            #expect(event.end == event.start.addingTimeInterval(1800))
+            #expect(event.end == event.start?.addingTimeInterval(1800))
             #expect(event.guests == [CalendarEvent.Guest(email: "ana@example.com", response: .accepted)])
             #expect(event.meetURL?.absoluteString == "https://meet.google.com/abc-defg-hij")
             #expect(event.calendarURL != nil)

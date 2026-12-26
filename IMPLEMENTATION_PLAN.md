@@ -68,11 +68,11 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 **Goal**: The list shows what Google Calendar says now. **This is the first version worth using daily.**
 **Success Criteria**: A time change, a guest reply and a cancellation made in Google Calendar each appear within 60 seconds while the window is open.
 **Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works; loading twice adds no duplicates; events Google no longer returns are removed, but not after a failed load; a meeting deleted in chrono does not come back; removing an account removes its events.
-**Status**: Not Started
+**Status**: In Progress (4.1 built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 4.1 Load from Google | `CalendarSync` loads tagged events from all accounts into the database | Rename a Stage 3 meeting in Google Calendar, then quit and reopen chrono: the new name is listed once. An event made directly in Google Calendar is not listed. |
+| 4.1 Load from Google | `CalendarSyncService` loads tagged events from all accounts into the database | Rename a Stage 3 meeting in Google Calendar, then quit and reopen chrono: the new name is listed once. An event made directly in Google Calendar is not listed. Cancel another chrono meeting in Google Calendar, then quit and reopen: it is listed as cancelled. |
 | 4.2 Stay current | Refresh when the app comes to the front, after creating, and every 60 seconds while a window is open | Keep the window open. Move a meeting, reply as the guest, then cancel it: each change appears without a click. |
 | 4.3 Partial failure | Keep the saved rows for an account that fails | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
 
@@ -99,7 +99,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | Type | What it does | How it's tested |
 |---|---|---|
 | `Account` | SwiftData model: a unique key, `provider` (only Google so far), email, last sign-in time, `state`, `errorCode` and `errorDescription`. Stage 2 adds its `events` and when they were last loaded | Through `AccountStore` |
-| `CalendarEvent` | SwiftData model: one event as Google last reported it, with a unique key, its account, title, times, guests, `state` and Meet link | Through `CalendarSync` |
+| `CalendarEvent` | SwiftData model: one event as Google last reported it, with a unique key, its account, title, times, guests, `state` and Meet link | Through `CalendarSyncService` |
 | `AccountStore` | Saves, lists and removes accounts of every provider, and records each one's `state` | A real database file under a throwaway name |
 | `GoogleAuth` | The accounts screen's actions (connect, reconnect, remove) and its one error message; also checks accounts and supplies fresh tokens | Unit tests with a stand-in for Google, then by hand |
 | `AccountKeychain` | Keeps each account's sign-in tokens | The real Keychain, under a throwaway name |
@@ -109,7 +109,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | `MeetingParser` | Protocol: finds the title, guests, and day, time, duration and time zone words in a typed line. **Swappable** | The phrase list runs against any parser |
 | `PlainMeetingParser` | The first `MeetingParser`, in plain Swift | Plain function |
 | `DateResolver` | Turns those words into a `EventDraft` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
-| `CalendarSync` | Loads each account's events through `CalendarAPI` and saves them as `CalendarEvent`s, and removes the ones that are gone | An in-memory database, and a `CalendarAPI` using the stubbed session |
+| `CalendarSyncService` | Loads each account's events through `CalendarAPI` and saves them as `CalendarEvent`s, and removes the ones that are gone | An in-memory database, and a `CalendarAPI` using the stubbed session |
 | `NewMeetingViewModel` | View model of the New Meeting form: holds the current draft, runs the parser, creates the meeting and saves the result | Given a parser, an in-memory database, and a `CalendarAPI` using the stubbed session |
 | `MeetingsViewModel` | View model of the meeting list: deletes meetings through `CalendarAPI`, and keeps the ones in progress and any error | An in-memory database, and a `CalendarAPI` using the stubbed session |
 
@@ -118,7 +118,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 - **Follow Apple's SwiftData samples.** Models are singular nouns with no suffix. Views read them with `@Query`, so the main window and the menu bar window show the same meetings without a class in between.
 - **`CalendarEvent`, not `Meeting`.** To Google, a meeting is an event with guests and a Meet link, so one model will also fit other calendar events later. The screens still say "meeting".
 - **Nest a model's enums inside it**, as in `Account.State`. Call them `State`, not `Status`, even where Google says "status". This is our convention, not a SwiftData rule.
-- **Writes go through a class only when they involve more than SwiftData.** `AccountStore` keeps accounts in step with the Keychain, and `CalendarSync`, `NewMeetingViewModel` and `MeetingsViewModel` talk to Google.
+- **Writes go through a class only when they involve more than SwiftData.** `AccountStore` keeps accounts in step with the Keychain, and `CalendarSyncService`, `NewMeetingViewModel` and `MeetingsViewModel` talk to Google.
 - **Rows check that their model still exists.** SwiftUI can redraw a row once more after its model is deleted, and reading a deleted model crashes.
 - **One shared `NewMeetingViewModel`**, so both windows show the same draft.
 - **State lives outside the views from the start.** The menu bar window will close whenever you click elsewhere, so the draft is kept in `NewMeetingViewModel` and sign-in runs in `GoogleAuth`. Moving them there in Stage 5 would mean rework.
@@ -127,7 +127,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 
 **Adding another provider later**: add a case to `Account.Provider` and a type like `GoogleAuth` that signs in and calls `AccountStore.save`. New details about an account become fields on `Account`.
 
-**Changing a model**: before merging, open a database saved by the previous version and read every account and event from it. A new field needs to be optional or have a default value, but that isn't always enough: on macOS 27.3, reading a new non-optional enum from an older record crashed even with a default value, while an optional one read as nil. SwiftData doesn't allow a field named `description`, so call Google's one `notes`.
+**Changing a model**: before merging, open a database saved by the previous version and read every account and event from it. A new field needs to be optional or have a default value, but that isn't always enough: on macOS 27.3, reading a new non-optional enum from an older record crashed even with a default value, while an optional one read as nil. A new `#Index` alone isn't added to an existing database. SwiftData adds it only when a field changes too, or its `hashModifier`. SwiftData doesn't allow a field named `description`, so call Google's one `notes`.
 
 **Stored data**
 - SwiftData: one `Account` per connected account, and one `CalendarEvent` per meeting from Stage 3, in `~/Library/Application Support/com.selwin.chrono/chrono.store`. It isn't SwiftData's default file, because that one is shared by every app outside the sandbox.
@@ -230,12 +230,15 @@ GET /calendar/v3/calendars/primary/events
   &timeMin=<24 hours ago, with a UTC offset>
 ```
 
-- One request per account, following `nextPageToken`. Sort with `@Query`, because Google sorts by start time only when `singleEvents` is on.
+- Load each account's pages until Google stops returning `nextPageToken`. Sort the saved meetings with `@Query`, because Google sorts by start time only when `singleEvents` is on.
+- Run one load per account at a time. A refresh during a load waits for that load, because an older answer arriving last would overwrite newer data.
 - The tag means meetings also appear on another Mac signed in to the same account.
 - Refreshing stops when no chrono window is open.
 - Cancelled meetings are marked "Cancelled" until Google removes them or they leave the 24-hour window.
 - On a 401, refresh the token and retry once. For rate limits (403 or 429), wait for the next refresh.
-- **Saving**: insert every loaded event, except a cancelled one that isn't saved yet. Google still returns meetings deleted in chrono, as cancelled, and this keeps them from coming back. Its key is the account's key plus Google's event ID, such as `google:1234:abc`, because two accounts can hold the same event. SwiftData updates the existing record when the key matches. This replaces every field, so if `CalendarEvent` ever gets a field that doesn't come from Google, update the existing record instead.
+- **Saving**: insert every loaded event, cancelled ones included. Skip one that isn't saved if it is cancelled or was deleted in chrono during the load: Google still returns meetings deleted in chrono, as cancelled, and this keeps them from coming back. Its key is the account's key plus Google's event ID, such as `google:1234:abc`, because two accounts can hold the same event. SwiftData updates the existing record when the key matches. This replaces every field, so if `CalendarEvent` ever gets a field that doesn't come from Google, update the existing record instead.
+- **Missing times**: Google guarantees only the ID of a cancelled event, so `CalendarEvent.start` and `end` are optional, as they are in Google's data.
+- **All-day events** have a day instead of a time. Read it as midnight in the Mac's time zone, because one unreadable event would make the account's whole load fail.
 - **Removing**: once all of an account's pages have loaded, delete its saved events that Google didn't return. Skip events saved since the load began, such as a meeting just created. Delete nothing after a failed load.
 - If an account or meeting is removed during its load, drop that result. Removing an account deletes its events through a cascade rule on `Account.events`.
 - The list hides meetings that ended more than 24 hours ago, so old ones don't linger while offline.

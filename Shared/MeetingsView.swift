@@ -5,6 +5,7 @@ struct MeetingsView: View {
     let auth: GoogleAuth
     let viewModel: MeetingsViewModel
     let newMeeting: NewMeetingViewModel
+    let calendarSync: CalendarSyncService
     /// The real data, even while the list shows samples.
     let container: ModelContainer
     /// Samples can't create meetings, so nobody is emailed by accident.
@@ -38,7 +39,12 @@ struct MeetingsView: View {
                 Button("Accounts", systemImage: "person.crop.circle") { showsAccounts = true }
             }
         }
-        .task { if !isSample { await newMeeting.checkPendingLinks() } }
+        .task {
+            guard !isSample else { return }
+            await calendarSync.syncAccounts()
+            // Afterwards, because the sync can bring some of the links.
+            await newMeeting.checkPendingLinks()
+        }
         .sheet(isPresented: $showsNewMeeting) {
             NewMeetingView(viewModel: newMeeting).modelContainer(container)
         }
@@ -118,7 +124,9 @@ private struct MeetingRow: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.title).font(.headline).strikethrough(isCancelled)
-                Text((event.start..<event.end).formatted(date: .complete, time: .shortened))
+                if let start = event.start, let end = event.end {
+                    Text((start..<end).formatted(date: .complete, time: .shortened))
+                }
                 ForEach(event.guests, id: \.email) { guest in
                     Label("\(guest.email), \(guest.response.text)", systemImage: guest.response.symbol)
                 }

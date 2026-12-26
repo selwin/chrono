@@ -52,6 +52,7 @@ struct MeetingsViewTests {
         let view = MeetingsView(
             auth: auth, viewModel: MeetingsViewModel(container: container) { _ in throw CancellationError() },
             newMeeting: NewMeetingViewModel(container: container) { _ in throw CancellationError() },
+            calendarSync: CalendarSyncService(container: container) { _ in throw CancellationError() },
             container: container, isSample: true
         ) { _ in }
         let window = NSWindow(
