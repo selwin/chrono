@@ -68,7 +68,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 **Goal**: The list shows what Google Calendar says now. **This is the first version worth using daily.**
 **Success Criteria**: A time change, a guest reply and a cancellation made in Google Calendar each appear within 60 seconds while the window is open.
 **Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works; loading twice adds no duplicates; events Google no longer returns are removed, but not after a failed load; a meeting deleted in chrono does not come back; removing an account removes its events.
-**Status**: In Progress (4.1 and 4.2 built, not yet smoke tested)
+**Status**: In Progress (4.1 and 4.2 built, not yet smoke tested; 4.3 not started)
 
 | Step | Build | Smoke test |
 |---|---|---|
@@ -86,7 +86,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 |---|---|---|
 | 5.1 Understand a title | `EventParser`, `RegexEventParser` and `DateResolver` | Through step 5.2 |
 | 5.2 Fill in the form | Typing in the Title field fills in the day, time, duration and time zone. The title stays as typed | Type "Sync next thursday at 14:00" on 26 Dec 2026: as you type, the form shows Thu, 31 Dec 2026 and 14:00. Pick another time, then type on: your time stays. |
-| 5.3 Phrase check | Keep your 20 phrases in one test list that can run against any parser, and fix the misses | Type them yourself and count how many need a correction. |
+| 5.3 Phrase check | Keep your 20 phrases in one test list that can run against any parser, and fix the misses. Two are known: "lunch for 2-3 people" reads as 14:00-15:00, and "5-7 jan offsite" as 7 January | Type them yourself and count how many need a correction. |
 | 5.4 Menu bar window | Menu bar icon whose window shows the same meeting list | Change a meeting in Google Calendar, then open the menu: the change shows up. Do this three times, because every opening must refresh. |
 | 5.5 Create from the menu bar | The same form inside the menu bar window | Type a title, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
 
@@ -146,7 +146,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 ## Project setup
 
 - Generate the project with XcodeGen, as in `diff-viewer`. The Makefile points at Xcode itself, so `xcode-select` can stay as it is. `make run` always starts the newest build.
-- **Still to do: sign with a real certificate, not ad hoc.** After a rebuild, an ad hoc build can't read its own Keychain entries without a macOS permission prompt. It may also be refused when it tries to remove an account an earlier build saved. Adding your Apple ID in Xcode gives you a free certificate.
+- **Sign with a real certificate, not ad hoc.** After a rebuild, an ad hoc build can't read its own Keychain entries without a macOS permission prompt. It may also be refused when it tries to remove an account an earlier build saved. Adding your Apple ID in Xcode gives you a free certificate. Set both `CODE_SIGN_IDENTITY` and `DEVELOPMENT_TEAM`, because the build fails without the team.
 - Keep the team ID, Google client ID and client secret in an untracked `Config/Local.xcconfig`, with a committed example file.
 - App Sandbox is off for now. If you turn it on, allow outgoing and incoming connections; the sign-in redirect needs incoming.
 - "chrono" is a working name, so choose the bundle ID, Keychain service name and event tag once and never rename them. Changing them would sign everyone out or hide existing meetings.
@@ -333,6 +333,11 @@ protocol EventParser: Sendable {
     func parse(_ title: String) async throws -> EventParts
 }
 
+extension EventParser {
+    /// What the app calls: takes out email addresses, runs `parse`, then does the shared check.
+    func findParts(in title: String) async throws -> EventParts
+}
+
 /// Words copied from the title, not yet interpreted.
 struct EventParts: Sendable {
     var day: String?       // "next thursday"
@@ -356,9 +361,9 @@ struct EventDraft: Sendable {
 ### Swapping the parser
 
 - **To swap**: write a new type that conforms to `EventParser`, then change the one line where the app creates `NewMeetingViewModel`.
-- **Shared check**: drop any day, time, duration or time zone that isn't in the typed text as whole words, so no parser can invent one. "monthly" doesn't count as "mon".
+- **Shared check**: `findParts` drops any day, time, duration or time zone that isn't in the title as whole words, so no parser can invent one. It checks the title without its email addresses, the same text the parser saw. "monthly" doesn't count as "mon".
 - **Failure**: if a parser throws, the fields stay as they are.
-- **Slow parsers**: `parse` is async, so a model fits. Editing the title cancels the previous task. A slow parser must cooperate with cancellation. Only the current task can change the draft.
+- **Slow parsers**: `parse` is async, so a model fits. Editing the title cancels the previous task. A slow parser must cooperate with cancellation. Only the current task can change the draft. Create does nothing until it finishes, so a slow parser would also need the button to gray out.
 - **Limit**: `DateResolver` understands English words only. Another language needs its words added there too, not just a new parser.
 
 There is no setting for users to pick a parser. Add one only if two parsers are both worth keeping.
