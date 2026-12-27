@@ -31,6 +31,10 @@ struct DateResolverTests {
         ("28", "next thursday", "2027-01-07"),
         ("31", "thursday", "2027-01-07"),
         ("26", "next sunday", "2027-01-03"),
+        ("28", "friday next week", "2027-01-08"),
+        ("28", "tuesday of next week", "2027-01-05"),
+        ("28", "next week friday", "2027-01-08"),
+        ("28", "a week from friday", "2027-01-08"),
     ])
     func weekdays(typedOn day: String, words: String, expected: String) throws {
         let draft = try resolve(EventParts(day: words), on: "2026-12-\(day)T10:00:00+07:00")
@@ -49,6 +53,10 @@ struct DateResolverTests {
         ("the 31st", "2026-12-31"),
         ("2027-01-08", "2027-01-08"),
         ("29 feb", "2028-02-29"),
+        ("5-7 jan", "2027-01-05"),
+        ("5th to 7th jan 2028", "2028-01-05"),
+        ("30-2 jan", nil),
+        ("28-30 feb", nil),
         ("30 feb", nil),
         ("30 feb 2027", nil),
         ("2027-02-30", nil),
@@ -109,6 +117,23 @@ struct DateResolverTests {
         let draft = try resolve(EventParts(time: words))
         #expect(clock(draft.time) == start)
         #expect(draft.minutes == minutes)
+    }
+
+    @Test(arguments: [
+        ("friday morning", "7", "07:00"),
+        ("friday morning", "12", "12:00"),
+        ("friday morning", "9-5", "09:00"),
+        ("friday afternoon", "10", nil),
+        ("friday evening", "8", "20:00"),
+        ("friday evening", "3", nil),
+        ("friday evening", "3pm", "15:00"),
+        ("friday night", "12", nil),
+        ("friday evening", "8 in the morning", "08:00"),
+    ])
+    func thePartOfDayDecidesBetweenMorningAndEvening(day: String, time: String, start: String?) throws {
+        let draft = try resolve(EventParts(day: day, time: time))
+        #expect(date(draft.day) == "2027-01-01")
+        #expect(clock(draft.time) == start)
     }
 
     /// Los Angeles changes its clocks at 02:00 on 14 March and 7 November 2027.

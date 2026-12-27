@@ -73,6 +73,9 @@ struct RegexEventParserTests {
         ("sync 10:30-45", nil, nil),
         ("good afternoon 3pm", "3pm", nil),
         ("Lunch from noon to 1pm Singapore time", "noon to 1pm", "Singapore time"),
+        ("friday 2-3 people", nil, nil),
+        ("lunch at 10 to 11 people", nil, nil),
+        ("10-11 interviews", "10-11", nil),
     ])
     func findsATimeOnlyWhereItIsClear(
         title: String, time: String?, timeZone: String?
@@ -117,6 +120,12 @@ struct RegexEventParserTests {
         ("sync 0 min at 9am", nil, nil),
         ("0 min prep 45 min", nil, "45 min"),
         ("release v15 jan", nil, nil),
+        ("review for 2-3 hours friday", "friday", nil),
+        ("offsite 5th–7th jan 2028", "5th–7th jan 2028", nil),
+        ("offsite 5 to 7 jan 2pm", "5 to 7 jan", nil),
+        ("offsite 5-7 jan 10-11", "5-7 jan", nil),
+        ("sync 3-4 jan 5", "jan 5", nil),
+        ("Sprint 3 - 5 jan", "5 jan", nil),
     ])
     func findsDaysAndDurationsAsWholeWords(
         title: String, day: String?, duration: String?
