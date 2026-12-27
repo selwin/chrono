@@ -6,7 +6,7 @@ chrono uses lightweight MVVM: SwiftUI views, a few `@Observable` view models, an
 |---|---|---|
 | View | Layout, and small state only that view needs, in `@State` | `NewMeetingView`, `MeetingsView` |
 | View model | Validation, async work, or state that must outlive the view | `NewMeetingViewModel` |
-| Service | Google, the Keychain, writes that involve more than SwiftData, and understanding typed events | `CalendarAPI`, `GoogleAuth`, `AccountStore`, `DateResolver` |
+| Service | Google, the Keychain, writes that involve more than SwiftData, and understanding typed events | `CalendarAPI`, `GoogleAuth`, `AccountService`, `DateResolver` |
 | Model | Saved data, as SwiftData `@Model` classes | `Account`, `CalendarEvent` |
 
 `Shared` has a folder for each kind of file:

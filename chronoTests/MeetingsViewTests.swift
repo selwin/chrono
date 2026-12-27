@@ -47,8 +47,9 @@ struct MeetingsViewTests {
     /// Reading a deleted model crashes, so this fails by crashing.
     @Test func removingAccountsWhileTheirMeetingsAreShownDoesNotCrash() async throws {
         let container = try SampleMeetings.makeContainer()
-        let store = AccountStore(container: container, keychain: AccountKeychain(service: "com.selwin.chronoTests"))
-        let auth = GoogleAuth(client: nil, store: store) { _, _ in throw CancellationError() }
+        let accountService = AccountService(
+            container: container, keychain: AccountKeychain(service: "com.selwin.chronoTests"))
+        let auth = GoogleAuth(client: nil, accountService: accountService) { _, _ in throw CancellationError() }
         let view = MeetingsView(
             auth: auth, viewModel: MeetingsViewModel(container: container) { _, _ in throw CancellationError() },
             newMeeting: NewMeetingViewModel(container: container) { _, _ in throw CancellationError() },

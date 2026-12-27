@@ -6,7 +6,7 @@ import SwiftData
 enum SampleMeetings {
     static func makeContainer() throws -> ModelContainer {
         let container = try ModelContainer(
-            for: Account.self, CalendarEvent.self,
+            for: Account.self,
             configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         try reset(container.mainContext)
         return container

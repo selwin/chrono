@@ -225,10 +225,19 @@ final class NewMeetingViewModel {
         }
     }
 
+    /// Saves the draft's guests as contacts too, so they can be suggested next time.
     private func save(_ event: CalendarAPI.ProviderEvent, from accountKey: String) throws -> CalendarEvent {
         guard let account = try account(accountKey) else { throw NewMeetingError.accountRemoved }
         let meeting = CalendarEvent(account: account, event: event)
         container.mainContext.insert(meeting)
+        for email in draft.guests {
+            // Inserting another with the same key would reset `createdAt`.
+            if let contact = try container.mainContext.contact(Contact.key(account, email)) {
+                contact.lastInvitedAt = .now
+            } else {
+                container.mainContext.insert(Contact(account: account, email: email))
+            }
+        }
         try container.mainContext.saveOrRollBack()
         return meeting
     }

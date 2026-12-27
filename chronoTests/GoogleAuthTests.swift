@@ -15,18 +15,18 @@ extension GoogleTests {
             try? FileManager.default.removeItem(at: folder)
         }
 
-        /// Keep the result: accounts stop working once their store is gone.
-        private func openStore() throws -> AccountStore {
-            let container = try AccountStore.openContainer(at: folder.appending(path: "test.store"))
-            return AccountStore(container: container, keychain: keychain)
+        /// Keep the result: accounts stop working once their container is gone.
+        private func openAccountService() throws -> AccountService {
+            let container = try AccountService.openContainer(at: folder.appending(path: "test.store"))
+            return AccountService(container: container, keychain: keychain)
         }
 
         @discardableResult
         private func connect(
-            _ id: String, _ email: String, to store: AccountStore, reconnecting account: Account? = nil,
+            _ id: String, _ email: String, to accountService: AccountService, reconnecting account: Account? = nil,
             scope: String = GoogleStub.allScopes, refreshToken: String? = nil, expiresIn: Int = 3600
         ) async -> GoogleAuth {
-            let auth = GoogleAuth(client: GoogleStub.client, store: store) { _, _ in
+            let auth = GoogleAuth(client: GoogleStub.client, accountService: accountService) { _, _ in
                 GoogleStub.authState(
                     id: id, email: email, scope: scope, refreshToken: refreshToken, expiresIn: expiresIn)
             }
@@ -40,24 +40,24 @@ extension GoogleTests {
         }
 
         @Test func accountsAndTheirStateSurviveARestart() async throws {
-            let firstLaunch = try openStore()
+            let firstLaunch = try openAccountService()
             await connect("1", "budi@example.com", to: firstLaunch)
             await connect("2", "ana@example.com", to: firstLaunch)
             try firstLaunch.setState(.needsReconnect, for: #require(try firstLaunch.account("google:2")))
 
-            let secondLaunch = try openStore()
+            let secondLaunch = try openAccountService()
             let states = try secondLaunch.accounts(of: .google).map { ($0.key, $0.state) }
             #expect(
                 Dictionary(uniqueKeysWithValues: states) == ["google:1": .connected, "google:2": .needsReconnect])
         }
 
         @Test func signingInAgainUpdatesTheSameAccount() async throws {
-            let firstLaunch = try openStore()
+            let firstLaunch = try openAccountService()
             await connect("1", "budi@example.com", to: firstLaunch)
             let firstConnected = try #require(try firstLaunch.account("google:1")?.connectedAt)
             await connect("1", "budi.new@example.com", to: firstLaunch, refreshToken: "newer")
 
-            let secondLaunch = try openStore()
+            let secondLaunch = try openAccountService()
             let budi = try #require(try secondLaunch.account("google:1"))
             #expect(budi.email == "budi.new@example.com")
             #expect(budi.connectedAt > firstConnected)
@@ -66,28 +66,28 @@ extension GoogleTests {
         }
 
         @Test func removedAccountStaysRemovedAfterARestart() async throws {
-            let firstLaunch = try openStore()
+            let firstLaunch = try openAccountService()
             await connect("1", "budi@example.com", to: firstLaunch)
             await connect("2", "ana@example.com", to: firstLaunch)
             try firstLaunch.remove(#require(try firstLaunch.account("google:2")))
 
-            let secondLaunch = try openStore()
+            let secondLaunch = try openAccountService()
             #expect(try secondLaunch.accounts(of: .google).map(\.key) == ["google:1"])
             #expect(try keychain.tokens(for: "google:2") == nil)
         }
 
         @Test func accountWithoutCalendarPermissionIsNotSaved() async throws {
-            let store = try openStore()
-            let auth = await connect("1", "budi@example.com", to: store, scope: "openid email")
-            #expect(try store.accounts(of: .google).isEmpty)
+            let accountService = try openAccountService()
+            let auth = await connect("1", "budi@example.com", to: accountService, scope: "openid email")
+            #expect(try accountService.accounts(of: .google).isEmpty)
             #expect(auth.errorMessage?.contains("tick the Calendar box") == true)
         }
 
         @Test func cancellingReportsNothingAndAllowsAnotherTry() async throws {
-            let store = try openStore()
+            let accountService = try openAccountService()
             let (started, start) = AsyncStream<Void>.makeStream()
             var attempts = 0
-            let auth = GoogleAuth(client: GoogleStub.client, store: store) { _, _ in
+            let auth = GoogleAuth(client: GoogleStub.client, accountService: accountService) { _, _ in
                 attempts += 1
                 if attempts == 1 {
                     start.yield()
@@ -102,18 +102,18 @@ extension GoogleTests {
             await firstTry.value
             #expect(!auth.isSigningIn)
             #expect(auth.errorMessage == nil)
-            #expect(try store.accounts(of: .google).isEmpty)
+            #expect(try accountService.accounts(of: .google).isEmpty)
 
             await auth.connect()
-            #expect(try store.account("google:1") != nil)
+            #expect(try accountService.account("google:1") != nil)
         }
 
         /// Both saved access tokens still have an hour left, so only asking Google can tell them apart.
         @Test func onlyTheRevokedAccountNeedsReconnecting() async throws {
-            let store = try openStore()
-            await connect("1", "budi@example.com", to: store)
-            let auth = await connect("2", "ana@example.com", to: store)
-            let ana = try #require(try store.account("google:2"))
+            let accountService = try openAccountService()
+            await connect("1", "budi@example.com", to: accountService)
+            let auth = await connect("2", "ana@example.com", to: accountService)
+            let ana = try #require(try accountService.account("google:2"))
             TokenEndpoint.install { fields in
                 fields.contains("refresh_token=refresh-1")
                     ? (400, Data(#"{"error": "invalid_grant"}"#.utf8))
@@ -121,15 +121,15 @@ extension GoogleTests {
             }
 
             await auth.checkAccounts()
-            #expect(try store.account("google:1")?.state == .needsReconnect)
+            #expect(try accountService.account("google:1")?.state == .needsReconnect)
             #expect(ana.state == .connected)
             #expect(try await auth.refreshAccessToken(for: ana) == "new")
         }
 
         @Test func eachCheckUpdatesTheAccountsState() async throws {
-            let store = try openStore()
-            let auth = await connect("1", "budi@example.com", to: store)
-            let budi = try #require(try store.account("google:1"))
+            let accountService = try openAccountService()
+            let auth = await connect("1", "budi@example.com", to: accountService)
+            let budi = try #require(try accountService.account("google:1"))
             func check(_ reply: @escaping TokenEndpoint.Handler) async {
                 TokenEndpoint.install(reply)
                 await auth.checkAccounts()
@@ -165,18 +165,18 @@ extension GoogleTests {
         }
 
         @Test func reconnectingAcceptsOnlyTheSameAccount() async throws {
-            let store = try openStore()
-            await connect("1", "budi@example.com", to: store)
-            let budi = try #require(try store.account("google:1"))
-            try store.setState(.needsReconnect, errorCode: "invalid_grant", for: budi)
+            let accountService = try openAccountService()
+            await connect("1", "budi@example.com", to: accountService)
+            let budi = try #require(try accountService.account("google:1"))
+            try accountService.setState(.needsReconnect, errorCode: "invalid_grant", for: budi)
 
-            let auth = await connect("2", "ana@example.com", to: store, reconnecting: budi)
+            let auth = await connect("2", "ana@example.com", to: accountService, reconnecting: budi)
             #expect(budi.state == .needsReconnect)
-            #expect(try store.account("google:2") == nil)
+            #expect(try accountService.account("google:2") == nil)
             #expect(try keychain.tokens(for: "google:2") == nil)
             #expect(auth.errorMessage?.contains("choose budi@example.com") == true)
 
-            await connect("1", "budi@example.com", to: store, reconnecting: budi)
+            await connect("1", "budi@example.com", to: accountService, reconnecting: budi)
             #expect(budi.state == .connected)
             #expect(budi.errorCode == nil)
 
@@ -186,9 +186,9 @@ extension GoogleTests {
         }
 
         @Test func simultaneousRefreshesShareOneRequest() async throws {
-            let store = try openStore()
-            let auth = await connect("1", "budi@example.com", to: store)
-            let budi = try #require(try store.account("google:1"))
+            let accountService = try openAccountService()
+            let auth = await connect("1", "budi@example.com", to: accountService)
+            let budi = try #require(try accountService.account("google:1"))
             let requests = Mutex(0)
             TokenEndpoint.install { _ in
                 let count = requests.withLock { count in
@@ -208,16 +208,16 @@ extension GoogleTests {
         }
 
         @Test func getAccessTokenReusesTheSavedTokenUntilTenMinutesBeforeItExpires() async throws {
-            let store = try openStore()
+            let accountService = try openAccountService()
             TokenEndpoint.install { _ in
                 (200, GoogleStub.tokenBody(id: "1", email: "budi@example.com", accessToken: "new"))
             }
 
-            let auth = await connect("1", "budi@example.com", to: store, expiresIn: 11 * 60)
-            let budi = try #require(try store.account("google:1"))
+            let auth = await connect("1", "budi@example.com", to: accountService, expiresIn: 11 * 60)
+            let budi = try #require(try accountService.account("google:1"))
             #expect(try await auth.getAccessToken(for: budi) == "access-1")
 
-            await connect("1", "budi@example.com", to: store, expiresIn: 9 * 60)
+            await connect("1", "budi@example.com", to: accountService, expiresIn: 9 * 60)
             #expect(try await auth.getAccessToken(for: budi) == "new")
             // The new one is saved and reused too.
             TokenEndpoint.install { _ in nil }
@@ -225,9 +225,9 @@ extension GoogleTests {
         }
 
         @Test func getAccessTokenReplacesATokenThatMayNotWork() async throws {
-            let store = try openStore()
-            let auth = await connect("1", "budi@example.com", to: store)
-            let budi = try #require(try store.account("google:1"))
+            let accountService = try openAccountService()
+            let auth = await connect("1", "budi@example.com", to: accountService)
+            let budi = try #require(try accountService.account("google:1"))
             let reply = HeldReply()
             TokenEndpoint.install { _ in
                 reply.hold()
@@ -247,14 +247,14 @@ extension GoogleTests {
             }
             #expect(try await auth.getAccessToken(for: budi, rejectedToken: "access-1") == "new")
 
-            try store.setState(.checkFailed, for: budi)
+            try accountService.setState(.checkFailed, for: budi)
             #expect(try await auth.getAccessToken(for: budi) == "newer")
             #expect(budi.state == .connected)
         }
 
         @Test func removingAnAccountDuringItsCheckDoesNotBringItBack() async throws {
-            let store = try openStore()
-            let auth = await connect("1", "budi@example.com", to: store)
+            let accountService = try openAccountService()
+            let auth = await connect("1", "budi@example.com", to: accountService)
             let reply = HeldReply()
             TokenEndpoint.install { _ in
                 reply.hold()
@@ -262,11 +262,11 @@ extension GoogleTests {
             }
             let check = Task { await auth.checkAccounts() }
             try await reply.waitForRequest()
-            try store.remove(#require(try store.account("google:1")))
+            try accountService.remove(#require(try accountService.account("google:1")))
             reply.release()
             await check.value
 
-            #expect(try store.accounts(of: .google).isEmpty)
+            #expect(try accountService.accounts(of: .google).isEmpty)
             #expect(try keychain.tokens(for: "google:1") == nil)
         }
     }

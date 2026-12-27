@@ -11,7 +11,7 @@ extension GoogleTests {
 
         init() throws {
             container = try ModelContainer(
-                for: Account.self, CalendarEvent.self,
+                for: Account.self,
                 configurations: ModelConfiguration(isStoredInMemoryOnly: true))
             event = CalendarEvent(account: account, externalID: "event1", title: "Sync", start: .now, end: .now)
             let other = CalendarEvent(account: account, externalID: "event2", title: "Other", start: .now, end: .now)
