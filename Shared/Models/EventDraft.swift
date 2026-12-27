@@ -23,11 +23,24 @@ struct EventDraft: Equatable, Sendable {
     var eventID: String { id.uuidString.lowercased().replacingOccurrences(of: "-", with: "") }
 
     /// Each address once, even if it was typed twice.
-    var guests: [String] {
+    var guests: [String] { Self.guests(in: guestText[...]) }
+
+    private static func guests(in text: Substring) -> [String] {
         var seen: Set<String> = []
-        return guestText.split { $0.isWhitespace || $0 == "," || $0 == ";" }
+        return text.split(whereSeparator: separatesGuests)
             .map(String.init)
             .filter { seen.insert($0.lowercased()).inserted }
+    }
+
+    /// What follows the last separator, to match against past guests. Can be a full address.
+    var guestPrefix: String { String(guestText[guestPrefixStart...]) }
+
+    private var guestPrefixStart: String.Index {
+        guestText.lastIndex(where: Self.separatesGuests).map(guestText.index(after:)) ?? guestText.startIndex
+    }
+
+    private static func separatesGuests(_ character: Character) -> Bool {
+        character.isWhitespace || character == "," || character == ";"
     }
 
     /// Google expects days in the Gregorian calendar, whichever one this device uses.
@@ -73,6 +86,23 @@ struct EventDraft: Equatable, Sendable {
 }
 
 extension EventDraft {
+    /// Up to five emails to offer, from every account's contacts that match `guestPrefix`.
+    /// The preferred account's come first, and each group keeps the order it is given.
+    func guestSuggestions(newestFirst: [Contact], preferredAccountKey: String?) -> [String] {
+        let preferred = newestFirst.filter { $0.account?.key == preferredAccountKey }
+        let others = newestFirst.filter { $0.account?.key != preferredAccountKey }
+        // Includes `guestPrefix`, so an address typed in full isn't suggested.
+        var seen = Set(guests.map { $0.lowercased() })
+        return Array((preferred + others).map(\.email).filter { seen.insert($0).inserted }.prefix(5))
+    }
+
+    /// The guest text once `email` replaces `guestPrefix`, ready for another one.
+    func guestText(completedWith email: String) -> String {
+        "\(guestText[..<guestPrefixStart])\(email), "
+    }
+}
+
+extension EventDraft {
     enum Error: Swift.Error {
         case missingTitle
         case invalidGuests
@@ -99,6 +129,11 @@ extension EventDraft {
     }
 
     var invalidGuests: [String] { guests.filter { !Self.isEmail($0) } }
+
+    /// Leaves out `guestPrefix`, which may still be unfinished.
+    var invalidFinishedGuests: [String] {
+        Self.guests(in: guestText[..<guestPrefixStart]).filter { !Self.isEmail($0) }
+    }
 
     private static func isEmail(_ text: String) -> Bool {
         text.wholeMatch(of: /[A-Za-z0-9_%+'\-]+(\.[A-Za-z0-9_%+'\-]+)*@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+/) != nil

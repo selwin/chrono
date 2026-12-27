@@ -89,19 +89,19 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 | 5.2 Fill in the form | Typing in the Title field fills in the day, time, duration and time zone. The title stays as typed | Type "Sync next thursday at 14:00" on 26 Dec 2026: as you type, the form shows Thu, 31 Dec 2026 and 14:00. Pick another time, then type on: your time stays. |
 | 5.3 Phrase check | Keep your 20 phrases in one test list that can run against any parser (`PhraseTests`), and fix the misses | Type them yourself and count how many need a correction. |
 | 5.4 Menu bar window | Menu bar icon whose window shows the same meeting list | Change a meeting in Google Calendar, then open the menu: the change shows up. Do this three times, because every opening must refresh. |
-| 5.5 Create from the menu bar | The same form inside the menu bar window | Type a title, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
+| 5.5 Create from the menu bar | The same form inside the menu bar window | Type a title, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. Click the × on a guest suggestion: the list stays open without it. |
 
 ## Stage 6: Suggest past guests
 **Goal**: Invite someone again without typing their whole address.
 **Success Criteria**: After one meeting with a guest, typing the start of their address offers it, and picking it completes it.
-**Tests**: Only a created meeting saves its guests, including one confirmed by Try again; inviting someone twice keeps one contact with the newer date; removing an account removes its contacts; which addresses match, in what order, and that ones already in the field are skipped.
-**Status**: In Progress (6.1 built; its smoke test comes with 6.2)
+**Tests**: Only a created meeting saves its guests, including one confirmed by Try again; inviting someone twice keeps one contact with the newer date; removing an account removes its contacts; which addresses match, in what order, and that ones already in the field are skipped; removing an address removes it from every account.
+**Status**: In Progress (all steps built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 6.1 Remember guests | `Contact` model, saved together with the new meeting | Through step 6.2 |
 | 6.2 Suggest them | Suggestions under the Guests field | Create a meeting with your own second address, then start another and type the first letters: the address is offered. Pick it, then type another guest: the first one stays. Quit and reopen: it is still offered. |
-| 6.3 Forget one | A way to remove a contact, so a mistyped address stops coming back | Remove an address: it is no longer offered, even after a restart. Invite it again: it is back. |
+| 6.3 Forget one | An × on each suggestion, so a mistyped address stops coming back | Click the × on an address: the list stays open without it, and what you typed doesn't change. Quit and reopen: it is still not offered. Invite it again: it is back. |
 
 ## Stage 7: Suggest from Apple Contacts
 **Goal**: Invite people you haven't invited through chrono, by name or address.
@@ -165,7 +165,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 ### Keeping an iPhone app possible
 
 - Use two source folders. `Shared` holds everything by default. `Mac` holds the app's entry point and the browser step of sign-in, and later the menu bar and clipboard. Only `Mac` may import AppKit; check this at the end of each stage.
-- Build screens from parts that work on both: `NavigationStack`, lists, forms and sheets. Open links with SwiftUI's `openURL`.
+- Build screens from parts that work on both: `NavigationStack`, lists, forms and sheets. Open links with SwiftUI's `openURL`. The exception is `textInputSuggestions` on the Guests field, which only the Mac has, so an iPhone app needs its own list there.
 - An iPhone app would later need its own app target, its own Google client (type "iOS", with no secret) and a different sign-in redirect, because Google has deprecated the local port method there.
 - Google Calendar holds the meetings, so an iPhone app would show the same list with no syncing to build.
 - Don't add an iPhone target or a shared package until that work starts.
@@ -278,11 +278,13 @@ GET /calendar/v3/calendars/primary/events
 - **Saved separately from meetings**, because `CalendarSyncService` deletes meetings about 24 hours after they end.
 - **Saved only when a meeting is created**, by `NewMeetingViewModel` in the same save as the meeting. A sync never adds contacts, or it would bring back a removed one. So chrono doesn't suggest guests from before Stage 6, from another Mac or added in Google Calendar.
 - The key is the account's key plus the lowercased email, so inviting someone again finds their contact. Update it rather than inserting another, which would reset `createdAt`. A cascade rule on `Account.contacts` removes them with the account.
-- **Suggestions come from every account**, each address once. People the sending account has invited come first. The full address is always shown before it is picked. Removing one removes it from every account.
+- **Suggestions come from every account**, each address once. People the sending account has invited come first. The full address is always shown before it is picked.
+- **The × on a suggestion removes that address from every account.** It doesn't ask first, because inviting the person again brings it back. If removing fails, the address stays and the form says so.
 - Only the text after the last separator is matched, against the start of each email. Emails are saved in lowercase, so lowercase the typed text too. Offer up to five, most recently invited first within each group, and leave out addresses already in the field.
-- **The database does the matching**, through the index on `Contact.email`. Use a range (`email >= typed && email < typed + "\u{10FFFF}"`), because SwiftData's `starts(with:)` reads every row instead of using the index.
+- **The database does the matching**, with SwiftData's `starts(with:)`. It reads every row instead of using the index on `Contact.email`, but contacts are few and it is easier to read than a range.
 - Plain functions on `EventDraft` find the unfinished address, and order and limit the matches. The view reads contacts with `@Query` and shows them with SwiftUI's `textInputSuggestions`, so no new view model is needed.
-- Picking one replaces the unfinished address and adds a comma.
+- Picking one replaces the unfinished address and adds a comma. SwiftUI replaces the field's whole text, so each suggestion carries the earlier addresses too.
+- An unfinished address isn't called invalid until a separator follows it or you leave the field. Create stays disabled meanwhile.
 
 **Apple Contacts (Stage 7)**
 - **Asked for only when you click the button**, never by opening the form. macOS asks once; after a refusal, only System Settings can change it.
@@ -459,7 +461,7 @@ Code has to apply the date rules either way, and a wrong date emails real guests
 - Whether SwiftUI reports every opening of a menu bar window. My automated test couldn't open one. Step 5.4 settles this.
 - What Google really replies after you revoke access. The tests use a stand-in for Google. Step 1.3 settles this.
 - A Workspace account, and several real accounts together. Connecting one real account works. Steps 1.1 and 1.2 settle the rest.
-- Whether `textInputSuggestions` can hold a remove button, and works in the menu bar window. If it can't hold one, list past guests on the accounts screen instead. Stage 6 settles this.
+- Whether `textInputSuggestions`, and the × on each suggestion, work in the menu bar window. Step 5.5 settles this. In a sheet both work.
 
 ## Later, if needed
 
