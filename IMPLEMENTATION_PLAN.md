@@ -81,13 +81,13 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 **Goal**: Create a meeting mostly by typing its title, from the main window or the menu bar.
 **Success Criteria**: All date rule tests pass, and at least 18 of 20 of **your own** real phrases need no correction. A meeting can be created start to finish from the menu bar.
 **Tests**: Every rule in [Typed input rules](#typed-input-rules), plus month and year ends, daylight saving changes and other time zones; words not in the title are dropped; fields the user set are kept; a failing parser changes nothing; nothing is sent until the title is read.
-**Status**: In Progress (5.1 and 5.2 built, not yet smoke tested)
+**Status**: In Progress (5.1 and 5.2 built, not yet smoke tested; 5.3 passes with 20 stand-in phrases and the common ones other apps document, and still needs yours)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 5.1 Understand a title | `EventParser`, `RegexEventParser` and `DateResolver` | Through step 5.2 |
 | 5.2 Fill in the form | Typing in the Title field fills in the day, time, duration and time zone. The title stays as typed | Type "Sync next thursday at 14:00" on 26 Dec 2026: as you type, the form shows Thu, 31 Dec 2026 and 14:00. Pick another time, then type on: your time stays. |
-| 5.3 Phrase check | Keep your 20 phrases in one test list that can run against any parser, and fix the misses. Two are known: "lunch for 2-3 people" reads as 14:00-15:00, and "5-7 jan offsite" as 7 January | Type them yourself and count how many need a correction. |
+| 5.3 Phrase check | Keep your 20 phrases in one test list that can run against any parser (`PhraseTests`), and fix the misses | Type them yourself and count how many need a correction. |
 | 5.4 Menu bar window | Menu bar icon whose window shows the same meeting list | Change a meeting in Google Calendar, then open the menu: the change shows up. Do this three times, because every opening must refresh. |
 | 5.5 Create from the menu bar | The same form inside the menu bar window | Type a title, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
 
@@ -342,6 +342,32 @@ The first parser is plain Swift code, not Apple's on-device model ([why](#why-no
 | Words you delete from the title | Their field goes back to empty or its default, unless you set it yourself |
 | Closing and reopening the form | The title isn't read again, so "tomorrow" keeps the day it had |
 | Create while the title is still being read | Does nothing, because the day and time can still be the previous title's. If the parser fails, Create works with the fields as they are |
+
+**Rules added in step 5.3**
+
+| Case | Rule |
+|---|---|
+| "2-3 people", "2-3 hours", "2-3-hour" | A range before a word that is nearly always counted isn't a time or a duration. `RegexEventParser` has the list. "10-11 interviews" is still a time |
+| "5-7 jan", "5 to 7 jan" | The first day, the same as "jan 5-7", because an event here has one day. Without a year, it is the next time that day comes |
+| "30-2 jan" | Not a range of days, so the day stays empty |
+| "3-4 jan 5" | 5 January, 15:00-16:00 |
+| "Sprint 3 - 5 jan" | 5 January, because of the spaces around the dash |
+
+**Common phrases, also from step 5.3.** These come from the help pages of [Fantastical](https://flexibits.com/fantastical/help/adding-events-and-tasks), [Todoist](https://www.todoist.com/help/articles/introduction-to-dates-and-time-q7VobO), [Apple Calendar](https://help.apple.com/calendar/mac/10.11/en.lproj/icl61dcba67d.html) and [GNOME California](https://wiki.gnome.org/Apps/California/HowToUseQuickAdd), a [guide to Google's Quick Add](https://usecarly.com/blog/google-calendar-natural-language-quick-add/), and the tests of the [chrono](https://github.com/wanasit/chrono) date parser. A few close variants were added.
+
+| Case | Rule |
+|---|---|
+| "friday evening at 8", "tonight at 8", "8 in the evening" | 20:00. "Morning" means am, except that 12 is noon. "Evening" and "night" mean pm. An exact time such as "3pm" stays as typed |
+| "tonight at 12", "friday evening at 3" | The hour isn't in that part of the day, so the time stays empty |
+| "friday morning" | Fills in the day and leaves the time empty |
+| "tmrw", "day after tomorrow", "in two weeks", "a week from friday" | Counted from today, or from the day named |
+| "friday next week", "next week friday" | Same as "next friday" |
+| "5th of march" | 5 March |
+| "3 p.m.", "8 o'clock", "@ 3" | Same as "3pm", "at 8" and "at 3" |
+| "between 2 and 4pm", "9am through noon" | Ranges |
+| "2-hour", "for an hour and a half", "half-hour" | Durations |
+| "3/15", "5/6" | Not read: the order of day and month depends on the country, and "24/7" isn't a date |
+| "next week", "this weekend", "end of month" | No single day, so it stays empty |
 
 **Ranges.** A time is *exact* if it has am or pm, a leading zero, or an hour of 13 or more. "3pm", "07:00" and "16:00" are exact; "3" and "3:30" aren't.
 

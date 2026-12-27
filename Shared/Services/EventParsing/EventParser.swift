@@ -21,7 +21,7 @@ struct EventParts: Equatable, Sendable {
     /// Unicode's object replacement character. Keeps the words around an address from becoming neighbors.
     static let removedAddress = "\u{FFFC}"
 
-    /// Such as "next thursday".
+    /// Such as "next thursday" or "friday evening".
     var day: String?
     /// Such as "14:00" or "15:00-16:00".
     var time: String?
