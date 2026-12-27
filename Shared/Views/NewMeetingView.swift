@@ -63,6 +63,7 @@ private struct MeetingForm: View {
     let errors: Set<EventDraft.Error>
     let errorMessage: String?
     @FocusState private var isEditingGuests: Bool
+    @State private var removalFailed = false
 
     var body: some View {
         // While an address is being typed, the suggestions help more than an error.
@@ -77,9 +78,14 @@ private struct MeetingForm: View {
                     }
                 }
                 TextField("Title", text: $draft.title, prompt: Text("Sync tomorrow at 14:00"))
-                GuestsField(draft: $draft, accountKey: accountKey, isEditing: $isEditingGuests)
+                GuestsField(
+                    draft: $draft, accountKey: accountKey, isEditing: $isEditingGuests, removalFailed: $removalFailed
+                )
+                .onChange(of: draft.guestText) { removalFailed = false }
             } footer: {
-                if !invalidGuests.isEmpty {
+                if removalFailed {
+                    ErrorText("Couldn't remove this suggestion.")
+                } else if !invalidGuests.isEmpty {
                     ErrorText("Not an email address: \(invalidGuests.joined(separator: ", "))")
                 }
             }
@@ -153,29 +159,51 @@ private struct MeetingForm: View {
     }
 }
 
-/// Suggests past guests. Builds the contact query from the current guest prefix.
 private struct GuestsField: View {
     @Binding var draft: EventDraft
     let accountKey: String?
     let isEditing: FocusState<Bool>.Binding
+    @Binding var removalFailed: Bool
     @Query private var matches: [Contact]
+    @Environment(\.modelContext) private var modelContext
 
-    init(draft: Binding<EventDraft>, accountKey: String?, isEditing: FocusState<Bool>.Binding) {
+    init(
+        draft: Binding<EventDraft>, accountKey: String?, isEditing: FocusState<Bool>.Binding,
+        removalFailed: Binding<Bool>
+    ) {
         _draft = draft
         self.accountKey = accountKey
         self.isEditing = isEditing
+        _removalFailed = removalFailed
         _matches = Query(Contact.descriptor(emailStartingWith: draft.wrappedValue.guestPrefix))
     }
 
     var body: some View {
-        // Query results can still contain contacts deleted by an account removal, and reading one crashes.
+        // Query results can still contain deleted contacts, and reading one crashes.
         let liveMatches = matches.filter { $0.modelContext != nil }
         let suggestions = draft.guestSuggestions(newestFirst: liveMatches, preferredAccountKey: accountKey)
         TextField("Guests", text: $draft.guestText, prompt: Text("Email addresses, separated by commas"))
             .focused(isEditing)
             .textInputSuggestions(suggestions, id: \.self) { email in
-                Text(email).textInputCompletion(draft.guestText(completedWith: email))
+                HStack {
+                    Text(email)
+                    Spacer()
+                    Button("Stop suggesting \(email)", systemImage: "xmark") { remove(email) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .help("Stop suggesting")
+                }
+                .textInputCompletion(draft.guestText(completedWith: email))
             }
+    }
+
+    private func remove(_ email: String) {
+        do {
+            try modelContext.deleteContacts(withEmail: email)
+            removalFailed = false
+        } catch {
+            removalFailed = true
+        }
     }
 }
 

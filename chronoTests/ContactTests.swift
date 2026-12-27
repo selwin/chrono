@@ -33,4 +33,20 @@ struct ContactTests {
             ])
         #expect(try context.fetch(Contact.descriptor(emailStartingWith: "")).isEmpty)
     }
+
+    @Test func removingAnAddressRemovesItFromEveryAccount() throws {
+        let otherAccount = Account(provider: .google, externalID: "2", email: "b@example.com")
+        context.insert(otherAccount)
+        for (account, email) in [
+            (account, "ana@example.com"), (otherAccount, "ana@example.com"), (account, "andi@example.com"),
+        ] {
+            context.insert(Contact(account: account, email: email))
+        }
+        try context.save()
+
+        try context.deleteContacts(withEmail: "ana@example.com")
+
+        let storedEmails = try ModelContext(container).fetch(FetchDescriptor<Contact>()).map(\.email)
+        #expect(storedEmails == ["andi@example.com"])
+    }
 }
