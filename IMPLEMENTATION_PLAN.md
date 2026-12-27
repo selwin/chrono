@@ -67,14 +67,14 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 ## Stage 4: Live meeting list
 **Goal**: The list shows what Google Calendar says now. **This is the first version worth using daily.**
 **Success Criteria**: A time change, a guest reply and a cancellation made in Google Calendar each appear within 60 seconds while the window is open.
-**Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works; loading twice adds no duplicates; events Google no longer returns are removed, but not after a failed load; a meeting deleted in chrono does not come back; removing an account removes its events.
-**Status**: In Progress (4.1 and 4.2 built, not yet smoke tested; 4.3 not started)
+**Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works; loading twice adds no duplicates; events Google no longer returns are removed, but not after a failed load; a meeting deleted in chrono does not come back; removing an account removes its events; meetings leave the list 24 hours after they end.
+**Status**: In Progress (all steps built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 4.1 Load from Google | `CalendarSyncService` loads tagged events from all accounts into the database | Rename a Stage 3 meeting in Google Calendar, then quit and reopen chrono: the new name is listed once. An event made directly in Google Calendar is not listed. Cancel another chrono meeting in Google Calendar, then quit and reopen: it is listed as cancelled. |
 | 4.2 Stay current | Refresh when the app comes to the front, after creating, and every 60 seconds while a window is open | Keep the window open. Move a meeting, reply as the guest, then cancel it: each change appears without a click. |
-| 4.3 Partial failure | Keep the saved rows for an account that fails | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
+| 4.3 Partial failure | Keep the saved rows for an account that fails, offer Reconnect on them, and hide meetings that ended more than 24 hours ago | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
 
 ## Stage 5: Event parsing
 **Goal**: Create a meeting mostly by typing its title, from the main window or the menu bar.
@@ -243,6 +243,7 @@ GET /calendar/v3/calendars/primary/events
 - **Removing**: once all of an account's pages have loaded, delete its saved events that Google didn't return. Skip events saved since the load began, such as a meeting just created. Delete nothing after a failed load.
 - If an account or meeting is removed during its load, drop that result. Removing an account deletes its events through a cascade rule on `Account.events`.
 - The list hides meetings that ended more than 24 hours ago, so old ones don't linger while offline.
+- Reconnect on a meeting's row opens the accounts screen, because that is where sign-in shows its progress, Cancel and any error.
 
 ## Typed input rules
 

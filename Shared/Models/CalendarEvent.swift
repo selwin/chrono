@@ -96,6 +96,15 @@ extension CalendarEvent {
     /// Google's ID, the last part of `key`.
     var externalID: String { String(key[(key.lastIndex(of: ":").map(key.index(after:)) ?? key.startIndex)...]) }
 
+    /// Meetings that ended before this are neither loaded nor listed.
+    static func endTimeCutoff(at now: Date = .now) -> Date { now.addingTimeInterval(-24 * 60 * 60) }
+
+    /// An account that can't sync keeps its saved meetings, so the list has to leave out the old ones itself.
+    func isListed(at now: Date) -> Bool {
+        guard let end else { return true }
+        return end > Self.endTimeCutoff(at: now)
+    }
+
     /// Soonest first. The key keeps meetings that start together in a steady order.
     static var bySoonest: FetchDescriptor<CalendarEvent> {
         FetchDescriptor(sortBy: [SortDescriptor(\.start), SortDescriptor(\.key)])

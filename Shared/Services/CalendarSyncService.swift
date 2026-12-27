@@ -55,7 +55,7 @@ final class CalendarSyncService {
         // The account can be removed while Google answers, so only these are used after that.
         let accountKey = account.key
         let initialEventKeys = Set(account.events.map(\.key))
-        let endTimeCutoff = Date.now.addingTimeInterval(-24 * 60 * 60)
+        let endTimeCutoff = CalendarEvent.endTimeCutoff()
         let events = try await withAccessToken(for: account, from: getAccessToken) {
             try await api.listEvents(endingAfter: endTimeCutoff, accessToken: $0)
         }
