@@ -21,10 +21,11 @@ extension GoogleTests {
 
         /// Its draft is ready to send.
         private func makeViewModel(
+            parser: any EventParser = RegexEventParser(),
             getAccessToken: @escaping GetAccessToken = { account, _ in "token-\(account.email)" }
         ) -> NewMeetingViewModel {
             let viewModel = NewMeetingViewModel(
-                container: container, api: CalendarAPI(session: CalendarEndpoint.session()),
+                container: container, api: CalendarAPI(session: CalendarEndpoint.session()), parser: parser,
                 defaults: UserDefaults(suiteName: defaultsName)!, linkDelays: [.zero, .zero, .zero],
                 onCreate: { [unowned self] in createdFrom.append($0) },
                 getAccessToken: getAccessToken)
@@ -373,5 +374,65 @@ extension GoogleTests {
             #expect(viewModel.errorMessage == nil)
             #expect(try events().count == 1)
         }
+
+        @Test func thePreviewFollowsTheLineAndLeavesTheDraftAlone() async {
+            let draft = viewModel.draft
+            viewModel.line = "Retro  9am budi@example.com"
+            await viewModel.updatePreview()
+            #expect(viewModel.preview?.title == "Retro")
+            #expect(viewModel.preview?.guests == ["budi@example.com"])
+            #expect(viewModel.preview?.time == DateComponents(hour: 9, minute: 0))
+            #expect(viewModel.preview?.day == nil)
+
+            viewModel.line = "  "
+            await viewModel.updatePreview()
+            #expect(viewModel.preview == nil)
+            #expect(viewModel.draft == draft)
+        }
+
+        @Test func whatAParserInventsIsDropped() async {
+            viewModel = makeViewModel(
+                parser: StubParser { _ in
+                    EventParts(
+                        title: "standup", guests: ["lee@example.com", "Ana@example.com"], day: "tomorrow", time: "9AM",
+                        duration: "1h", timeZone: "pst")
+                })
+            viewModel.line = "standup 9am with ana@example.com and bob.lee@example.com"
+            await viewModel.updatePreview()
+            #expect(viewModel.preview?.guests == ["Ana@example.com"])
+            #expect(viewModel.preview?.day == nil)
+            #expect(viewModel.preview?.time == DateComponents(hour: 9, minute: 0))
+            #expect(viewModel.preview?.minutes == 30)
+            #expect(viewModel.preview?.timeZone == .current)
+        }
+
+        @Test func aFailingParserPutsTheLineInTheTitle() async {
+            viewModel = makeViewModel(parser: StubParser { _ in throw URLError(.unknown) })
+            viewModel.line = "standup  9am "
+            await viewModel.updatePreview()
+            #expect(viewModel.preview?.title == "standup  9am ")
+            #expect(viewModel.preview?.time == nil)
+        }
+
+        @Test func aLateAnswerForAnOlderLineIsIgnored() async {
+            viewModel = makeViewModel(
+                parser: StubParser { line in
+                    if line == "old" { try await Task.sleep(for: .milliseconds(200)) }
+                    return EventParts(title: line)
+                })
+            viewModel.line = "old"
+            let old = Task { await viewModel.updatePreview() }
+            await Task.yield()
+            viewModel.line = "new"
+            await viewModel.updatePreview()
+            await old.value
+            #expect(viewModel.preview?.title == "new")
+        }
     }
+}
+
+private struct StubParser: EventParser {
+    let answer: @Sendable (String) async throws -> EventParts
+
+    func parse(_ line: String) async throws -> EventParts { try await answer(line) }
 }

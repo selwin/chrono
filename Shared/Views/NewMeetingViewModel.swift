@@ -24,11 +24,16 @@ final class NewMeetingViewModel {
         didSet { if pickedAccountKey != oldValue { errorMessage = nil } }
     }
     private(set) var state = State.editing
+    /// The typed line that describes a meeting, kept as typed.
+    var line = ""
+    /// What `line` means so far. Separate from `draft`, because replacing that closes the form.
+    private(set) var preview: EventDraft?
     /// Set by the Debug menu: the next meeting is created, but its reply is dropped like a timeout.
     var losesNextResponse = false
     private(set) var errorMessage: String?
     private let container: ModelContainer
     private let api: CalendarAPI
+    private let parser: any EventParser
     private let defaults: UserDefaults
     private let linkDelays: [Duration]
     private let onCreate: @MainActor (_ accountKey: String) -> Void
@@ -37,17 +42,42 @@ final class NewMeetingViewModel {
     private static let lastSenderKey = "lastSenderKey"
 
     init(
-        container: ModelContainer, api: CalendarAPI = CalendarAPI(), defaults: UserDefaults = .standard,
+        container: ModelContainer, api: CalendarAPI = CalendarAPI(), parser: any EventParser = RegexEventParser(),
+        defaults: UserDefaults = .standard,
         linkDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8)],
         onCreate: @escaping @MainActor (_ accountKey: String) -> Void = { _ in },
         getAccessToken: @escaping GetAccessToken
     ) {
         self.container = container
         self.api = api
+        self.parser = parser
         self.defaults = defaults
         self.linkDelays = linkDelays
         self.onCreate = onCreate
         self.getAccessToken = getAccessToken
+    }
+
+    /// Cancel this when `line` changes, so a slow parser doesn't keep working on an old one.
+    func updatePreview() async {
+        let line = line
+        guard !line.allSatisfy(\.isWhitespace) else {
+            preview = nil
+            return
+        }
+        let draft = await parse(line)
+        guard !Task.isCancelled, line == self.line else { return }
+        preview = draft
+    }
+
+    /// If the parser fails, the whole line becomes the title.
+    private func parse(_ line: String) async -> EventDraft {
+        let words = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        do {
+            let parts = try await parser.parse(words).keepingTypedFields(in: words)
+            return DateResolver(now: .now, localTimeZone: .current).resolve(parts)
+        } catch {
+            return EventDraft(title: line)
+        }
     }
 
     /// The picked account, or else the last one used, or else the first that works.
