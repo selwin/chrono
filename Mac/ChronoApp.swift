@@ -15,7 +15,7 @@ struct ChronoApp: App {
 
     init() {
         do {
-            container = try AccountStore.openContainer()
+            container = try AccountService.openContainer()
             #if DEBUG
                 sampleContainer = try SampleMeetings.makeContainer()
             #endif
@@ -24,8 +24,10 @@ struct ChronoApp: App {
         }
         // Renaming this service would lose every saved account's sign-in.
         let keychain = AccountKeychain(service: "com.selwin.chrono.account")
-        let store = AccountStore(container: container, keychain: keychain)
-        let auth = GoogleAuth(client: GoogleClient(info: Bundle.main.infoDictionary ?? [:]), store: store) {
+        let accountService = AccountService(container: container, keychain: keychain)
+        let auth = GoogleAuth(
+            client: GoogleClient(info: Bundle.main.infoDictionary ?? [:]), accountService: accountService
+        ) {
             client, email in
             // The browser is in front when sign-in ends.
             defer { NSApp.activate() }

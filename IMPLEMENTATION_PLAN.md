@@ -95,7 +95,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 **Goal**: Invite someone again without typing their whole address.
 **Success Criteria**: After one meeting with a guest, typing the start of their address offers it, and picking it completes it.
 **Tests**: Only a created meeting saves its guests, including one confirmed by Try again; inviting someone twice keeps one contact with the newer date; removing an account removes its contacts; which addresses match, in what order, and that ones already in the field are skipped.
-**Status**: Not Started
+**Status**: In Progress (6.1 built; its smoke test comes with 6.2)
 
 | Step | Build | Smoke test |
 |---|---|---|
@@ -122,11 +122,11 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 
 | Type | What it does | How it's tested |
 |---|---|---|
-| `Account` | SwiftData model: a unique key, `provider` (only Google so far), email, last sign-in time, `state`, `errorCode` and `errorDescription`. Stage 2 adds its `events` and when they were last loaded | Through `AccountStore` |
+| `Account` | SwiftData model: a unique key, `provider` (only Google so far), email, last sign-in time, `state`, `errorCode` and `errorDescription`. Stage 2 adds its `events` and when they were last loaded | Through `AccountService` |
 | `CalendarEvent` | SwiftData model: one event as Google last reported it, with a unique key, its account, title, times, guests, `state` and Meet link | Through `CalendarSyncService` |
-| `Contact` *(Stage 6)* | SwiftData model: someone an account has invited, with a unique key, the account, email and when they were last invited. Email is the only detail about the person for now | Through `NewMeetingViewModel` |
+| `Contact` | SwiftData model: someone an account has invited, with a unique key, the account, email, and when they were first and last invited. Email is the only detail about the person for now | Through `NewMeetingViewModel` |
 | `AddressBook` *(Stage 7)* | Asks for access to Apple Contacts and reads names and email addresses. Returns plain structs, never `Contact`s | Matching with made-up people; access by hand |
-| `AccountStore` | Saves, lists and removes accounts of every provider, and records each one's `state` | A real database file under a throwaway name |
+| `AccountService` | Saves, lists and removes accounts of every provider, and records each one's `state` | A real database file under a throwaway name |
 | `GoogleAuth` | The accounts screen's actions (connect, reconnect, remove) and its one error message; also checks accounts and supplies access tokens | Unit tests with a stand-in for Google, then by hand |
 | `AccountKeychain` | Keeps each account's sign-in tokens | The real Keychain, under a throwaway name |
 | `GoogleClient` | The Google client ID and secret, from `Config/Local.xcconfig` | By hand: without them, the app says sign-in isn't set up |
@@ -144,14 +144,14 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 - **Follow Apple's SwiftData samples.** Models are singular nouns with no suffix. Views read them with `@Query`, so the main window and the menu bar window show the same meetings without a class in between.
 - **`CalendarEvent`, not `Meeting`.** To Google, a meeting is an event with guests and a Meet link, so one model will also fit other calendar events later. The screens still say "meeting".
 - **Nest a model's enums inside it**, as in `Account.State`. Call them `State`, not `Status`, even where Google says "status". This is our convention, not a SwiftData rule.
-- **Writes go through a class only when they involve more than SwiftData.** `AccountStore` keeps accounts in step with the Keychain, and `CalendarSyncService`, `NewMeetingViewModel` and `MeetingsViewModel` talk to Google.
+- **Writes go through a class only when they involve more than SwiftData.** `AccountService` keeps accounts in step with the Keychain, and `CalendarSyncService`, `NewMeetingViewModel` and `MeetingsViewModel` talk to Google.
 - **Rows check that their model still exists.** SwiftUI can redraw a row once more after its model is deleted, and reading a deleted model crashes.
 - **One shared `NewMeetingViewModel`**, so both windows show the same draft.
 - **State lives outside the views from the start.** The menu bar window will close whenever you click elsewhere, so the draft is kept in `NewMeetingViewModel` and sign-in runs in `GoogleAuth`. Moving them there in Stage 5 would mean rework.
 - **The Dock icon stays** after the menu bar window is added. Menu bar apps without a Dock icon are reported to have trouble opening other windows.
 - `GoogleAuth` runs on the main actor, because AppAuth's objects aren't built for Swift 6 concurrency.
 
-**Adding another provider later**: add a case to `Account.Provider` and a type like `GoogleAuth` that signs in and calls `AccountStore.save`. New details about an account become fields on `Account`.
+**Adding another provider later**: add a case to `Account.Provider` and a type like `GoogleAuth` that signs in and calls `AccountService.save`. New details about an account become fields on `Account`.
 
 **Changing a model**: before merging, open a database saved by the previous version and read every account and event from it. A new field needs to be optional or have a default value, but that isn't always enough: on macOS 27.3, reading a new non-optional enum from an older record crashed even with a default value, while an optional one read as nil. A new `#Index` alone isn't added to an existing database. SwiftData adds it only when a field changes too, or its `hashModifier`. SwiftData doesn't allow a field named `description`, so call Google's one `notes`.
 
@@ -277,10 +277,11 @@ GET /calendar/v3/calendars/primary/events
 **Past guests (Stage 6)**
 - **Saved separately from meetings**, because `CalendarSyncService` deletes meetings about 24 hours after they end.
 - **Saved only when a meeting is created**, by `NewMeetingViewModel` in the same save as the meeting. A sync never adds contacts, or it would bring back a removed one. So chrono doesn't suggest guests from before Stage 6, from another Mac or added in Google Calendar.
-- The key is the account's key plus the lowercased email, so inviting someone again updates their contact. A cascade rule on `Account.contacts` removes them with the account.
-- **Suggestions come from every account**, each address once. The full address is always shown before it is picked. Removing one removes it from every account.
-- Only the text after the last separator is matched, against the start of each email and ignoring case. Offer up to five, most recently invited first, and leave out addresses already in the field.
-- The matching is a plain function on `EventDraft`. `NewMeetingView` reads contacts with `@Query` and shows them with SwiftUI's `textInputSuggestions`, so no new view model is needed.
+- The key is the account's key plus the lowercased email, so inviting someone again finds their contact. Update it rather than inserting another, which would reset `createdAt`. A cascade rule on `Account.contacts` removes them with the account.
+- **Suggestions come from every account**, each address once. People the sending account has invited come first. The full address is always shown before it is picked. Removing one removes it from every account.
+- Only the text after the last separator is matched, against the start of each email. Emails are saved in lowercase, so lowercase the typed text too. Offer up to five, most recently invited first within each group, and leave out addresses already in the field.
+- **The database does the matching**, through the index on `Contact.email`. Use a range (`email >= typed && email < typed + "\u{10FFFF}"`), because SwiftData's `starts(with:)` reads every row instead of using the index.
+- Plain functions on `EventDraft` find the unfinished address, and order and limit the matches. The view reads contacts with `@Query` and shows them with SwiftUI's `textInputSuggestions`, so no new view model is needed.
 - Picking one replaces the unfinished address and adds a comma.
 
 **Apple Contacts (Stage 7)**

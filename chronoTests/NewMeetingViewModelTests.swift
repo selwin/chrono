@@ -12,7 +12,7 @@ extension GoogleTests {
 
         init() throws {
             container = try ModelContainer(
-                for: Account.self, CalendarEvent.self,
+                for: Account.self,
                 configurations: ModelConfiguration(isStoredInMemoryOnly: true))
             CalendarEndpoint.install()
         }
@@ -79,6 +79,51 @@ extension GoogleTests {
             #expect(viewModel.draft.id != id)
             #expect(viewModel.draft.title.isEmpty)
             #expect(createdFrom == ["google:1"])
+        }
+
+        private func contacts() throws -> [Contact] {
+            try container.mainContext.fetch(FetchDescriptor(sortBy: [SortDescriptor(\.key)]))
+        }
+
+        @Test func onlyACreatedMeetingSavesItsGuests() async throws {
+            addAccount("1", "a@example.com")
+            viewModel.draft.guestText = "Ana@example.com, budi@example.com"
+            CalendarEndpoint.install(.error(429), .failure(.timedOut), .event())
+            try await create()
+            #expect(viewModel.state == .editing)
+            #expect(try contacts().isEmpty)
+            try await create()
+            #expect(viewModel.state == .unconfirmed)
+            #expect(try contacts().isEmpty)
+
+            // Try Again finds the meeting.
+            try await create()
+            #expect(CalendarEndpoint.methods == ["POST", "POST", "GET"])
+            #expect(try contacts().map(\.key) == ["google:1:ana@example.com", "google:1:budi@example.com"])
+            #expect(try contacts().map(\.email) == ["ana@example.com", "budi@example.com"])
+        }
+
+        @Test func invitingSomeoneAgainKeepsOneContactPerAccount() async throws {
+            let account = addAccount("1", "a@example.com")
+            let other = addAccount("2", "b@example.com")
+            let longAgo = Date(timeIntervalSince1970: 0)
+            for account in [account, other] {
+                container.mainContext.insert(
+                    Contact(account: account, email: "ANA@example.com", invitedAt: longAgo))
+            }
+            try container.mainContext.save()
+
+            CalendarEndpoint.install(.event())
+            viewModel.pickedAccountKey = account.key
+            try await create()
+            #expect(try contacts().map(\.key) == ["google:1:ana@example.com", "google:2:ana@example.com"])
+            #expect(try contacts().map { $0.lastInvitedAt > longAgo } == [true, false])
+            #expect(try contacts().map(\.createdAt) == [longAgo, longAgo])
+
+            // Removing the account removes only its own contacts.
+            container.mainContext.delete(account)
+            try container.mainContext.save()
+            #expect(try contacts().map(\.key) == ["google:2:ana@example.com"])
         }
 
         @Test(arguments: [

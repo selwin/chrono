@@ -11,7 +11,7 @@ extension GoogleTests {
 
         init() throws {
             container = try ModelContainer(
-                for: Account.self, CalendarEvent.self,
+                for: Account.self,
                 configurations: ModelConfiguration(isStoredInMemoryOnly: true))
             context.insert(account)
             try context.save()

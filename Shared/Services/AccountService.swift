@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 @MainActor
-final class AccountStore {
+final class AccountService {
     private let container: ModelContainer
     private let keychain: AccountKeychain
 
@@ -14,11 +14,12 @@ final class AccountStore {
     /// SwiftData's default file is shared by every app outside the sandbox.
     static let defaultURL = URL.applicationSupportDirectory.appending(path: "com.selwin.chrono/chrono.store")
 
+    /// SwiftData finds the other models through `Account`'s relationships.
     static func openContainer(at url: URL = defaultURL) throws -> ModelContainer {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         return try ModelContainer(
-            for: Account.self, CalendarEvent.self, configurations: ModelConfiguration(url: url))
+            for: Account.self, configurations: ModelConfiguration(url: url))
     }
 
     /// Updates an existing account itself, because inserting another with the same key

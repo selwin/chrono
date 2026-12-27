@@ -10,6 +10,10 @@ extension ModelContext {
         try fetch(FetchDescriptor(predicate: #Predicate { $0.key == key })).first
     }
 
+    func contact(_ key: String) throws -> Contact? {
+        try fetch(FetchDescriptor(predicate: #Predicate { $0.key == key })).first
+    }
+
     /// Without the rollback, a failed change would stay on screen and be saved with the next one.
     func saveOrRollBack() throws {
         do {

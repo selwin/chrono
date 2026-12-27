@@ -18,12 +18,12 @@ final class GoogleAuth {
     private var signInTask: Task<Void, Never>?
     /// By account key. Shared, because the second of two refreshes would find the tokens changed and fail.
     private var refreshTasks: [String: Task<String, any Error>] = [:]
-    private let store: AccountStore
+    private let accountService: AccountService
     private let signIn: SignIn
 
-    init(client: GoogleClient?, store: AccountStore, signIn: @escaping SignIn) {
+    init(client: GoogleClient?, accountService: AccountService, signIn: @escaping SignIn) {
         self.client = client
-        self.store = store
+        self.accountService = accountService
         self.signIn = signIn
     }
 
@@ -56,7 +56,7 @@ final class GoogleAuth {
         errorMessage = nil
         let email = account.email
         do {
-            try store.remove(account)
+            try accountService.remove(account)
         } catch {
             errorMessage = "Couldn't remove \(email). \(error.localizedDescription)"
         }
@@ -64,7 +64,7 @@ final class GoogleAuth {
 
     func checkAccounts() async {
         do {
-            let checks = try store.accounts(of: .google).map { account in
+            let checks = try accountService.accounts(of: .google).map { account in
                 Task { _ = try? await refreshAccessToken(for: account) }
             }
             for check in checks { await check.value }
@@ -103,7 +103,7 @@ final class GoogleAuth {
     private func refreshAndSaveState(of account: Account) async throws -> String {
         do {
             let accessToken = try await requestAccessToken(for: account)
-            try store.setState(.connected, for: account)
+            try accountService.setState(.connected, for: account)
             return accessToken
         } catch {
             saveProblem(error, on: account)
@@ -129,15 +129,15 @@ final class GoogleAuth {
         }
 
         // If the account was removed or reconnected meanwhile, this answer is out of date.
-        guard try store.tokens(for: account) == saved else { throw CancellationError() }
+        guard try accountService.tokens(for: account) == saved else { throw CancellationError() }
         let accessToken = try result.get()
-        try store.saveTokens(Self.archive(authState), for: account)
+        try accountService.saveTokens(Self.archive(authState), for: account)
         return accessToken
     }
 
     /// Nil if it is missing or unreadable.
     private func savedAuthState(of account: Account) throws -> (data: Data, authState: OIDAuthState)? {
-        guard let data = try store.tokens(for: account),
+        guard let data = try accountService.tokens(for: account),
             let authState = try? NSKeyedUnarchiver.unarchivedObject(ofClass: OIDAuthState.self, from: data)
         else { return nil }
         return (data, authState)
@@ -148,7 +148,7 @@ final class GoogleAuth {
         // Failing to check a refused account doesn't mean Google accepts it again.
         if problem.state == .checkFailed, account.state == .needsReconnect { return }
         do {
-            try store.setState(
+            try accountService.setState(
                 problem.state, errorCode: problem.code, errorDescription: problem.description, for: account)
         } catch {
             errorMessage = "Couldn't save the status of \(account.email). \(error.localizedDescription)"
@@ -192,7 +192,8 @@ final class GoogleAuth {
             throw GoogleAuthError.wrongAccount(email, expected: expected.email)
         }
 
-        try store.save(provider: .google, externalID: token.subject, email: email, tokens: Self.archive(authState))
+        try accountService.save(
+            provider: .google, externalID: token.subject, email: email, tokens: Self.archive(authState))
     }
 
     private static func archive(_ authState: OIDAuthState) throws -> Data {
