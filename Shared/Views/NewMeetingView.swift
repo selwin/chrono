@@ -80,23 +80,23 @@ private struct MeetingForm: View {
                 }
             }
             Section {
-                PickerRow(title: "Day", value: draft.day.map { _ in dayText }) { close in
+                PickerRow(title: "Day", value: draft.dayText) { close in
                     DatePicker("Day", selection: daySelection(then: close), displayedComponents: .date)
                         .datePickerStyle(.graphical)
                         .labelsHidden()
                         .padding()
                 }
-                PickerRow(title: "Time", value: draft.time.map(draft.calendar.timeText)) { close in
+                PickerRow(title: "Time", value: draft.timeText) { close in
                     TimeChoices(selected: draft.time, calendar: draft.calendar) {
                         draft.time = $0
                         close()
                     }
                 }
                 Picker("Duration", selection: $draft.minutes) {
-                    ForEach(durations, id: \.self) { Text(durationText($0)).tag($0) }
+                    ForEach(durations, id: \.self) { Text(EventDraft.durationText($0)).tag($0) }
                 }
                 Picker("Time zone", selection: $draft.timeZone) {
-                    ForEach(timeZones, id: \.self) { Text($0.displayName).tag($0) }
+                    ForEach(timeZones, id: \.self) { Text($0.displayIdentifier).tag($0) }
                 }
             } footer: {
                 if errors.contains(.skippedTime) {
@@ -127,11 +127,6 @@ private struct MeetingForm: View {
     }
 
     private var chosenDay: Date { draft.day.flatMap(draft.calendar.date(from:)) ?? .now }
-
-    private var dayText: String {
-        chosenDay.formatted(
-            Date.FormatStyle(timeZone: draft.timeZone).weekday(.abbreviated).day().month(.abbreviated).year())
-    }
 
     /// The calendar edits a date, but the draft keeps only its day.
     private func daySelection(then close: @escaping () -> Void) -> Binding<Date> {
@@ -237,17 +232,6 @@ private struct TimeChoices: View {
     }
 }
 
-extension Calendar {
-    /// On a day without a clock change, so every time can be shown.
-    fileprivate func date(showing time: DateComponents) -> Date {
-        date(from: DateComponents(year: 2001, month: 1, day: 1, hour: time.hour, minute: time.minute)) ?? .now
-    }
-
-    fileprivate func timeText(_ time: DateComponents) -> String {
-        date(showing: time).formatted(Date.FormatStyle(time: .shortened, timeZone: timeZone))
-    }
-}
-
 private struct ErrorText: View {
     private let text: String
 
@@ -260,12 +244,4 @@ private struct ErrorText: View {
             .foregroundStyle(.orange)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
-}
-
-private func durationText(_ minutes: Int) -> String {
-    Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
-}
-
-extension TimeZone {
-    fileprivate var displayName: String { identifier.replacingOccurrences(of: "_", with: " ") }
 }

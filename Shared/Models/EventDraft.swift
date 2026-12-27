@@ -69,7 +69,7 @@ extension EventDraft {
 
     var invalidGuests: [String] { guests.filter { !Self.isEmail($0) } }
 
-    private static func isEmail(_ text: String) -> Bool {
+    static func isEmail(_ text: String) -> Bool {
         text.wholeMatch(of: /[A-Za-z0-9_%+'\-]+(\.[A-Za-z0-9_%+'\-]+)*@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+/) != nil
     }
 }

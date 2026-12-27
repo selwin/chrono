@@ -23,14 +23,20 @@ struct MeetingsView: View {
 
     var body: some View {
         NavigationStack {
-            List(events) { event in
-                MeetingRow(event: event, deletingKeys: viewModel.deletingKeys, copy: copy) { deleting = event }
-            }
-            .overlay {
-                if events.isEmpty {
-                    ContentUnavailableView(
-                        "No meetings", systemImage: "calendar",
-                        description: Text("Meetings you create in chrono appear here."))
+            VStack(spacing: 0) {
+                if !isSample {
+                    EventInputView(viewModel: newMeeting)
+                    Divider()
+                }
+                List(events) { event in
+                    MeetingRow(event: event, deletingKeys: viewModel.deletingKeys, copy: copy) { deleting = event }
+                }
+                .overlay {
+                    if events.isEmpty {
+                        ContentUnavailableView(
+                            "No meetings", systemImage: "calendar",
+                            description: Text("Meetings you create in chrono appear here."))
+                    }
                 }
             }
             .navigationTitle("Meetings")
