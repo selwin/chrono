@@ -50,6 +50,7 @@ struct NewMeetingView: View {
         .frame(minWidth: 460, minHeight: 440)
         // A new draft means this one was created or discarded, even if the form was reopened meanwhile.
         .onChange(of: viewModel.draft.id) { dismiss() }
+        .task(id: viewModel.draft.title) { await viewModel.fillFromTitle() }
     }
 
     private var createTitle: String { viewModel.state == .unconfirmed ? "Try Again" : "Create" }
@@ -72,7 +73,7 @@ private struct MeetingForm: View {
                             .tag(Optional(account.key))
                     }
                 }
-                TextField("Title", text: $draft.title)
+                TextField("Title", text: $draft.title, prompt: Text("Sync tomorrow at 14:00"))
                 TextField("Guests", text: $draft.guestText, prompt: Text("Email addresses, separated by commas"))
             } footer: {
                 if errors.contains(.invalidGuests) {
@@ -191,6 +192,8 @@ private struct TimeChoices: View {
             HStack {
                 DatePicker("Time", selection: $typed, displayedComponents: .hourAndMinute)
                     .datePickerStyle(.field)
+                    // This region writes times as `timeText` does.
+                    .environment(\.locale, Locale(identifier: "en_GB"))
                     .labelsHidden()
                 Button("Set") { choose(calendar.dateComponents([.hour, .minute], from: typed)) }
                     .keyboardShortcut(.defaultAction)

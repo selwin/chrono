@@ -6,8 +6,12 @@ struct DateResolverTests {
     private func resolve(
         _ parts: EventParts, on now: String = "2026-12-26T10:00:00+07:00", in timeZone: String = "Asia/Jakarta"
     ) throws -> EventDraft {
-        let now = try Date(now, strategy: .iso8601)
-        return DateResolver(now: now, localTimeZone: try #require(TimeZone(identifier: timeZone))).resolve(parts)
+        let localTimeZone = try #require(TimeZone(identifier: timeZone))
+        let resolver = DateResolver(now: try Date(now, strategy: .iso8601), localTimeZone: localTimeZone)
+        var draft = EventDraft()
+        draft.timeZone = localTimeZone
+        draft.apply(resolver.resolve(parts), replacing: EventDetails())
+        return draft
     }
 
     private func date(_ day: DateComponents?) -> String? {

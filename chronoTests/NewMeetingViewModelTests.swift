@@ -51,8 +51,9 @@ extension GoogleTests {
             return viewModel.sender(from: accounts)
         }
 
-        /// Clicks Create.
+        /// Clicks Create, once the form has read the title.
         private func create() async throws {
+            await viewModel.fillFromTitle()
             await viewModel.create(from: try sender(of: viewModel)?.key)
         }
 
@@ -375,58 +376,112 @@ extension GoogleTests {
             #expect(try events().count == 1)
         }
 
-        @Test func thePreviewFollowsTheLineAndLeavesTheDraftAlone() async {
-            let draft = viewModel.draft
-            viewModel.line = "Retro  9am budi@example.com"
-            await viewModel.updatePreview()
-            #expect(viewModel.preview?.title == "Retro")
-            #expect(viewModel.preview?.guests == ["budi@example.com"])
-            #expect(viewModel.preview?.time == DateComponents(hour: 9, minute: 0))
-            #expect(viewModel.preview?.day == nil)
+        @Test func theTitleFillsInTheFieldsAndStaysAsTyped() async {
+            viewModel.discardDraft()
+            viewModel.draft.title = "Retro  9am with budi@example.com"
+            await viewModel.fillFromTitle()
+            #expect(viewModel.draft.title == "Retro  9am with budi@example.com")
+            #expect(viewModel.draft.guests.isEmpty)
+            #expect(viewModel.draft.time == DateComponents(hour: 9, minute: 0))
+            #expect(viewModel.draft.day == nil)
 
-            viewModel.line = "  "
-            await viewModel.updatePreview()
-            #expect(viewModel.preview == nil)
-            #expect(viewModel.draft == draft)
+            viewModel.draft.title = "Retro tomorrow"
+            await viewModel.fillFromTitle()
+            #expect(viewModel.draft.day != nil)
+            #expect(viewModel.draft.time == nil)
+        }
+
+        @Test func aNewDraftReadsTheSameTitleAgain() async {
+            for _ in 1...2 {
+                viewModel.discardDraft()
+                viewModel.draft.title = "standup 9am"
+                await viewModel.fillFromTitle()
+                #expect(viewModel.draft.time == DateComponents(hour: 9, minute: 0))
+            }
+        }
+
+        /// Otherwise "tomorrow" would move when the form is opened again the next day.
+        @Test func anUnchangedTitleIsNotReadAgain() async {
+            let parser = PausedParser()
+            viewModel = makeViewModel(parser: parser)
+            let fill = Task { await viewModel.fillFromTitle() }
+            await parser.waitForRequests(1)
+            parser.answer(0, EventParts())
+            await fill.value
+            await viewModel.fillFromTitle()
+            #expect(parser.requests.count == 1)
         }
 
         @Test func whatAParserInventsIsDropped() async {
             viewModel = makeViewModel(
                 parser: StubParser { _ in
-                    EventParts(
-                        title: "standup", guests: ["lee@example.com", "Ana@example.com"], day: "tomorrow", time: "9AM",
-                        duration: "1h", timeZone: "pst")
+                    EventParts(day: "tomorrow", time: "9AM", duration: "1h", timeZone: "pst")
                 })
-            viewModel.line = "standup 9am with ana@example.com and bob.lee@example.com"
-            await viewModel.updatePreview()
-            #expect(viewModel.preview?.guests == ["Ana@example.com"])
-            #expect(viewModel.preview?.day == nil)
-            #expect(viewModel.preview?.time == DateComponents(hour: 9, minute: 0))
-            #expect(viewModel.preview?.minutes == 30)
-            #expect(viewModel.preview?.timeZone == .current)
+            viewModel.discardDraft()
+            viewModel.draft.title = "standup 9am"
+            await viewModel.fillFromTitle()
+            #expect(viewModel.draft.day == nil)
+            #expect(viewModel.draft.time == DateComponents(hour: 9, minute: 0))
+            #expect(viewModel.draft.minutes == 30)
+            #expect(viewModel.draft.timeZone == .current)
         }
 
-        @Test func aFailingParserPutsTheLineInTheTitle() async {
+        @Test func noParserCanReadWordsInsideAnAddress() async {
+            viewModel = makeViewModel(parser: StubParser { _ in EventParts(day: "mon", time: "9am") })
+            viewModel.discardDraft()
+            viewModel.draft.title = "sync mon.9am@example.com"
+            await viewModel.fillFromTitle()
+            #expect(viewModel.draft.day == nil)
+            #expect(viewModel.draft.time == nil)
+        }
+
+        @Test func aFailingParserChangesNothingAndAllowsCreating() async throws {
+            addAccount("1", "a@example.com")
             viewModel = makeViewModel(parser: StubParser { _ in throw URLError(.unknown) })
-            viewModel.line = "standup  9am "
-            await viewModel.updatePreview()
-            #expect(viewModel.preview?.title == "standup  9am ")
-            #expect(viewModel.preview?.time == nil)
+            let draft = viewModel.draft
+            await viewModel.fillFromTitle()
+            #expect(viewModel.draft == draft)
+
+            CalendarEndpoint.install(.event())
+            try await create()
+            #expect(try events().count == 1)
         }
 
-        @Test func aLateAnswerForAnOlderLineIsIgnored() async {
-            viewModel = makeViewModel(
-                parser: StubParser { line in
-                    if line == "old" { try await Task.sleep(for: .milliseconds(200)) }
-                    return EventParts(title: line)
-                })
-            viewModel.line = "old"
-            let old = Task { await viewModel.updatePreview() }
-            await Task.yield()
-            viewModel.line = "new"
-            await viewModel.updatePreview()
+        @Test func aLateAnswerForAnOlderTitleIsIgnored() async {
+            let parser = PausedParser()
+            viewModel = makeViewModel(parser: parser)
+            viewModel.discardDraft()
+            viewModel.draft.title = "sync 9am"
+            let old = Task { await viewModel.fillFromTitle() }
+            await parser.waitForRequests(1)
+            viewModel.draft.title = "sync 10am"
+            let new = Task { await viewModel.fillFromTitle() }
+            await parser.waitForRequests(2)
+
+            parser.answer(1, EventParts(time: "10am"))
+            await new.value
+            parser.answer(0, EventParts(time: "9am"))
             await old.value
-            #expect(viewModel.preview?.title == "new")
+            #expect(viewModel.draft.time == DateComponents(hour: 10, minute: 0))
+        }
+
+        /// The day and time can still be the previous title's.
+        @Test func nothingIsSentUntilTheTitleIsRead() async throws {
+            let account = addAccount("1", "a@example.com")
+            let parser = PausedParser()
+            viewModel = makeViewModel(parser: parser)
+            viewModel.draft.title = "sync 9am"
+            let fill = Task { await viewModel.fillFromTitle() }
+            await parser.waitForRequests(1)
+            CalendarEndpoint.install(.event())
+            await viewModel.create(from: account.key)
+            #expect(CalendarEndpoint.requests.isEmpty)
+            #expect(viewModel.state == .editing)
+
+            parser.answer(0, EventParts(time: "9am"))
+            await fill.value
+            await viewModel.create(from: account.key)
+            #expect(CalendarEndpoint.methods == ["POST"])
         }
     }
 }
@@ -434,5 +489,22 @@ extension GoogleTests {
 private struct StubParser: EventParser {
     let answer: @Sendable (String) async throws -> EventParts
 
-    func parse(_ line: String) async throws -> EventParts { try await answer(line) }
+    func parse(_ title: String) async throws -> EventParts { try await answer(title) }
+}
+
+/// Answers only when the test says so, in any order.
+@MainActor
+private final class PausedParser: EventParser {
+    private(set) var requests: [CheckedContinuation<EventParts, Never>] = []
+
+    func parse(_ title: String) async throws -> EventParts {
+        await withCheckedContinuation { requests.append($0) }
+    }
+
+    func waitForRequests(_ count: Int) async {
+        for _ in 0..<500 where requests.count < count { try? await Task.sleep(for: .milliseconds(10)) }
+        #expect(requests.count == count)
+    }
+
+    func answer(_ request: Int, _ parts: EventParts) { requests[request].resume(returning: parts) }
 }

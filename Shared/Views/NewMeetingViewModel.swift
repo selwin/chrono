@@ -24,10 +24,6 @@ final class NewMeetingViewModel {
         didSet { if pickedAccountKey != oldValue { errorMessage = nil } }
     }
     private(set) var state = State.editing
-    /// The typed line that describes a meeting, kept as typed.
-    var line = ""
-    /// What `line` means so far. Separate from `draft`, because replacing that closes the form.
-    private(set) var preview: EventDraft?
     /// Set by the Debug menu: the next meeting is created, but its reply is dropped like a timeout.
     var losesNextResponse = false
     private(set) var errorMessage: String?
@@ -38,6 +34,7 @@ final class NewMeetingViewModel {
     private let linkDelays: [Duration]
     private let onCreate: @MainActor (_ accountKey: String) -> Void
     private let getAccessToken: GetAccessToken
+    private var lastParsedTitle = ParsedTitle()
 
     private static let lastSenderKey = "lastSenderKey"
 
@@ -57,27 +54,20 @@ final class NewMeetingViewModel {
         self.getAccessToken = getAccessToken
     }
 
-    /// Cancel this when `line` changes, so a slow parser doesn't keep working on an old one.
-    func updatePreview() async {
-        let line = line
-        guard !line.allSatisfy(\.isWhitespace) else {
-            preview = nil
-            return
-        }
-        let draft = await parse(line)
-        guard !Task.isCancelled, line == self.line else { return }
-        preview = draft
-    }
-
-    /// If the parser fails, the whole line becomes the title.
-    private func parse(_ line: String) async -> EventDraft {
-        let words = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        do {
-            let parts = try await parser.parse(words).keepingTypedFields(in: words)
-            return DateResolver(now: .now, localTimeZone: .current).resolve(parts)
-        } catch {
-            return EventDraft(title: line)
-        }
+    /// Fills in what the title says, such as the day in "Sync tomorrow". The title itself stays as typed.
+    /// Cancel this when the title changes, so a slow parser doesn't keep working on an old one.
+    func fillFromTitle() async {
+        let title = draft.title
+        // Opening the form again must not move "tomorrow" to another day.
+        guard title != lastParsedTitle.title else { return }
+        let parts = try? await parser.findParts(in: title)
+        guard !Task.isCancelled, title == draft.title else { return }
+        let previous = lastParsedTitle.details
+        // If the parser failed, the fields stay and the user can still fill them in.
+        let details =
+            parts.map { DateResolver(now: .now, localTimeZone: .current).resolve($0) } ?? previous
+        lastParsedTitle = ParsedTitle(title: title, details: details)
+        if details != previous { draft.apply(details, replacing: previous) }
     }
 
     /// The picked account, or else the last one used, or else the first that works.
@@ -93,7 +83,8 @@ final class NewMeetingViewModel {
     /// Emails the guests. Keeps the draft and sets `errorMessage` if it fails.
     /// Takes the key of the `sender` on screen, so the meeting never comes from another account.
     func create(from accountKey: String?) async {
-        guard state != .creating else { return }
+        // Until the title is read, the day and time can still be the previous title's.
+        guard state != .creating, draft.title == lastParsedTitle.title else { return }
         errorMessage = nil
         guard let accountKey, let sender = try? account(accountKey) else {
             errorMessage =
@@ -176,6 +167,7 @@ final class NewMeetingViewModel {
         state = .editing
         pickedAccountKey = nil
         draft = EventDraft()
+        lastParsedTitle = ParsedTitle()
     }
 
     /// Checked right before sending, because the start can pass or the account can go while the form is open.
@@ -248,6 +240,12 @@ final class NewMeetingViewModel {
     private func describe(_ error: any Error, from accountKey: String) -> String {
         Account.describe(error, for: try? account(accountKey))
     }
+}
+
+/// A title and what it said. After a failed parse, the details are still the previous title's.
+private struct ParsedTitle {
+    var title = ""
+    var details = EventDetails()
 }
 
 private enum NewMeetingError: LocalizedError {

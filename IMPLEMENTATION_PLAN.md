@@ -14,7 +14,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 
 **Included**
 - Add, remove and reconnect any number of Google accounts
-- Create a meeting from a short form, or by typing "Sync with budi@example.com next thursday at 14:00"
+- Create a meeting from a short form, or by typing a title such as "Sync next thursday at 14:00"
 - Generate the Meet link, copy it and email the guests
 - List meetings created in the app, with latest time, guest responses, Meet link and cancelled status
 - Delete a meeting, which cancels it for the guests
@@ -68,7 +68,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 **Goal**: The list shows what Google Calendar says now. **This is the first version worth using daily.**
 **Success Criteria**: A time change, a guest reply and a cancellation made in Google Calendar each appear within 60 seconds while the window is open.
 **Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works; loading twice adds no duplicates; events Google no longer returns are removed, but not after a failed load; a meeting deleted in chrono does not come back; removing an account removes its events.
-**Status**: In Progress (4.1 and 4.2 built, not yet smoke tested)
+**Status**: In Progress (4.1 and 4.2 built, not yet smoke tested; 4.3 not started)
 
 | Step | Build | Smoke test |
 |---|---|---|
@@ -77,18 +77,18 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 | 4.3 Partial failure | Keep the saved rows for an account that fails | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
 
 ## Stage 5: Event parsing
-**Goal**: Create a meeting by typing one line, from the main window or the menu bar.
+**Goal**: Create a meeting mostly by typing its title, from the main window or the menu bar.
 **Success Criteria**: All date rule tests pass, and at least 18 of 20 of **your own** real phrases need no correction. A meeting can be created start to finish from the menu bar.
-**Tests**: Every rule in [Typed input rules](#typed-input-rules), plus month and year ends, daylight saving changes and other time zones; words and guests not in the typed text are dropped; a failing parser puts the whole line in the title.
-**Status**: In Progress (5.1 built, not yet smoke tested)
+**Tests**: Every rule in [Typed input rules](#typed-input-rules), plus month and year ends, daylight saving changes and other time zones; words not in the title are dropped; fields the user set are kept; a failing parser changes nothing; nothing is sent until the title is read.
+**Status**: In Progress (5.1 and 5.2 built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 5.1 Live preview | `EventParser`, `RegexEventParser` and `DateResolver`, with a preview line under the text box | Type "Sync with budi@example.com next thursday at 14:00" on 26 Dec 2026: as you type, the line reads "Thu, 31 Dec 2026, 14:00, 30 min, budi@example.com", in your region's format. |
-| 5.2 Fill the form | Return opens the form with the results, and missing parts stay empty and highlighted. Debug > Parser switches between Regex and Failing | "standup 9am" opens the form with the time filled in and the day highlighted. Switch to Failing: the same line opens the form with all the text as the title. |
-| 5.3 Phrase check | Keep your 20 phrases in one test list that can run against any parser, and fix the misses | Type them yourself and count how many need a correction. |
-| 5.4 Menu bar window | Menu bar icon whose window shows the text box and the same meeting list | Change a meeting in Google Calendar, then open the menu: the change shows up. Do this three times, because every opening must refresh. |
-| 5.5 Create from the menu bar | The same form inside the menu bar window | Type a line, press Return, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
+| 5.1 Understand a title | `EventParser`, `RegexEventParser` and `DateResolver` | Through step 5.2 |
+| 5.2 Fill in the form | Typing in the Title field fills in the day, time, duration and time zone. The title stays as typed | Type "Sync next thursday at 14:00" on 26 Dec 2026: as you type, the form shows Thu, 31 Dec 2026 and 14:00. Pick another time, then type on: your time stays. |
+| 5.3 Phrase check | Keep your 20 phrases in one test list that can run against any parser, and fix the misses. Two are known: "lunch for 2-3 people" reads as 14:00-15:00, and "5-7 jan offsite" as 7 January | Type them yourself and count how many need a correction. |
+| 5.4 Menu bar window | Menu bar icon whose window shows the same meeting list | Change a meeting in Google Calendar, then open the menu: the change shows up. Do this three times, because every opening must refresh. |
+| 5.5 Create from the menu bar | The same form inside the menu bar window | Type a title, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
 
 ---
 
@@ -106,11 +106,11 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | `GoogleClient` | The Google client ID and secret, from `Config/Local.xcconfig` | By hand: without them, the app says sign-in isn't set up |
 | `BrowserSignIn` | Mac only: runs sign-in in the default browser | The real local redirect, with a stand-in for Google |
 | `CalendarAPI` | Creates, fetches, lists and deletes events. Returns plain `Decodable` structs, never SwiftData models | `URLSession` with a stubbed `URLProtocol` |
-| `EventParser` | Protocol: finds the title, guests, and day, time, duration and time zone words in a typed line. **Swappable** | The phrase list runs against any parser |
+| `EventParser` | Protocol: finds the day, time, duration and time zone words in a title. **Swappable** | The phrase list runs against any parser |
 | `RegexEventParser` | The first `EventParser`, using regular expressions | Plain function |
-| `DateResolver` | Turns those words into a `EventDraft` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
+| `DateResolver` | Turns those words into `EventDetails` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
 | `CalendarSyncService` | Loads each account's events through `CalendarAPI` and saves them as `CalendarEvent`s, and removes the ones that are gone | An in-memory database, and a `CalendarAPI` using the stubbed session |
-| `NewMeetingViewModel` | View model of the New Meeting form: holds the current draft, runs the parser, creates the meeting and saves the result | Given a parser, an in-memory database, and a `CalendarAPI` using the stubbed session |
+| `NewMeetingViewModel` | View model of the New Meeting form: holds the current draft, fills it in from the title, creates the meeting and saves the result | Given a parser, an in-memory database, and a `CalendarAPI` using the stubbed session |
 | `MeetingsViewModel` | View model of the meeting list: deletes meetings through `CalendarAPI`, and keeps the ones in progress and any error | An in-memory database, and a `CalendarAPI` using the stubbed session |
 
 - **Lightweight MVVM.** `AGENTS.md` has the rules.
@@ -146,7 +146,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 ## Project setup
 
 - Generate the project with XcodeGen, as in `diff-viewer`. The Makefile points at Xcode itself, so `xcode-select` can stay as it is. `make run` always starts the newest build.
-- **Still to do: sign with a real certificate, not ad hoc.** After a rebuild, an ad hoc build can't read its own Keychain entries without a macOS permission prompt. It may also be refused when it tries to remove an account an earlier build saved. Adding your Apple ID in Xcode gives you a free certificate.
+- **Sign with a real certificate, not ad hoc.** After a rebuild, an ad hoc build can't read its own Keychain entries without a macOS permission prompt. It may also be refused when it tries to remove an account an earlier build saved. Adding your Apple ID in Xcode gives you a free certificate. Set both `CODE_SIGN_IDENTITY` and `DEVELOPMENT_TEAM`, because the build fails without the team.
 - Keep the team ID, Google client ID and client secret in an untracked `Config/Local.xcconfig`, with a committed example file.
 - App Sandbox is off for now. If you turn it on, allow outgoing and incoming connections; the sign-in redirect needs incoming.
 - "chrono" is a working name, so choose the bundle ID, Keychain service name and event tag once and never rename them. Changing them would sign everyone out or hide existing meetings.
@@ -204,7 +204,7 @@ POST /calendar/v3/calendars/primary/events
 }
 ```
 
-- **One screen**: the form shows everything that will be sent: the sending account, title, guests, day, time, duration and time zone. There is no separate review step. Nothing is sent until the user clicks Create or presses ⌘Return. Plain Return does nothing, so it can't send an invite by accident.
+- **One screen**: the form shows everything that will be sent: the sending account, title, guests, day, time, duration and time zone. There is no separate review step. Nothing is sent until the user clicks Create or presses ⌘Return. Plain Return does nothing in the form, so it can't send an invite by accident.
 - **Times include the UTC offset**, because a local time happens twice when clocks go back.
 - **No duplicates**: the draft keeps one `id`. After a timeout, or any other failure where Google may have the event, such as a server error, fetch that `id` first, and create again only if Google returns 404. Don't rely on 409 alone: Google doesn't guarantee it will notice a repeated `id`. If a 409 does arrive, fetch the event.
 - **Locked while unconfirmed**: after a timeout the draft can't be edited until Try again settles it. Otherwise an edit could be lost to the version already sent. Discard Draft gives up on it, for when its account is gone.
@@ -259,7 +259,7 @@ The first parser is plain Swift code, not Apple's on-device model ([why](#why-no
 - A bare weekday means its next occurrence. "Next" means that day in the following week, with weeks starting on Monday.
 - The default duration is 30 minutes. If the day or time is missing, leave it empty.
 - An hour from 1 to 7 without am or pm means afternoon.
-- Accept a guest only if a full email address is in the text. A name alone stays in the title.
+- Guests are typed only in the Guests field. Reading them from the title made it unclear who added an address, and a mistake emails the wrong person. Email addresses are taken out before any parser or the shared check sees the title, so "mon@example.com" doesn't mean Monday. "friday@14:00" isn't an address and is read as usual.
 
 **New rules, filling gaps in the first draft**
 - Typing today's weekday means a week from now. For today, type "today".
@@ -267,7 +267,6 @@ The first parser is plain Swift code, not Apple's on-device model ([why](#why-no
 - Also accept "today", "tomorrow", "in 3 days", "5 jan", "jan 5", "the 15th" and "2027-01-08". A date without a year is the next one to come.
 - A range such as "15:00-16:00" or "10 to 11" sets the duration.
 - "pst" or "singapore time" sets the time zone. Otherwise use the Mac's.
-- In `RegexEventParser`, the title is whatever text is left over.
 
 **Rules added in step 5.1**
 
@@ -279,13 +278,23 @@ The first parser is plain Swift code, not Apple's on-device model ([why](#why-no
 | "30 feb" | Not a date, so the day stays empty |
 | "this thursday" | Same as "thursday" |
 | "friday 3", "friday 3 pst" | A bare hour is a time only after "at", or directly after the day with nothing else but another part following. "friday 3 people" and "Sprint 12 friday" have no time |
-| "14.00", "07.30", "7.30pm" | A dot works like a colon after a two-digit hour or before am or pm. "7.30" stays in the title, because it looks like a version number |
-| "1-1 with sam", "3pm - 3pm", "3-3pm" | The same time twice isn't a range. All of it stays in the title, and neither end is read as a time |
-| "25:00 to 9am", "9am to 25:00", "midnight to 1am" | If either end isn't a time chrono knows, the whole range stays in the title. Half of it would give the wrong start or length |
+| "14.00", "07.30", "7.30pm" | A dot works like a colon after a two-digit hour or before am or pm. "7.30" isn't a time, because it looks like a version number |
+| "1-1 with sam", "3pm - 3pm", "3-3pm" | The same time twice isn't a range, and neither end is read as a time |
+| "25:00 to 9am", "9am to 25:00", "midnight to 1am" | If either end isn't a time chrono knows, the whole range is ignored. Half of it would give the wrong start or length |
 | "9am until noon", "noon till 1pm" | Ranges too, the same as "to" |
-| "0 min", "99 hours" | Not between 1 minute and 24 hours, so it stays in the title and the default applies |
+| "0 min", "99 hours" | Not between 1 minute and 24 hours, so the default applies |
 | "3-4pm 45 min" | The typed duration wins |
-| "sync in 2 hours" | Not understood, so it stays in the title |
+| "sync in 2 hours" | Not understood |
+
+**Rules added in step 5.2**
+
+| Case | Rule |
+|---|---|
+| Typing in the Title field | Fills in the other fields as you type. The title itself never changes, so guests see it as typed |
+| A field you set yourself | Stays, until the title says something new for it. The latest change wins |
+| Words you delete from the title | Their field goes back to empty or its default, unless you set it yourself |
+| Closing and reopening the form | The title isn't read again, so "tomorrow" keeps the day it had |
+| Create while the title is still being read | Does nothing, because the day and time can still be the previous title's. If the parser fails, Create works with the fields as they are |
 
 **Ranges.** A time is *exact* if it has am or pm, a leading zero, or an hour of 13 or more. "3pm", "07:00" and "16:00" are exact; "3" and "3:30" aren't.
 
@@ -295,41 +304,42 @@ The first parser is plain Swift code, not Apple's on-device model ([why](#why-no
 | "10 to 11", "3-4", "11pm-1" | The end isn't exact: it is the next time a clock shows that hour | 10:00-11:00, 15:00-16:00, 23:00-01:00 |
 | "11pm-1am" | The end is exact but before the start: it is on the next day | 23:00-01:00 |
 | "3-3pm" | Both ends are the same time: not a range, so the time stays empty | No time |
-| "1am-4am pst" on 14 Mar 2027 | The end is the time on the clock, even when clocks change in between | 01:00-04:00, 120 minutes |
+| "1am-4am pst" on 14 Mar 2027 | The end is the time on the clock, even when clocks change in between. This uses the form's day and time zone, whether they come from the title or were picked | 01:00-04:00, 120 minutes |
 
 **Time zones.** An abbreviation counts directly after the time or before "time", and a city only before "time". Each abbreviation means a place, not a fixed offset, so "pst" in July is Los Angeles summer time. `DateResolver.abbreviations` has the list. It leaves out English words such as "art", "eat" and "wit".
 
 ### How typed input works
 
 ```
-"standup 9am" -> EventParser -> EventParts -> DateResolver -> EventDraft -> form
-  String         finds words       words          applies rules    real values
+"standup 9am" -> EventParser -> EventParts -> DateResolver -> EventDetails -> EventDraft -> form
+  title          finds words      words         applies rules   real values     takes what changed
 ```
 
 Example, typed on Sat, 26 Dec 2026: `Design crit 5 jan 2pm singapore time dina@example.com`
 
-| Field | `EventParts` (words) | `EventDraft` (values) |
+| Field | `EventParts` (words) | `EventDetails` (values) |
 |---|---|---|
-| title | "Design crit" | "Design crit" |
-| guests | "dina@example.com" | "dina@example.com" |
 | day | "5 jan" | 5 Jan 2027 |
 | time | "2pm" | 14:00 |
-| duration | *not typed* | 30 minutes |
+| duration | *not typed* | nil, so the draft keeps 30 minutes |
 | time zone | "singapore time" | Asia/Singapore |
 
-`RegexEventParser` looks for one part at a time and removes each match from the line: guests, day, duration, time, then time zone. What is left is the title. Day comes before time so that the 12 in "jan 12" isn't read as an hour.
+`RegexEventParser` looks for one part at a time and takes each match out of its copy of the title: day, duration, time, then time zone. Day comes before time so that the 12 in "jan 12" isn't read as an hour.
 
 ```swift
 import Foundation
 
 protocol EventParser: Sendable {
-    func parse(_ line: String) async throws -> EventParts
+    func parse(_ title: String) async throws -> EventParts
 }
 
-/// Words copied from the line, not yet interpreted.
+extension EventParser {
+    /// What the app calls: takes out email addresses, runs `parse`, then does the shared check.
+    func findParts(in title: String) async throws -> EventParts
+}
+
+/// Words copied from the title, not yet interpreted.
 struct EventParts: Sendable {
-    var title = ""
-    var guests: [String] = []
     var day: String?       // "next thursday"
     var time: String?      // "14:00" or "15:00-16:00"
     var duration: String?  // "45 min"
@@ -343,7 +353,7 @@ struct EventDraft: Sendable {
     var guestText = ""         // as typed; `guests` splits it into addresses
     var day: DateComponents?   // year, month, day
     var time: DateComponents?  // hour, minute
-    var minutes = 30
+    var length = Length.minutes(30)  // or a typed range; `minutes` works out its length
     var timeZone = TimeZone.current
 }
 ```
@@ -351,9 +361,9 @@ struct EventDraft: Sendable {
 ### Swapping the parser
 
 - **To swap**: write a new type that conforms to `EventParser`, then change the one line where the app creates `NewMeetingViewModel`.
-- **Shared check**: drop any day, time, duration or time zone that isn't in the typed text as whole words, and any guest that isn't there as a whole address, so no parser can invent one. "monthly" doesn't count as "mon".
-- **Failure**: if a parser throws, the form opens with the whole line as the title.
-- **Slow parsers**: `parse` is async, so a model fits. Editing the line cancels the previous preview task. A slow parser must cooperate with cancellation. Only the current task can publish its result.
+- **Shared check**: `findParts` drops any day, time, duration or time zone that isn't in the title as whole words, so no parser can invent one. It checks the title without its email addresses, the same text the parser saw. "monthly" doesn't count as "mon".
+- **Failure**: if a parser throws, the fields stay as they are.
+- **Slow parsers**: `parse` is async, so a model fits. Editing the title cancels the previous task. A slow parser must cooperate with cancellation. Only the current task can change the draft. Create does nothing until it finishes, so a slow parser would also need the button to gray out.
 - **Limit**: `DateResolver` understands English words only. Another language needs its words added there too, not just a new parser.
 
 There is no setting for users to pick a parser. Add one only if two parsers are both worth keeping.
@@ -365,7 +375,7 @@ I ran 20 made-up phrases through both approaches on this Mac on 26 Dec 2026.
 | | On-device model | Plain code |
 |---|---|---|
 | Accuracy | Invented a day for "standup 9am", or dropped the "5" from "5 jan", depending on the prompt | 19 of 20; missed only the Indonesian phrase |
-| Speed | About 0.8 seconds a line | 35 ms for all 20, fast enough to preview while typing |
+| Speed | About 0.8 seconds a line | 35 ms for all 20, fast enough to run while typing |
 | Needs | Apple Intelligence turned on | Nothing |
 
 Code has to apply the date rules either way, and a wrong date emails real guests. The parser was written against those same 20 phrases, so step 5.3 repeats the check with yours. If it falls short, write a `ModelEventParser` and compare both on the same list. A trial version already fits the protocol.
