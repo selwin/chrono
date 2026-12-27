@@ -1,6 +1,6 @@
 import Foundation
 
-/// How the form and the preview show a draft.
+/// How the form shows a draft.
 extension EventDraft {
     var dayText: String? {
         // In GMT, because midnight doesn't exist on every day in every time zone.
@@ -15,13 +15,6 @@ extension EventDraft {
     static func durationText(_ minutes: Int) -> String {
         Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
     }
-
-    /// One line with everything but the title. The time zone is left out when it is the user's own.
-    func previewText(localTimeZone: TimeZone = .current) -> String {
-        var texts = [dayText ?? "No day", timeText ?? "No time"]
-        if timeZone != localTimeZone { texts.append(timeZone.displayIdentifier) }
-        return (texts + [Self.durationText(minutes)] + guests).joined(separator: ", ")
-    }
 }
 
 extension Calendar {
@@ -31,7 +24,20 @@ extension Calendar {
     }
 
     func timeText(_ time: DateComponents) -> String {
-        date(showing: time).formatted(Date.FormatStyle(time: .shortened, timeZone: timeZone))
+        date(showing: time).timeText(in: timeZone)
+    }
+}
+
+extension Date {
+    /// Always such as "01:00", because some regions write "1.00".
+    func timeText(in timeZone: TimeZone = .current) -> String {
+        formatted(
+            Date.VerbatimFormatStyle(
+                format: """
+                    \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)
+                    """,
+                locale: Locale(identifier: "en_US_POSIX"), timeZone: timeZone,
+                calendar: Calendar(identifier: .gregorian)))
     }
 }
 

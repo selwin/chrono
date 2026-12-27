@@ -23,20 +23,14 @@ struct MeetingsView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                if !isSample {
-                    EventInputView(viewModel: newMeeting)
-                    Divider()
-                }
-                List(events) { event in
-                    MeetingRow(event: event, deletingKeys: viewModel.deletingKeys, copy: copy) { deleting = event }
-                }
-                .overlay {
-                    if events.isEmpty {
-                        ContentUnavailableView(
-                            "No meetings", systemImage: "calendar",
-                            description: Text("Meetings you create in chrono appear here."))
-                    }
+            List(events) { event in
+                MeetingRow(event: event, deletingKeys: viewModel.deletingKeys, copy: copy) { deleting = event }
+            }
+            .overlay {
+                if events.isEmpty {
+                    ContentUnavailableView(
+                        "No meetings", systemImage: "calendar",
+                        description: Text("Meetings you create in chrono appear here."))
                 }
             }
             .navigationTitle("Meetings")
@@ -139,7 +133,7 @@ private struct MeetingRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(event.title).font(.headline).strikethrough(isCancelled)
                 if let start = event.start, let end = event.end {
-                    Text((start..<end).formatted(date: .complete, time: .shortened))
+                    Text(timesText(from: start, to: end))
                 }
                 ForEach(event.guests, id: \.email) { guest in
                     Label("\(guest.email), \(guest.response.text)", systemImage: guest.response.symbol)
@@ -159,6 +153,13 @@ private struct MeetingRow: View {
             actions.disabled(isDeleting)
         }
         .padding(.vertical, 6)
+    }
+
+    /// Names the end's day only when it differs from the start's.
+    private func timesText(from start: Date, to end: Date) -> String {
+        let startDay = start.formatted(date: .complete, time: .omitted)
+        let endDay = end.formatted(date: .complete, time: .omitted)
+        return "\(startDay), \(start.timeText()) – \(endDay == startDay ? "" : endDay + ", ")\(end.timeText())"
     }
 
     @ViewBuilder private var actions: some View {
@@ -206,7 +207,8 @@ extension CalendarEvent {
     var lastLoadedText: String? {
         guard let account, account.state != .connected, let loadedAt = account.eventsLoadedAt else { return nil }
         let isToday = Calendar.current.isDateInToday(loadedAt)
-        return "Last loaded \(loadedAt.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened))"
+        let day = isToday ? "" : loadedAt.formatted(date: .abbreviated, time: .omitted) + ", "
+        return "Last loaded \(day)\(loadedAt.timeText())"
     }
 }
 

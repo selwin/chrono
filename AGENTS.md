@@ -13,7 +13,7 @@ chrono uses lightweight MVVM: SwiftUI views, a few `@Observable` view models, an
 
 - `Views`: screens, each next to its view model
 - `Models`: saved data, plain data such as `EventDraft`, sample data and SwiftData helpers
-- `Services`: the services and their helpers, such as `GoogleClient` and `AccessToken`. `EventParsing` holds the ones that understand a typed line
+- `Services`: the services and their helpers, such as `GoogleClient` and `AccessToken`. `EventParsing` holds the ones that understand a typed title
 
 ## Rules
 

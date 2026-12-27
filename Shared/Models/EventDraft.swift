@@ -2,6 +2,12 @@ import Foundation
 
 /// What the form edits. Day and time are separate because either can be missing.
 struct EventDraft: Equatable, Sendable {
+    enum Length: Equatable, Sendable {
+        case minutes(Int)
+        /// In minutes since midnight. The end passes 1440 when it is on the next day.
+        case range(start: Int, end: Int)
+    }
+
     let id = UUID()
     var title = ""
     /// As typed, so an unfinished address isn't lost.
@@ -10,7 +16,7 @@ struct EventDraft: Equatable, Sendable {
     var day: DateComponents?
     /// Hour and minute.
     var time: DateComponents?
-    var minutes = 30
+    var length = Length.minutes(30)
     var timeZone = TimeZone.current
 
     /// Google allows only lowercase letters up to v, and digits.
@@ -36,6 +42,31 @@ struct EventDraft: Equatable, Sendable {
         return calendar.date(
             from: DateComponents(
                 year: day.year, month: day.month, day: day.day, hour: time.hour, minute: time.minute))
+    }
+
+    /// Setting this replaces a range.
+    var minutes: Int {
+        get {
+            switch length {
+            case .minutes(let minutes): minutes
+            case .range(let start, let end): minutes(from: start, to: end)
+            }
+        }
+        set { length = .minutes(newValue) }
+    }
+
+    /// The end is a time on the clock, so a clock change in between makes the event shorter or longer.
+    private func minutes(from start: Int, to end: Int) -> Int {
+        guard let day, let time, time == DateComponents(hour: start / 60, minute: start % 60),
+            let startDate = self.start,
+            let endDate = calendar.date(
+                from: DateComponents(
+                    year: day.year, month: day.month, day: day.day.map { $0 + end / 1440 }, hour: end % 1440 / 60,
+                    minute: end % 60)),
+            // A start in the skipped hour is moved, possibly past the end. The form refuses it anyway.
+            endDate > startDate
+        else { return end - start }
+        return Int(endDate.timeIntervalSince(startDate) / 60)
     }
 
     var end: Date? { start?.addingTimeInterval(TimeInterval(minutes * 60)) }
@@ -69,7 +100,7 @@ extension EventDraft {
 
     var invalidGuests: [String] { guests.filter { !Self.isEmail($0) } }
 
-    static func isEmail(_ text: String) -> Bool {
+    private static func isEmail(_ text: String) -> Bool {
         text.wholeMatch(of: /[A-Za-z0-9_%+'\-]+(\.[A-Za-z0-9_%+'\-]+)*@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+/) != nil
     }
 }

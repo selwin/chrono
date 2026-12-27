@@ -6,32 +6,21 @@ struct DateResolver {
     /// Where the user is, which decides what "today" means. The event can be in another time zone.
     let localTimeZone: TimeZone
 
-    func resolve(_ parts: EventParts) -> EventDraft {
-        var draft = EventDraft(title: parts.title, guestText: parts.guests.joined(separator: ", "))
-        draft.timeZone = parts.timeZone.flatMap { Self.timeZone($0.lowercased()) } ?? localTimeZone
-        draft.day = parts.day.flatMap { day($0.lowercased()) }
+    func resolve(_ parts: EventParts) -> EventDetails {
+        var details = EventDetails()
+        details.timeZone = parts.timeZone.flatMap { Self.timeZone($0.lowercased()) }
+        details.day = parts.day.flatMap { day($0.lowercased()) }
         if let time = parts.time.flatMap({ TimeRange($0.lowercased()) }) {
-            draft.time = DateComponents(hour: time.start / 60, minute: time.start % 60)
-            if let end = time.end { draft.minutes = Self.minutes(from: time.start, to: end, in: draft) }
+            details.time = DateComponents(hour: time.start / 60, minute: time.start % 60)
+            if let end = time.end { details.length = .range(start: time.start, end: end) }
         }
-        if let minutes = parts.duration.flatMap({ Self.duration($0.lowercased()) }) { draft.minutes = minutes }
-        return draft
+        if let minutes = parts.duration.flatMap({ Self.duration($0.lowercased()) }) {
+            details.length = .minutes(minutes)
+        }
+        return details
     }
 
-    /// The end is a time on the clock, so a clock change in between makes the event shorter or longer.
-    private static func minutes(from start: Int, to end: Int, in draft: EventDraft) -> Int {
-        guard let day = draft.day, let startDate = draft.start,
-            let endDate = draft.calendar.date(
-                from: DateComponents(
-                    year: day.year, month: day.month, day: day.day.map { $0 + end / 1440 }, hour: end % 1440 / 60,
-                    minute: end % 60)),
-            // A start in the skipped hour is moved, possibly past the end. The form refuses it anyway.
-            endDate > startDate
-        else { return end - start }
-        return Int(endDate.timeIntervalSince(startDate) / 60)
-    }
-
-    /// Lets a parser leave words in the title that would be ignored here.
+    /// Lets a parser skip words that would be ignored here.
     static func isTime(_ words: String) -> Bool { TimeRange(words.lowercased()) != nil }
     static func isDuration(_ words: String) -> Bool { duration(words.lowercased()) != nil }
 
