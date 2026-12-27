@@ -14,6 +14,14 @@ extension ModelContext {
         try fetch(FetchDescriptor(predicate: #Predicate { $0.key == key })).first
     }
 
+    /// Deletes contacts with this email from all accounts.
+    func deleteContacts(withEmail email: String) throws {
+        let normalizedEmail = email.lowercased()
+        let contacts = try fetch(FetchDescriptor<Contact>(predicate: #Predicate { $0.email == normalizedEmail }))
+        for contact in contacts { delete(contact) }
+        try saveOrRollBack()
+    }
+
     /// Without the rollback, a failed change would stay on screen and be saved with the next one.
     func saveOrRollBack() throws {
         do {
