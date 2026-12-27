@@ -26,7 +26,8 @@ struct RegexEventParser: EventParser {
         // The day comes before the time, so the 12 in "jan 12" isn't read as an hour.
         parts.day = take(Pattern.days, leaving: Marker.day)
         // The 2-3 in "2-3 people" isn't a time, and the 3 in "2-3 hours" isn't a length.
-        _ = take([Pattern.count], if: { _ in false })
+        text = text.replacingOccurrences(
+            of: Pattern.countRange, with: Marker.refused, options: [.regularExpression, .caseInsensitive])
         parts.duration = take(Pattern.durations, if: DateResolver.isDuration)
         parts.time = take(Pattern.times, leaving: Marker.time, if: DateResolver.isTime)
         parts.timeZone = take(Pattern.timeZones)
@@ -55,12 +56,13 @@ private enum Pattern {
     private static let year = #"(?:,? 20\d\d\b(?!:))?"#
     private static let hours = "(?:h|hrs?|hours?)"
     private static let minutes = "(?:m|mins?|minutes?)"
-    private static let amOrPM = #"(?:am|pm|[ap]\.m\.?)"#
+    /// What makes the number before it an hour.
+    private static let clockSuffix = #"(?:am|pm|[ap]\.m\.?|o['’]clock)"#
     /// Without " - ", because "Sprint 3 - 5 jan" is one day.
     private static let daySeparator = "(?:-|–| to )"
     /// Not the hour in "may 5pm" or "may 5:30", or the length in "may 45 min".
     private static let monthThenDay =
-        #"\#(month) \#(dayNumber)\b(?![:.]\d| ?(?:\#(amOrPM)|\#(hours)|\#(minutes))\b)"#
+        #"\#(month) \#(dayNumber)\b(?![:.]\d| ?(?:\#(clockSuffix)|\#(hours)|\#(minutes))\b)"#
     /// Such as "evening" in "friday evening". Kept with the day, so that "at 8" after it means 20:00.
     private static let partOfDay = #"(?: (?:morning|afternoon|evening|night)\b)?"#
     static let days = [
@@ -90,15 +92,15 @@ private enum Pattern {
     ]
 
     /// The numbers in "2-3 people". Only words that are nearly always counted, because "10-11 interviews" is a time.
-    static let count =
+    static let countRange =
         #"(?:(?<![\d:.-])\b\d{1,3}\#(separator)\d{1,3}|(?<=\bbetween )\d{1,3} and \d{1,3})"#
-        + #"(?= (?:people|ppl|pax|persons|guests|attendees|participants|candidates|seats|pages|items|options|times|"#
-        + #"\#(minutes)|\#(hours)|days|weeks|months|years)\b)"#
+        + #"(?=(?: (?:people|ppl|pax|persons|guests|attendees|participants|candidates|seats|pages|items|options|"#
+        + #"times|days|weeks|months|years)|-(?:person|people|seat|page|day|week|month|year)|[ -](?:\#(minutes)|\#(hours)))\b)"#
 
     /// Whatever is written like a time, such as "9pm" or "7:30 pm" but also "25:00". `DateResolver` refuses the wrong
     /// ones. Matching those too keeps the other half of their range from being read alone.
     private static let clockTime =
-        #"(?:\d{1,2}[:.]\d\d(?: ?\#(amOrPM))?|\d{1,2} ?(?:\#(amOrPM)|o['’]clock)|noon|midnight)"#
+        #"(?:\d{1,2}[:.]\d\d(?: ?\#(clockSuffix))?|\d{1,2} ?\#(clockSuffix)|noon|midnight)"#
     private static let hour = #"(?:[01]?\d|2[0-3])"#
     private static let rangeEnd = "(?:\(clockTime)|\(hour))"
     private static let separator = " ?(?:-|–|to|until|till|through) ?"

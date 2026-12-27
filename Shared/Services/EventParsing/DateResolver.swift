@@ -74,12 +74,12 @@ extension DateResolver {
             return date(year: Int(match.1), month: Int(match.2), day: Int(match.3))
         }
         if let match = words.wholeMatch(of: /the (\d+)(?:st|nd|rd|th)/) { return date(day: Int(match.1)) }
-        if let match = words.wholeMatch(of: /(\d+)(?:st|nd|rd|th)?(?:-|–| to )(\d+.+)/) {
+        if let match = words.wholeMatch(of: /(\d+)(?:st|nd|rd|th)?(?:-|–| to )(\d+)(?:st|nd|rd|th)?( .+)/) {
             // An event has one day, so "5-7 jan" is its first. "30-2 jan" starts in a month that isn't typed.
-            guard let first = Int(match.1), var day = day(String(match.2)), let last = day.day, first > 0, first < last
+            guard let first = day("\(match.1)\(match.3)"), let firstDay = first.day, let lastDay = Int(match.2),
+                firstDay < lastDay, date(year: first.year, month: first.month, day: lastDay) != nil
             else { return nil }
-            day.day = first
-            return day
+            return first
         }
         if let match = words.wholeMatch(of: /(\d+)(?:st|nd|rd|th)?(?: of)? ([a-z]+)(?:,? (\d{4}))?/),
             let month = Self.months[String(match.2)]

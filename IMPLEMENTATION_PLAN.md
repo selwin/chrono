@@ -347,8 +347,8 @@ The first parser is plain Swift code, not Apple's on-device model ([why](#why-no
 
 | Case | Rule |
 |---|---|
-| "2-3 people", "2-3 hours" | A range before a word that is nearly always counted isn't a time or a duration. `RegexEventParser` has the list. "10-11 interviews" is still a time |
-| "5-7 jan", "5 to 7 jan" | The first day, the same as "jan 5-7", because an event here has one day |
+| "2-3 people", "2-3 hours", "2-3-hour" | A range before a word that is nearly always counted isn't a time or a duration. `RegexEventParser` has the list. "10-11 interviews" is still a time |
+| "5-7 jan", "5 to 7 jan" | The first day, the same as "jan 5-7", because an event here has one day. Without a year, it is the next time that day comes |
 | "30-2 jan" | Not a range of days, so the day stays empty |
 | "3-4 jan 5" | 5 January, 15:00-16:00 |
 | "Sprint 3 - 5 jan" | 5 January, because of the spaces around the dash |
@@ -357,9 +357,9 @@ The first parser is plain Swift code, not Apple's on-device model ([why](#why-no
 
 | Case | Rule |
 |---|---|
-| "friday evening at 8", "tonight at 8", "8 in the evening" | 20:00. "Morning" means am, and "evening" and "night" mean pm. An exact time such as "3pm" stays as typed |
+| "friday evening at 8", "tonight at 8", "8 in the evening" | 20:00. "Morning" means am, except that 12 is noon. "Evening" and "night" mean pm. An exact time such as "3pm" stays as typed |
 | "tonight at 12", "friday evening at 3" | The hour isn't in that part of the day, so the time stays empty |
-| "friday morning" | Friday without a time, because apps disagree: morning is 6:00 or 9:00, and afternoon 12:00 or 15:00 |
+| "friday morning" | Fills in the day and leaves the time empty |
 | "tmrw", "day after tomorrow", "in two weeks", "a week from friday" | Counted from today, or from the day named |
 | "friday next week", "next week friday" | Same as "next friday" |
 | "5th of march" | 5 March |

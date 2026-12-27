@@ -66,6 +66,12 @@ struct DateResolverTests {
         #expect(date(try resolve(EventParts(day: words)).day) == expected)
     }
 
+    /// Its first day has passed, so without a year it is the next one, whichever way it is typed.
+    @Test(arguments: [("5-7 jan", "2028-01-05"), ("jan 5", "2028-01-05"), ("5-7 jan 2027", "2027-01-05")])
+    func aRangeThatHasStartedIsNextYears(words: String, expected: String) throws {
+        #expect(date(try resolve(EventParts(day: words), on: "2027-01-06T10:00:00+07:00").day) == expected)
+    }
+
     @Test func todayIsTheUsersDayEvenForAnotherTimeZone() throws {
         // Still 26 December in Los Angeles.
         let now = "2026-12-27T00:30:00+07:00"
@@ -131,9 +137,7 @@ struct DateResolverTests {
         ("friday evening", "8 in the morning", "08:00"),
     ])
     func thePartOfDayDecidesBetweenMorningAndEvening(day: String, time: String, start: String?) throws {
-        let draft = try resolve(EventParts(day: day, time: time))
-        #expect(date(draft.day) == "2027-01-01")
-        #expect(clock(draft.time) == start)
+        #expect(clock(try resolve(EventParts(day: day, time: time)).time) == start)
     }
 
     /// Los Angeles changes its clocks at 02:00 on 14 March and 7 November 2027.

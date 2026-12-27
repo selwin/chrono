@@ -76,6 +76,9 @@ struct RegexEventParserTests {
         ("friday 2-3 people", nil, nil),
         ("lunch at 10 to 11 people", nil, nil),
         ("10-11 interviews", "10-11", nil),
+        ("Review Friday at 9 for a 2-3-hour workshop", "9", nil),
+        ("4-5-person dinner friday at 7", "7", nil),
+        ("offsite 5-7 jan 8 o’clock", "8 o’clock", nil),
     ])
     func findsATimeOnlyWhereItIsClear(
         title: String, time: String?, timeZone: String?
@@ -124,6 +127,8 @@ struct RegexEventParserTests {
         ("offsite 5th–7th jan 2028", "5th–7th jan 2028", nil),
         ("offsite 5 to 7 jan 2pm", "5 to 7 jan", nil),
         ("offsite 5-7 jan 10-11", "5-7 jan", nil),
+        ("offsite 5-7 jan 8 o'clock", "5-7 jan", nil),
+        ("planning in may 8 o'clock", nil, nil),
         ("sync 3-4 jan 5", "jan 5", nil),
         ("Sprint 3 - 5 jan", "5 jan", nil),
     ])

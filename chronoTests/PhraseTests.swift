@@ -26,7 +26,7 @@ struct PhraseTests {
     private static let parsers: [any EventParser] = [RegexEventParser()]
 
     /// Made up, except the first two, which were known misses. Replace them with titles you really typed.
-    private static let own = [
+    private static let standInPhrases = [
         Phrase("lunch for 2-3 people"),
         Phrase("5-7 jan offsite", day: "2027-01-05"),
         Phrase("standup tomorrow 9am", day: "2026-12-27", time: "09:00"),
@@ -91,8 +91,8 @@ struct PhraseTests {
         "call me in the morning",
     ].map { Phrase($0) }
 
-    @Test(arguments: parsers, own + common + unclear)
-    func theFormNeedsNoCorrection(parser: any EventParser, phrase: Phrase) async throws {
+    @Test(arguments: parsers, standInPhrases + common + unclear)
+    func fillsDraftFromTitle(parser: any EventParser, phrase: Phrase) async throws {
         let jakarta = try #require(TimeZone(identifier: "Asia/Jakarta"))
         let resolver = DateResolver(
             now: try Date("2026-12-26T10:00:00+07:00", strategy: .iso8601), localTimeZone: jakarta)
@@ -106,5 +106,12 @@ struct PhraseTests {
         #expect(time == phrase.time)
         #expect(draft.minutes == phrase.minutes)
         #expect(draft.timeZone.identifier == phrase.timeZone)
+    }
+
+    /// The form's default is 30 minutes too, so the draft can't show whether these were read.
+    @Test(arguments: parsers, ["half-hour catch up", "sync for half an hour", "30-minute call"])
+    func readsALengthThatMatchesTheDefault(parser: any EventParser, title: String) async throws {
+        let parts = try await parser.findParts(in: title)
+        #expect(DateResolver(now: .now, localTimeZone: .gmt).resolve(parts).length == .minutes(30))
     }
 }
