@@ -23,15 +23,9 @@ struct MeetingsView: View {
 
     var body: some View {
         NavigationStack {
-            List(events) { event in
-                MeetingRow(event: event, deletingKeys: viewModel.deletingKeys, copy: copy) { deleting = event }
-            }
-            .overlay {
-                if events.isEmpty {
-                    ContentUnavailableView(
-                        "No meetings", systemImage: "calendar",
-                        description: Text("Meetings you create in chrono appear here."))
-                }
+            // Old meetings leave the list on time, even when no sync redraws it.
+            TimelineView(.everyMinute) { timeline in
+                meetingList(at: timeline.date)
             }
             .navigationTitle("Meetings")
             .navigationSubtitle(isSample ? "Sample data" : "")
@@ -77,6 +71,30 @@ struct MeetingsView: View {
         }
     }
 
+    private func meetingList(at now: Date) -> some View {
+        // A redraw can come after SwiftData removes an event, and reading it then crashes.
+        let listed = events.filter { $0.modelContext != nil && $0.isListed(at: now) }
+        return List(listed) { event in
+            MeetingRow(
+                event: event, deletingKeys: viewModel.deletingKeys, isSample: isSample, copy: copy,
+                reconnect: reconnect
+            ) { deleting = event }
+        }
+        .overlay {
+            if listed.isEmpty {
+                ContentUnavailableView(
+                    "No meetings", systemImage: "calendar",
+                    description: Text("Meetings you create in chrono appear here."))
+            }
+        }
+    }
+
+    /// Opens Accounts, which shows the sign-in's progress, Cancel and any error.
+    private func reconnect(_ account: Account) {
+        showsAccounts = true
+        Task { await auth.connect(reconnecting: account) }
+    }
+
     private func delete(_ event: CalendarEvent) {
         if isSample {
             context.delete(event)
@@ -114,7 +132,10 @@ private struct AccountsSheet: View {
 private struct MeetingRow: View {
     let event: CalendarEvent
     let deletingKeys: Set<String>
+    /// A sample account has no sign-in to renew.
+    let isSample: Bool
     let copy: (URL) -> Void
+    let reconnect: (Account) -> Void
     let delete: () -> Void
     @Environment(\.openURL) private var openURL
     /// Set for two seconds after a copy.
@@ -141,8 +162,18 @@ private struct MeetingRow: View {
                 .foregroundStyle(.secondary)
                 Text(isDeleting ? "Deleting…" : event.meetingStateText)
                     .foregroundStyle(isCancelled || event.meetState == .failed ? .orange : .secondary)
-                if let lastLoadedText = event.lastLoadedText {
-                    Label(lastLoadedText, systemImage: "exclamationmark.arrow.circlepath").foregroundStyle(.orange)
+                if let account = event.account, account.state != .connected {
+                    HStack {
+                        if let lastLoadedText = event.lastLoadedText {
+                            Label(lastLoadedText, systemImage: "exclamationmark.arrow.circlepath")
+                                .foregroundStyle(.orange)
+                        }
+                        if account.state == .needsReconnect {
+                            Button("Reconnect") { reconnect(account) }
+                                .disabled(isSample)
+                                .accessibilityLabel("Reconnect \(account.email)")
+                        }
+                    }
                 }
                 if let email = event.account?.email {
                     Text("From \(email)").font(.caption).foregroundStyle(.secondary)

@@ -29,6 +29,18 @@ struct CalendarEventTests {
         #expect(try context.fetch(CalendarEvent.bySoonest).map(\.title) == ["a", "b", "later"])
     }
 
+    @Test func meetingsLeaveTheListADayAfterTheyEnd() {
+        let end = Date.now
+        let event = CalendarEvent(account: account, externalID: "1", title: "Sync", start: end, end: end)
+        let day: TimeInterval = 24 * 60 * 60
+        #expect(event.isListed(at: end.addingTimeInterval(day - 1)))
+        #expect(!event.isListed(at: end.addingTimeInterval(day + 1)))
+
+        // Google can leave the times out of a cancelled event.
+        event.end = nil
+        #expect(event.isListed(at: end.addingTimeInterval(day + 1)))
+    }
+
     @Test func removingAnAccountRemovesOnlyItsMeetings() throws {
         let other = Account(provider: .google, externalID: "2", email: "ana@example.com")
         context.insert(other)

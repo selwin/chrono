@@ -1,10 +1,10 @@
 # chrono: implementation plan
 
-A small, native, open source Mac app that creates Google Calendar meetings with a Meet link, then shows the current state of the meetings it created. It works with several Gmail or Google Workspace accounts. It starts as a regular app with a window, gains a menu bar window in the last stage, and may become an iPhone app later.
+A small, native, open source Mac app that creates Google Calendar meetings with a Meet link, then shows the current state of the meetings it created. It works with several Gmail or Google Workspace accounts. It starts as a regular app with a window, gains a menu bar window in Stage 5, and may become an iPhone app later.
 
 ## How we work
 
-- There are 5 stages, each split into small steps. Every step ends with something to try on screen.
+- There are 7 stages, each split into small steps. Every step ends with something to try on screen.
 - Start each stage on a fresh branch off an up-to-date `main`, in this checkout rather than a git worktree.
 - One commit per step, one pull request per stage. A step starts only after you have smoke tested the previous one.
 - Stage 1 needs the Google setup. A signing certificate avoids macOS Keychain prompts after each rebuild. `README.md` has the steps for both.
@@ -16,6 +16,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 - Add, remove and reconnect any number of Google accounts
 - Create a meeting from a short form, or by typing a title such as "Sync next thursday at 14:00"
 - Generate the Meet link, copy it and email the guests
+- Suggest guests you've invited before and, if you allow it, people in Apple Contacts
 - List meetings created in the app, with latest time, guest responses, Meet link and cancelled status
 - Delete a meeting, which cancels it for the guests
 
@@ -67,14 +68,14 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 ## Stage 4: Live meeting list
 **Goal**: The list shows what Google Calendar says now. **This is the first version worth using daily.**
 **Success Criteria**: A time change, a guest reply and a cancellation made in Google Calendar each appear within 60 seconds while the window is open.
-**Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works; loading twice adds no duplicates; events Google no longer returns are removed, but not after a failed load; a meeting deleted in chrono does not come back; removing an account removes its events.
-**Status**: In Progress (4.1 and 4.2 built, not yet smoke tested; 4.3 not started)
+**Tests** (stubbed responses): multiple pages; changed, cancelled and Meet-less events; one account failing while another works; loading twice adds no duplicates; events Google no longer returns are removed, but not after a failed load; a meeting deleted in chrono does not come back; removing an account removes its events; meetings leave the list 24 hours after they end.
+**Status**: In Progress (all steps built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 4.1 Load from Google | `CalendarSyncService` loads tagged events from all accounts into the database | Rename a Stage 3 meeting in Google Calendar, then quit and reopen chrono: the new name is listed once. An event made directly in Google Calendar is not listed. Cancel another chrono meeting in Google Calendar, then quit and reopen: it is listed as cancelled. |
 | 4.2 Stay current | Refresh when the app comes to the front, after creating, and every 60 seconds while a window is open | Keep the window open. Move a meeting, reply as the guest, then cancel it: each change appears without a click. |
-| 4.3 Partial failure | Keep the saved rows for an account that fails | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
+| 4.3 Partial failure | Keep the saved rows for an account that fails, offer Reconnect on them, and hide meetings that ended more than 24 hours ago | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
 
 ## Stage 5: Event parsing
 **Goal**: Create a meeting mostly by typing its title, from the main window or the menu bar.
@@ -90,6 +91,29 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 | 5.4 Menu bar window | Menu bar icon whose window shows the same meeting list | Change a meeting in Google Calendar, then open the menu: the change shows up. Do this three times, because every opening must refresh. |
 | 5.5 Create from the menu bar | The same form inside the menu bar window | Type a title, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
 
+## Stage 6: Suggest past guests
+**Goal**: Invite someone again without typing their whole address.
+**Success Criteria**: After one meeting with a guest, typing the start of their address offers it, and picking it completes it.
+**Tests**: Only a created meeting saves its guests, including one confirmed by Try again; inviting someone twice keeps one contact with the newer date; removing an account removes its contacts; which addresses match, in what order, and that ones already in the field are skipped.
+**Status**: Not Started
+
+| Step | Build | Smoke test |
+|---|---|---|
+| 6.1 Remember guests | `Contact` model, saved together with the new meeting | Through step 6.2 |
+| 6.2 Suggest them | Suggestions under the Guests field | Create a meeting with your own second address, then start another and type the first letters: the address is offered. Pick it, then type another guest: the first one stays. Quit and reopen: it is still offered. |
+| 6.3 Forget one | A way to remove a contact, so a mistyped address stops coming back | Remove an address: it is no longer offered, even after a restart. Invite it again: it is back. |
+
+## Stage 7: Suggest from Apple Contacts
+**Goal**: Invite people you haven't invited through chrono, by name or address.
+**Success Criteria**: Typing a name from Apple Contacts offers that person's addresses. Without permission, Stage 6 works as before.
+**Tests**: Matching by name and by address; a full name with a space; a person with several addresses; someone who is also a past guest is offered once; no permission gives past guests only.
+**Status**: Not Started
+
+| Step | Build | Smoke test |
+|---|---|---|
+| 7.1 Ask for access | `AddressBook`, and a button on the accounts screen that asks macOS for permission | Open the form: macOS asks nothing. Click the button and refuse: the screen says how to allow it in System Settings, and past guests are still offered. |
+| 7.2 Suggest people | Their names and addresses join the suggestions, after past guests | Allow access and type a first name: the person is offered with their address. Someone with two addresses is offered twice. |
+
 ---
 
 ## Architecture
@@ -100,6 +124,8 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 |---|---|---|
 | `Account` | SwiftData model: a unique key, `provider` (only Google so far), email, last sign-in time, `state`, `errorCode` and `errorDescription`. Stage 2 adds its `events` and when they were last loaded | Through `AccountStore` |
 | `CalendarEvent` | SwiftData model: one event as Google last reported it, with a unique key, its account, title, times, guests, `state` and Meet link | Through `CalendarSyncService` |
+| `Contact` *(Stage 6)* | SwiftData model: someone an account has invited, with a unique key, the account, email and when they were last invited. Email is the only detail about the person for now | Through `NewMeetingViewModel` |
+| `AddressBook` *(Stage 7)* | Asks for access to Apple Contacts and reads names and email addresses. Returns plain structs, never `Contact`s | Matching with made-up people; access by hand |
 | `AccountStore` | Saves, lists and removes accounts of every provider, and records each one's `state` | A real database file under a throwaway name |
 | `GoogleAuth` | The accounts screen's actions (connect, reconnect, remove) and its one error message; also checks accounts and supplies access tokens | Unit tests with a stand-in for Google, then by hand |
 | `AccountKeychain` | Keeps each account's sign-in tokens | The real Keychain, under a throwaway name |
@@ -131,6 +157,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 
 **Stored data**
 - SwiftData: one `Account` per connected account, and one `CalendarEvent` per meeting from Stage 3, in `~/Library/Application Support/com.selwin.chrono/chrono.store`. It isn't SwiftData's default file, because that one is shared by every app outside the sandbox.
+- From Stage 6, SwiftData also has one `Contact` per guest of each account. These exist only on this Mac and can't be loaded again.
 - Keychain: each account's sign-in tokens, under the same key as its `Account`: the provider and its permanent ID for the account, such as `google:1234`. Never put tokens in SwiftData, because its file isn't encrypted.
 - UserDefaults: the last account used.
 - Google Calendar is the source of truth for meetings. The saved copy is only for showing them quickly and offline, and can be loaded again at any time.
@@ -243,6 +270,26 @@ GET /calendar/v3/calendars/primary/events
 - **Removing**: once all of an account's pages have loaded, delete its saved events that Google didn't return. Skip events saved since the load began, such as a meeting just created. Delete nothing after a failed load.
 - If an account or meeting is removed during its load, drop that result. Removing an account deletes its events through a cascade rule on `Account.events`.
 - The list hides meetings that ended more than 24 hours ago, so old ones don't linger while offline.
+- Reconnect on a meeting's row opens the accounts screen, because that is where sign-in shows its progress, Cancel and any error.
+
+## Guest suggestions
+
+**Past guests (Stage 6)**
+- **Saved separately from meetings**, because `CalendarSyncService` deletes meetings about 24 hours after they end.
+- **Saved only when a meeting is created**, by `NewMeetingViewModel` in the same save as the meeting. A sync never adds contacts, or it would bring back a removed one. So chrono doesn't suggest guests from before Stage 6, from another Mac or added in Google Calendar.
+- The key is the account's key plus the lowercased email, so inviting someone again updates their contact. A cascade rule on `Account.contacts` removes them with the account.
+- **Suggestions come from every account**, each address once. The full address is always shown before it is picked. Removing one removes it from every account.
+- Only the text after the last separator is matched, against the start of each email and ignoring case. Offer up to five, most recently invited first, and leave out addresses already in the field.
+- The matching is a plain function on `EventDraft`. `NewMeetingView` reads contacts with `@Query` and shows them with SwiftUI's `textInputSuggestions`, so no new view model is needed.
+- Picking one replaces the unfinished address and adds a comma.
+
+**Apple Contacts (Stage 7)**
+- **Asked for only when you click the button**, never by opening the form. macOS asks once; after a refusal, only System Settings can change it.
+- Read when the form opens and kept in memory. Nothing is copied into SwiftData; a person becomes a `Contact` only once invited.
+- Match the start of any word in the name, or of the address. chrono searches the loaded list itself, because Apple's search by email is documented only for whole addresses.
+- **Names contain spaces**, which the Guests field treats as separators. So match everything typed since the last comma, semicolon or complete address, and replace all of it when one is picked. Otherwise "budi san" would leave "budi" behind.
+- Needs `NSContactsUsageDescription` in `Info.plist`. Turning on App Sandbox or the hardened runtime would also need the address book entitlement.
+- The Contacts framework is on iPhone too, so `AddressBook` can live in `Shared`.
 
 ## Typed input rules
 
@@ -385,7 +432,8 @@ Code has to apply the date rules either way, and a wrong date emails real guests
 - Whether SwiftUI reports every opening of a menu bar window. My automated test couldn't open one. Step 5.4 settles this.
 - What Google really replies after you revoke access. The tests use a stand-in for Google. Step 1.3 settles this.
 - A Workspace account, and several real accounts together. Connecting one real account works. Steps 1.1 and 1.2 settle the rest.
+- Whether `textInputSuggestions` can hold a remove button, and works in the menu bar window. If it can't hold one, list past guests on the accounts screen instead. Stage 6 settles this.
 
 ## Later, if needed
 
-An iPhone app, events made outside chrono, editing, guest autocomplete, a global shortcut, hiding the Dock icon, typed input in Indonesian, signed public builds and Google verification.
+An iPhone app, events made outside chrono, editing, guest suggestions from Google contacts, a global shortcut, hiding the Dock icon, typed input in Indonesian, signed public builds and Google verification.
