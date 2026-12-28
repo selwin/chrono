@@ -66,7 +66,7 @@ struct MeetingsSidebar: View {
     private var emptyState: some View {
         VStack(spacing: 6) {
             Text("No meetings").font(.title3.weight(.semibold)).foregroundStyle(.ink)
-            Text("Meetings you create\nin chrono appear here.")
+            Text("Online meetings from your\nGoogle calendars appear here.")
                 .font(.body).foregroundStyle(.heading).multilineTextAlignment(.center)
         }
         .padding(.top, 196)

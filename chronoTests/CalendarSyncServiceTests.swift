@@ -41,7 +41,7 @@ extension GoogleTests {
         /// Runs `change` after Google has received the request but before it answers.
         private func sync(_ reply: CalendarEndpoint.Reply, during change: () throws -> Void) async throws {
             let held = HeldReply()
-            CalendarEndpoint.install(.held(held, reply))
+            CalendarEndpoint.install(.held(held, .page()), reply)
             let sync = Task { await makeService().syncAccounts() }
             try await held.waitForRequest()
             try change()
@@ -51,16 +51,17 @@ extension GoogleTests {
 
         @Test func syncingAgainUpdatesTheSameMeeting() async throws {
             CalendarEndpoint.install(
-                .page(.event(title: "Sync", meet: "pending")), .page(.event(title: "Renamed")))
+                .page(), .page(.event(title: "Sync", meet: "pending")),
+                .page(), .page(.event(title: "Renamed")))
             await makeService().syncAccounts()
             let event = try #require(try context.fetch(CalendarEvent.bySoonest).first)
-            #expect(event.meetState == .pending)
+            #expect(event.meetingState == .pending)
             await makeService().syncAccounts()
 
             #expect(try titles() == ["Renamed"])
             // Views hold on to the first one.
             #expect(event.title == "Renamed")
-            #expect(event.meetState == .ready)
+            #expect(event.meetingState == .ready)
             #expect(event.account?.key == account.key)
             #expect(account.eventsLoadedAt != nil)
         }
@@ -68,7 +69,8 @@ extension GoogleTests {
         /// Otherwise the first sync's older answer could arrive last and win.
         @Test func syncingDuringASyncWaitsForItInsteadOfAskingAgain() async throws {
             let held = HeldReply()
-            CalendarEndpoint.install(.held(held, .page(.event(title: "Old"))), .page(.event(title: "New")))
+            CalendarEndpoint.install(
+                .held(held, .page()), .page(.event(title: "Old")), .page(), .page(.event(title: "New")))
             let service = makeService()
             let first = Task { await service.syncAccounts() }
             try await held.waitForRequest()
@@ -77,7 +79,8 @@ extension GoogleTests {
             held.release()
             await first.value
             await second.value
-            #expect(CalendarEndpoint.requests.count == 1)
+            // One sync is two requests.
+            #expect(CalendarEndpoint.requests.count == 2)
 
             await service.syncAccounts()
             #expect(try titles() == ["New"])
@@ -86,7 +89,8 @@ extension GoogleTests {
         /// The running sync may have asked Google before the meeting was created.
         @Test func syncingAgainWaitsForTheRunningSyncThenAsksOnce() async throws {
             let held = HeldReply()
-            CalendarEndpoint.install(.held(held, .page(.event(title: "Old"))), .page(.event(title: "New")))
+            CalendarEndpoint.install(
+                .held(held, .page()), .page(.event(title: "Old")), .page(), .page(.event(title: "New")))
             let service = makeService()
             let running = Task { await service.syncAccounts() }
             try await held.waitForRequest()
@@ -99,15 +103,15 @@ extension GoogleTests {
             await running.value
             for task in again { await task.value }
 
-            #expect(CalendarEndpoint.requests.count == 2)
+            #expect(CalendarEndpoint.requests.count == 4)
             #expect(try titles() == ["New"])
         }
 
         @Test func syncingRepeatedlyStopsWhenCancelled() async throws {
             let held = HeldReply()
             CalendarEndpoint.install(
-                .page(.event(title: "First")), .page(.event(title: "Second")),
-                .held(held, .page(.event(title: "Third"))))
+                .page(), .page(.event(title: "First")), .page(), .page(.event(title: "Second")),
+                .held(held, .page()), .page(.event(title: "Third")))
             let service = makeService()
             let loop = Task { await service.syncRepeatedly(every: .milliseconds(1)) }
             try await held.waitForRequest()
@@ -115,25 +119,67 @@ extension GoogleTests {
             held.release()
             await loop.value
 
-            #expect(CalendarEndpoint.requests.count == 3)
+            #expect(CalendarEndpoint.requests.count == 6)
             // The sync in progress still finishes.
             #expect(try titles() == ["Third"])
         }
 
         @Test func onlySavedMeetingsBecomeCancelled() async throws {
             let event = try addEvent("saved")
-            CalendarEndpoint.install(.page(.cancelled(id: "saved"), .cancelled(id: "unsaved")))
+            CalendarEndpoint.install(.page(), .page(.cancelled(id: "saved"), .cancelled(id: "unsaved")))
             await makeService().syncAccounts()
-            #expect(try context.fetchCount(FetchDescriptor<CalendarEvent>()) == 1)
+            // Google sent only the ID, so the rest stays as it was.
+            #expect(try titles() == ["Saved saved"])
             #expect(event.state == .cancelled)
-            #expect(event.start == nil)
+            #expect(event.start != nil && event.end != nil)
+        }
+
+        @Test func onlyMeetingsThatCanBeJoinedOrThatChronoCreatedAreSaved() async throws {
+            let allDay = CalendarEndpoint.Reply.json(
+                200,
+                #"{"id": "day", "summary": "All day", "hangoutLink": "https://meet.google.com/abc-defg-hij", "#
+                    + #""start": {"date": "2026-12-31"}, "end": {"date": "2027-01-01"}}"#)
+            CalendarEndpoint.install(
+                .page(.event(id: "a", title: "Ours, in two months")),
+                .page(
+                    .event(id: "b", title: "Ours, no link", meet: nil),
+                    .event(id: "c", title: "Ours, declined", response: "declined"),
+                    .event(id: "d", title: "Theirs", isCreatedByChrono: false, response: "needsAction"),
+                    .event(id: "e", title: "Theirs, no link", meet: nil, isCreatedByChrono: false),
+                    .event(id: "f", title: "Theirs, link pending", meet: "pending", isCreatedByChrono: false),
+                    .event(id: "g", title: "Theirs, declined", isCreatedByChrono: false, response: "declined"),
+                    allDay))
+            await makeService().syncAccounts()
+            #expect(try titles() == ["Ours, in two months", "Ours, no link", "Theirs"])
+
+            let events = try context.fetch(FetchDescriptor<CalendarEvent>())
+            #expect(events.filter(\.canDelete).count == 2)
+            let theirs = try #require(events.first { $0.title == "Theirs" })
+            #expect(events.filter(\.isCreatedByChrono).count == 2)
+            #expect(!theirs.isCreatedByChrono)
+            #expect(theirs.organizerEmail == "boss@example.com")
+            #expect(theirs.meetingState == .ready)
+        }
+
+        @Test func savedMeetingsGoOnceDeclinedOrWithoutALink() async throws {
+            CalendarEndpoint.install(
+                .page(),
+                .page(.event(id: "a", isCreatedByChrono: false), .event(id: "b", isCreatedByChrono: false)),
+                .page(),
+                .page(
+                    .event(id: "a", isCreatedByChrono: false, response: "declined"),
+                    .event(id: "b", meet: nil, isCreatedByChrono: false)))
+            await makeService().syncAccounts()
+            #expect(try titles() == ["Sync", "Sync"])
+            await makeService().syncAccounts()
+            #expect(try titles().isEmpty)
         }
 
         @Test func meetingsGoogleNoLongerReturnsAreRemoved() async throws {
             let other = Account(provider: .google, externalID: "2", email: "b@example.com")
             try addEvent("gone")
             try addEvent("theirs", to: other)
-            CalendarEndpoint.install(.page(.event(title: "Kept")))
+            CalendarEndpoint.install(.page(), .page(.event(title: "Kept")))
             // The other account fails, so its meetings stay.
             await makeService { account, _ in
                 if account.email == "b@example.com" { throw URLError(.userAuthenticationRequired) }
@@ -143,18 +189,23 @@ extension GoogleTests {
             #expect(other.eventsLoadedAt == nil)
         }
 
-        @Test func aFailedPageChangesNothing() async throws {
+        /// Whether Google fails on the second request or on a later page of it.
+        @Test(arguments: [
+            [CalendarEndpoint.Reply.page(.event(title: "Renamed")), .error(503)],
+            [.page(), .page(.event(title: "Renamed"), next: "2"), .error(503)],
+        ])
+        func aFailedPageChangesNothing(replies: [CalendarEndpoint.Reply]) async throws {
             try addEvent("event1")
             try addEvent("event2")
-            CalendarEndpoint.install(.page(.event(title: "Renamed"), next: "2"), .error(503))
+            CalendarEndpoint.install(replies)
             await makeService().syncAccounts()
-            #expect(CalendarEndpoint.requests.count == 2)
+            #expect(CalendarEndpoint.requests.count == replies.count)
             #expect(try titles() == ["Saved event1", "Saved event2"])
             #expect(account.eventsLoadedAt == nil)
         }
 
         @Test func anAccountIsMarkedAsFailedUntilItsNextSuccessfulSync() async throws {
-            CalendarEndpoint.install(.failure(.notConnectedToInternet), .page())
+            CalendarEndpoint.install(.failure(.notConnectedToInternet), .page(), .page())
             let service = makeService()
             await service.syncAccounts()
             #expect(service.failedKeys == [account.key])

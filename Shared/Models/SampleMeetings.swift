@@ -24,7 +24,7 @@ enum SampleMeetings {
         context.insert(work)
         context.insert(personal)
 
-        let meetURL = URL(string: "https://meet.google.com/abc-defg-hij")
+        let meetingURL = URL(string: "https://meet.google.com/abc-defg-hij")
         let budi = CalendarEvent.Guest(email: "budi@example.com", response: .accepted)
         let dina = CalendarEvent.Guest(email: "dina@example.com")
         let ana = CalendarEvent.Guest(email: "ana@example.com", response: .declined)
@@ -40,11 +40,11 @@ enum SampleMeetings {
         let planning = event("Planning", from: work, day: 4, hour: 11, guests: [budi, dina, ana])
         let club = event("Book club", from: personal, day: 5, hour: 19, guests: [ana, budi])
         for event in [retro, crit, vendor, club] {
-            event.meetState = .ready
-            event.meetURL = meetURL
+            event.meetingState = .ready
+            event.meetingURL = meetingURL
         }
-        review.meetState = .pending
-        interview.meetState = .failed
+        review.meetingState = .pending
+        interview.meetingState = .failed
         vendor.state = .cancelled
 
         for event in [retro, crit, review, interview, vendor, planning, club] { context.insert(event) }

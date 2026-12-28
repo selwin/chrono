@@ -15,14 +15,24 @@ final class CalendarEvent {
     var end: Date?
     var guests: [Guest]
     var state: State
-    /// Nil if the event has no Meet link and none was requested.
-    var meetState: MeetState?
-    var meetURL: URL?
+    /// Whether `meetingURL` is ready, unlike `state`, which is about the event itself.
+    /// Nil if there is no link and none was requested.
+    var meetingState: MeetingState?
+    /// The link to join, whichever service it is for.
+    var meetingURL: URL?
     var calendarURL: URL?
+    // Both are true for meetings saved before these existed, because chrono had created them all.
+    var isCreatedByChrono: Bool = true
+    var isOrganizer: Bool = true
+    var organizerEmail: String?
+    /// One occurrence of a repeating event.
+    var isRecurringOccurrence: Bool = false
 
     init(
         account: Account, externalID: String, title: String, start: Date?, end: Date?, guests: [Guest] = [],
-        state: State = .confirmed, meetState: MeetState? = nil, meetURL: URL? = nil, calendarURL: URL? = nil
+        state: State = .confirmed, meetingState: MeetingState? = nil, meetingURL: URL? = nil,
+        calendarURL: URL? = nil, isCreatedByChrono: Bool = true, isOrganizer: Bool = true,
+        organizerEmail: String? = nil, isRecurringOccurrence: Bool = false
     ) {
         key = Self.key(account, externalID)
         self.account = account
@@ -31,20 +41,13 @@ final class CalendarEvent {
         self.end = end
         self.guests = guests
         self.state = state
-        self.meetState = meetState
-        self.meetURL = meetURL
+        self.meetingState = meetingState
+        self.meetingURL = meetingURL
         self.calendarURL = calendarURL
-    }
-
-    convenience init(account: Account, event: CalendarAPI.ProviderEvent) {
-        self.init(
-            account: account, externalID: event.id, title: event.summary ?? "(No title)",
-            start: event.start?.date, end: event.end?.date,
-            guests: (event.attendees ?? []).map {
-                Guest(email: $0.email, response: $0.responseStatus.flatMap(Guest.Response.init) ?? .needsAction)
-            },
-            state: event.status.flatMap(State.init) ?? .confirmed, meetState: MeetState(event),
-            meetURL: event.meetURL, calendarURL: event.htmlLink)
+        self.isCreatedByChrono = isCreatedByChrono
+        self.isOrganizer = isOrganizer
+        self.organizerEmail = organizerEmail
+        self.isRecurringOccurrence = isRecurringOccurrence
     }
 }
 
@@ -57,23 +60,10 @@ extension CalendarEvent {
     }
 
     /// Raw values are saved, so don't rename them.
-    enum MeetState: String, Codable {
+    enum MeetingState: String, Codable {
         case pending
         case ready
         case failed
-
-        /// Nil if Google neither has a link nor is making one, as when a Workspace turns Meet off.
-        init?(_ event: CalendarAPI.ProviderEvent) {
-            if event.meetURL != nil {
-                self = .ready
-                return
-            }
-            switch event.conferenceData?.createRequest?.status?.statusCode {
-            case "pending": self = .pending
-            case "failure": self = .failed
-            default: return nil
-            }
-        }
     }
 
     struct Guest: Codable, Hashable {
@@ -93,16 +83,22 @@ extension CalendarEvent {
         "\(account.key):\(externalID)"
     }
 
+    /// Deleting someone else's meeting would only remove it from this calendar.
+    var canDelete: Bool { isOrganizer && state != .cancelled }
+
     /// Google's ID, the last part of `key`.
     var externalID: String { String(key[(key.lastIndex(of: ":").map(key.index(after:)) ?? key.startIndex)...]) }
 
+    /// How far ahead meetings made outside chrono are loaded.
+    static func syncWindowEnd(at now: Date = .now) -> Date { now.addingTimeInterval(30 * 24 * 60 * 60) }
+
     /// Meetings that ended before this are neither loaded nor listed.
-    static func endTimeCutoff(at now: Date = .now) -> Date { now.addingTimeInterval(-24 * 60 * 60) }
+    static func syncWindowStart(at now: Date = .now) -> Date { now.addingTimeInterval(-24 * 60 * 60) }
 
     /// An account that can't sync keeps its saved meetings, so the list has to leave out the old ones itself.
     func isListed(at now: Date) -> Bool {
         guard let end else { return true }
-        return end > Self.endTimeCutoff(at: now)
+        return end > Self.syncWindowStart(at: now)
     }
 
     /// Soonest first. The key keeps meetings that start together in a steady order.

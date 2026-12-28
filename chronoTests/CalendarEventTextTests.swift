@@ -3,20 +3,21 @@ import Testing
 
 @MainActor
 struct CalendarEventTextTests {
-    nonisolated private static let meetURL = URL(string: "https://meet.google.com/abc-defg-hij")
+    nonisolated private static let meetingURL = URL(string: "https://meet.google.com/abc-defg-hij")
     private let timeZone = TimeZone(identifier: "Asia/Jakarta")!
     /// Monday, 28 December 2026, 08:20 in Jakarta.
     private let now = Date(timeIntervalSince1970: 1_798_420_800)
 
     private func event(
         startsIn minutes: Double = 40, lasts length: Double = 30, guests: [CalendarEvent.Guest] = [],
-        state: CalendarEvent.State = .confirmed, meetState: CalendarEvent.MeetState? = nil, meetURL: URL? = nil
+        state: CalendarEvent.State = .confirmed, meetingState: CalendarEvent.MeetingState? = nil,
+        meetingURL: URL? = nil
     ) -> CalendarEvent {
         let start = now.addingTimeInterval(minutes * 60)
         return CalendarEvent(
             account: Account(provider: .google, externalID: "1", email: "selwin@example.com"), externalID: "1",
             title: "Sync", start: start, end: start.addingTimeInterval(length * 60), guests: guests, state: state,
-            meetState: meetState, meetURL: meetURL)
+            meetingState: meetingState, meetingURL: meetingURL)
     }
 
     @Test(arguments: [
@@ -55,23 +56,23 @@ struct CalendarEventTextTests {
     }
 
     @Test(arguments: [
-        (CalendarEvent.MeetState?.none, nil, nil),
+        (CalendarEvent.MeetingState?.none, nil, nil),
         (.pending, nil, "Creating link…"),
-        (.ready, meetURL, "meet.google.com/abc-defg-hij"),
+        (.ready, meetingURL, "meet.google.com/abc-defg-hij"),
         (.failed, nil, "Google couldn't create a Meet link"),
     ])
-    func showsTheLinkOrItsProgress(meetState: CalendarEvent.MeetState?, meetURL: URL?, text: String?) {
-        let event = event(meetState: meetState, meetURL: meetURL)
+    func showsTheLinkOrItsProgress(meetingState: CalendarEvent.MeetingState?, meetingURL: URL?, text: String?) {
+        let event = event(meetingState: meetingState, meetingURL: meetingURL)
         #expect(event.linkText == text)
-        #expect(event.joinURL == meetURL)
-        #expect(event.isCreatingLink == (meetState == .pending))
+        #expect(event.joinURL == meetingURL)
+        #expect(event.isCreatingLink == (meetingState == .pending))
     }
 
     @Test func aCancelledMeetingHasNoLink() {
-        let ready = event(state: .cancelled, meetState: .ready, meetURL: Self.meetURL)
+        let ready = event(state: .cancelled, meetingState: .ready, meetingURL: Self.meetingURL)
         #expect(ready.linkText == nil)
         #expect(ready.joinURL == nil)
-        #expect(!event(state: .cancelled, meetState: .pending).isCreatingLink)
+        #expect(!event(state: .cancelled, meetingState: .pending).isCreatingLink)
     }
 
     @Test func deletingNamesUpToFiveGuests() {
@@ -84,5 +85,24 @@ struct CalendarEventTextTests {
             text(guests: 3) == "0@example.com, 1@example.com and 2@example.com will get a cancellation email.")
         #expect(text(guests: 6).hasSuffix("4@example.com and 1 other will get a cancellation email."))
         #expect(text(guests: 9).hasSuffix("4@example.com and 4 others will get a cancellation email."))
+    }
+
+    @Test func deletingAnOccurrenceSaysTheOthersStay() {
+        let event = event(guests: [CalendarEvent.Guest(email: "ana@example.com")])
+        event.isRecurringOccurrence = true
+        #expect(
+            event.deletionText == "Only this occurrence is deleted. ana@example.com will get a cancellation email.")
+    }
+
+    @Test func someoneElsesMeetingListsTheAccountAsAGuest() {
+        let guests = ["boss@example.com", "selwin@example.com"].map { CalendarEvent.Guest(email: $0) }
+        let event = event(guests: guests)
+        event.isOrganizer = false
+        event.organizerEmail = "Boss@example.com"
+        #expect(event.organizer == "Boss@example.com")
+        #expect(event.invitedGuests.map(\.email) == ["selwin@example.com"])
+
+        event.organizerEmail = nil
+        #expect(event.organizer == nil)
     }
 }

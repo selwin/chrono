@@ -79,30 +79,80 @@ extension GoogleTests {
             #expect(request.authorization == "Bearer token")
         }
 
+        private func listEvents() async throws -> [ProviderEvent] {
+            let start = Date(timeIntervalSince1970: 1_798_675_200)
+            return try await api.listEvents(from: start, to: start.addingTimeInterval(86400), accessToken: "token")
+        }
+
+        private func queries() -> [[String: String]] {
+            CalendarEndpoint.requests.map { request in
+                let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                return Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+            }
+        }
+
+        @Test func listAsksForEverythingInTheWindowAndOnlyItsOwnEventsAfterIt() async throws {
+            CalendarEndpoint.install(.page(.event(id: "later")), .page(.event(id: "current")))
+            #expect(try await listEvents().map(\.id) == ["later", "current"])
+            #expect(
+                queries() == [
+                    [
+                        "privateExtendedProperty": "createdBy=meeting-invite-app", "showDeleted": "true",
+                        "timeMin": "2027-01-01T00:00:00Z",
+                    ],
+                    [
+                        "singleEvents": "true", "showDeleted": "true", "timeMin": "2026-12-31T00:00:00Z",
+                        "timeMax": "2027-01-01T00:00:00Z",
+                    ],
+                ])
+        }
+
         @Test func listReadsEveryPage() async throws {
             CalendarEndpoint.install(
-                .page(.event(id: "a"), next: "2"), .page(next: "3"), .page(.cancelled(id: "b")))
-            let events = try await api.listEvents(
-                endingAfter: Date(timeIntervalSince1970: 1_798_675_200), accessToken: "token")
-
+                .page(), .page(.event(id: "a"), next: "2"), .page(next: "3"), .page(.cancelled(id: "b")))
+            let events = try await listEvents()
             #expect(events.map(\.id) == ["a", "b"])
             #expect(events.map(\.isCancelled) == [false, true])
-            let first =
-                "https://www.googleapis.com/calendar/v3/calendars/primary/events"
-                + "?privateExtendedProperty=createdBy%3Dmeeting-invite-app&showDeleted=true"
-                + "&timeMin=2026-12-31T00:00:00Z"
+            #expect(queries().map { $0["pageToken"] } == [nil, nil, "2", "3"])
+            #expect(queries().dropFirst().allSatisfy { $0["singleEvents"] == "true" })
+        }
+
+        /// Google returns an event that is running at the end of the window both times.
+        @Test func anEventInBothAnswersIsListedOnceAsLastReported() async throws {
+            CalendarEndpoint.install(.page(.event(title: "Old")), .page(.event(title: "New")))
+            #expect(try await listEvents().map(\.summary) == ["New"])
+        }
+
+        /// After the window, Google returns the repeating event itself and the occurrences someone changed.
+        @Test func repeatingEventsAreListedOnlyInTheWindow() async throws {
+            CalendarEndpoint.install(
+                .page(
+                    .json(200, #"{"id": "series", "recurrence": ["RRULE:FREQ=WEEKLY"]}"#),
+                    .json(200, #"{"id": "series_9", "recurringEventId": "series"}"#)),
+                .page(.json(200, #"{"id": "series_1", "recurringEventId": "series"}"#)))
+            #expect(try await listEvents().map(\.id) == ["series_1"])
+        }
+
+        @Test func onlySecureLinksAreUsed() async throws {
+            func event(_ url: String) -> CalendarEndpoint.Reply {
+                let entry = #"{"entryPointType": "video", "uri": "\#(url)"}"#
+                return .json(200, #"{"id": "a", "conferenceData": {"entryPoints": [\#(entry)]}}"#)
+            }
+            CalendarEndpoint.install(
+                .page(), .page(event("https://example.com/room"), event("file:///Applications/Calculator.app")))
             #expect(
-                CalendarEndpoint.requests.map(\.url.absoluteString)
-                    == [first, first + "&pageToken=2", first + "&pageToken=3"])
+                try await listEvents().map(\.meetingURL) == [URL(string: "https://example.com/room"), nil])
         }
 
         /// One that can't be read would make the whole load fail.
         @Test func anAllDayEventStartsAtMidnight() async throws {
             CalendarEndpoint.install(
+                .page(),
                 .page(.json(200, #"{"id": "a", "start": {"date": "2026-12-31"}, "end": {"date": "2027-01-01"}}"#)))
-            let events = try await api.listEvents(endingAfter: .now, accessToken: "token")
+            let events = try await listEvents()
             let midnight = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31))
             #expect(events.first?.start?.date == midnight)
+            #expect(events.first?.isAllDay == true)
         }
 
         /// New York's clocks go back from 02:00 to 01:00 on 1 November 2026, so 01:00 happens twice.

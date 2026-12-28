@@ -52,6 +52,31 @@ struct MeetingsViewTests {
         #expect(isDismissed)
     }
 
+    /// A sync can cancel a meeting while an alert about deleting it is open.
+    @Test func deleteAlertsCloseOnceTheirMeetingIsCancelled() async throws {
+        let container = try SampleMeetings.makeContainer()
+        let event = try #require(try container.mainContext.fetch(CalendarEvent.bySoonest).first)
+        var isDismissed = false
+        let confirming = show(
+            NSHostingView(
+                rootView: MeetingsScreen(events: [event], accounts: [], now: .now, confirmingDelete: event)))
+        let retrying = show(
+            NSHostingView(
+                rootView: MeetingsScreen(
+                    events: [event], accounts: [], now: .now,
+                    failedDelete: .init(key: event.key, title: event.title, reason: "Not allowed."),
+                    actions: .init(dismissFailedDelete: { isDismissed = true }))))
+        defer { for window in [confirming, retrying] { window.close() } }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(alertButtons(in: confirming) == ["Cancel", "Delete"])
+        #expect(alertButtons(in: retrying) == ["Cancel", "Try again"])
+
+        event.state = .cancelled
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(alertButtons(in: confirming).isEmpty)
+        #expect(isDismissed)
+    }
+
     private func show(_ content: NSView) -> NSWindow {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1000, height: 800), styleMask: [.titled], backing: .buffered,

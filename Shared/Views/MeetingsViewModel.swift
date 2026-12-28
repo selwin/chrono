@@ -27,7 +27,7 @@ final class MeetingsViewModel {
 
     /// Cancels the meeting for its guests. Its row stays until Google confirms.
     func delete(_ event: CalendarEvent) async {
-        guard let account = event.account, deletingKeys.insert(event.key).inserted else { return }
+        guard event.canDelete, let account = event.account, deletingKeys.insert(event.key).inserted else { return }
         failedDelete = nil
         // The event can be removed with its account while Google answers, so only these are used after that.
         let (key, eventID, title, accountKey) = (event.key, event.externalID, event.title, account.key)

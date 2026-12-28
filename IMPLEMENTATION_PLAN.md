@@ -1,10 +1,10 @@
 # chrono: implementation plan
 
-A small, native, open source Mac app that creates Google Calendar meetings with a Meet link, then shows the current state of the meetings it created. It works with several Gmail or Google Workspace accounts. It starts as a regular app with a window, gains a menu bar window in Stage 5, and may become an iPhone app later.
+A small, native, open source Mac app that creates Google Calendar meetings with a Meet link, and shows the online meetings in your Google calendars. It works with several Gmail or Google Workspace accounts. It starts as a regular app with a window, gains a menu bar window in Stage 5, and may become an iPhone app later.
 
 ## How we work
 
-- There are 7 stages, each split into small steps. Every step ends with something to try on screen.
+- There are 8 stages, each split into small steps. Every step ends with something to try on screen.
 - Start each stage on a fresh branch off an up-to-date `main`, in this checkout rather than a git worktree.
 - One commit per step, one pull request per stage. A step starts only after you have smoke tested the previous one.
 - Stage 1 needs the Google setup. A signing certificate avoids macOS Keychain prompts after each rebuild. `README.md` has the steps for both.
@@ -17,13 +17,13 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 - Create a meeting from a short form, or by typing a title such as "Sync next thursday at 14:00"
 - Generate the Meet link, copy it and email the guests
 - Suggest guests you've invited before and, if you allow it, people in Apple Contacts
-- List meetings created in the app, with latest time, guest responses, Meet link and cancelled status
-- Delete a meeting, which cancels it for the guests
+- List online meetings from connected Google primary calendars that overlap the sync window, from 24 hours ago to 30 days ahead, with latest time, guest responses, link and cancelled status. Also list one-off meetings created in chrono beyond that window
+- Delete a meeting you organize, which cancels it for the guests
 
 **Not included**
-- Meetings created anywhere else
 - Editing in the app; each meeting has an "Open in Google Calendar" link
-- Recurring meetings, and calendars other than each account's primary one
+- Creating recurring meetings
+- Calendars other than each account's primary one
 - Typed input in languages other than English
 
 ---
@@ -73,7 +73,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 4.1 Load from Google | `CalendarSyncService` loads tagged events from all accounts into the database | Rename a Stage 3 meeting in Google Calendar, then quit and reopen chrono: the new name is listed once. An event made directly in Google Calendar is not listed. Cancel another chrono meeting in Google Calendar, then quit and reopen: it is listed as cancelled. |
+| 4.1 Load from Google | `CalendarSyncService` loads tagged events from all accounts into the database | Rename a Stage 3 meeting in Google Calendar, then quit and reopen chrono: the new name is listed once. An event made directly in Google Calendar is not listed (until Stage 8). Cancel another chrono meeting in Google Calendar, then quit and reopen: it is listed as cancelled. |
 | 4.2 Stay current | Refresh when the app comes to the front, after creating, and every 60 seconds while a window is open | Keep the window open. Move a meeting, reply as the guest, then cancel it: each change appears without a click. |
 | 4.3 Partial failure | Keep the saved rows for an account that fails, show the problem and Reconnect below the list, and hide meetings that ended more than 24 hours ago | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
 
@@ -114,6 +114,19 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 | 7.1 Ask for access | `AddressBook`, and a button on the accounts screen that asks macOS for permission | Open the form: macOS asks nothing. Click the button and refuse: the screen says how to allow it in System Settings, and past guests are still offered. |
 | 7.2 Suggest people | Their names and addresses join the suggestions, after past guests | Allow access and type a first name: the person is offered with their address. Someone with two addresses is offered twice. |
 
+## Stage 8: Every online meeting
+**Goal**: The list shows every online meeting in your Google calendars, whoever created it.
+**Success Criteria**: Meet, Zoom and Teams invites from other people appear and can be joined, and none of them can be deleted from chrono.
+**Tests**: Both requests, their pages and an event in both; which events are saved; declining, or losing the link, removes a meeting; a cancellation with only an ID keeps the title and times; links accepted and rejected; duplicates, including an occurrence moved in one account; nobody else's meeting is deleted.
+**Status**: In Progress (8.1 built, not yet smoke tested)
+
+| Step | Build | Smoke test |
+|---|---|---|
+| 8.1 Meetings made anywhere | Load every event in the window, and save the ones with a link from Google. Show the real organizer, and offer Delete only to them | A Meet invite from someone else shows their address as organizer and has no Delete. A weekly meeting appears once per occurrence. Decline a meeting in Google Calendar: it leaves the list. |
+| 8.2 Other services | `MeetingLink` finds Zoom, Teams, Webex, GoTo, Slack, Whereby and Jitsi links in the location and description | Zoom and Teams invites appear, and Join opens the right meeting. |
+| 8.3 Merge duplicates | Show a meeting once if it is in several accounts | Invite your second account: the meeting is listed once, with Delete. |
+| 8.4 Samples and speed | Sample meetings from other people, and Debug > Add Many Sample Meetings | Scroll the long list and move through it with the arrow keys. |
+
 ---
 
 ## Architecture
@@ -123,7 +136,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | Type | What it does | How it's tested |
 |---|---|---|
 | `Account` | SwiftData model: a unique key, `provider` (only Google so far), email, last sign-in time, `state`, `errorCode` and `errorDescription`. Stage 2 adds its `events` and when they were last loaded | Through `AccountService` |
-| `CalendarEvent` | SwiftData model: one event as Google last reported it, with a unique key, its account, title, times, guests, `state` and Meet link | Through `CalendarSyncService` |
+| `CalendarEvent` | SwiftData model: one event as Google last reported it, with a unique key, its account, title, times, organizer, guests, `state`, link and whether chrono created it | Through `CalendarSyncService` |
 | `Contact` | SwiftData model: someone an account has invited, with a unique key, the account, email, and when they were first and last invited. Email is the only detail about the person for now, even for someone picked from Apple Contacts | Through `NewMeetingViewModel` |
 | `AddressBook` | Asks for access to Apple Contacts and reads names and email addresses. Returns plain structs, never `Contact`s | Matching with made-up people; access by hand |
 | `AccountService` | Saves, lists and removes accounts of every provider, and records each one's `state` | A real database file under a throwaway name |
@@ -132,6 +145,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | `GoogleClient` | The Google client ID and secret, from `Config/Local.xcconfig` | By hand: without them, the app says sign-in isn't set up |
 | `BrowserSignIn` | Mac only: runs sign-in in the default browser | The real local redirect, with a stand-in for Google |
 | `CalendarAPI` | Creates, fetches, lists and deletes events. Returns plain `Decodable` structs, never SwiftData models | `URLSession` with a stubbed `URLProtocol` |
+| `ProviderEvent` | An event as Google returns it. Makes the `CalendarEvent` to save, so the model doesn't depend on Google's format | Through `CalendarAPI` and `CalendarSyncService` |
 | `EventParser` | Protocol: finds the day, time, duration and time zone words in a title. **Swappable** | The phrase list runs against any parser |
 | `RegexEventParser` | The first `EventParser`, using regular expressions | Plain function |
 | `DateResolver` | Turns those words into `EventDetails` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
@@ -247,6 +261,8 @@ POST /calendar/v3/calendars/primary/events
 DELETE /calendar/v3/calendars/primary/events/<id>?sendUpdates=all
 ```
 
+- **Only the organizer can delete.** For anyone else, Google would just remove the meeting from their own calendar. The menu and `MeetingsViewModel` both check `CalendarEvent.canDelete`.
+- **One occurrence** of a repeating meeting is deleted on its own, and the confirmation says so.
 - **Confirm first**: the guests get a cancellation email, and chrono can't undo it.
 - Remove the row only once Google confirms. A 404 or 410 means the event is already gone, so that counts too.
 - **Other errors**: keep the row and show the reason.
@@ -257,19 +273,30 @@ DELETE /calendar/v3/calendars/primary/events/<id>?sendUpdates=all
 GET /calendar/v3/calendars/primary/events
   ?privateExtendedProperty=createdBy%3Dmeeting-invite-app
   &showDeleted=true
-  &timeMin=<24 hours ago, with a UTC offset>
+  &timeMin=<30 days ahead, with a UTC offset>
+
+GET /calendar/v3/calendars/primary/events
+  ?singleEvents=true
+  &showDeleted=true
+  &timeMin=<24 hours ago>
+  &timeMax=<30 days ahead>
 ```
 
-- Load each account's pages until Google stops returning `nextPageToken`. Sort the saved meetings with `@Query`, because Google sorts by start time only when `singleEvents` is on.
+- **Two requests**: the second loads everything in the window. The first loads chrono's own meetings after it, or a sync would remove a meeting just created for two months ahead. It skips repeating events, whose date is the first occurrence's, and occurrences someone changed, which Google also returns there.
+- **An event can be in both answers**, because Google compares `timeMin` with an event's end and `timeMax` with its start. The second answer is used, as it is newer.
+- **Which events are saved**: never one you declined. chrono's own are saved even without a link. Others need a start time and an `https` link, and can't be all-day.
+
+- Load each request's pages until Google stops returning `nextPageToken`. Sort the saved meetings with `@Query`, because they come from several requests and accounts.
 - Run one load per account at a time. A refresh during a load waits for that load, because an older answer arriving last would overwrite newer data. After creating a meeting, load its account once more when that load ends, because it may have started before the meeting existed.
 - The tag means meetings also appear on another Mac signed in to the same account.
 - Refreshing stops when no chrono window is open.
 - Cancelled meetings are marked "Cancelled" until Google removes them or they leave the 24-hour window.
 - For rate limits (403 or 429), wait for the next refresh.
-- **Saving**: insert every loaded event, cancelled ones included. Skip one that isn't saved if it is cancelled or was deleted in chrono during the load: Google still returns meetings deleted in chrono, as cancelled, and this keeps them from coming back. Its key is the account's key plus Google's event ID, such as `google:1234:abc`, because two accounts can hold the same event. SwiftData updates the existing record when the key matches. This replaces every field, so if `CalendarEvent` ever gets a field that doesn't come from Google, update the existing record instead.
+- **Cancelled events**: if the meeting is saved, change only its `state`, because Google may send nothing but the ID. If it isn't saved, skip it: Google still returns meetings deleted in chrono, as cancelled, and this keeps them from coming back.
+- **Saving**: insert the other events, except one deleted in chrono during the load. An event's key is the account's key plus Google's event ID, such as `google:1234:abc`, because two accounts can hold the same event. SwiftData updates the existing record when the key matches. This replaces every field, so if `CalendarEvent` ever gets a field that doesn't come from Google, update the existing record instead.
 - **Missing times**: Google guarantees only the ID of a cancelled event, so `CalendarEvent.start` and `end` are optional, as they are in Google's data.
 - **All-day events** have a day instead of a time. Read it as midnight in the Mac's time zone, because one unreadable event would make the account's whole load fail.
-- **Removing**: once all of an account's pages have loaded, delete its saved events that Google didn't return. Skip events saved since the load began, such as a meeting just created. Delete nothing after a failed load.
+- **Removing**: once all of an account's pages have loaded, delete its saved events that Google didn't return or that no longer belong in the list. Skip events saved since the load began, such as a meeting just created. Delete nothing after a failed load.
 - If an account or meeting is removed during its load, drop that result. Removing an account deletes its events through a cascade rule on `Account.events`.
 - The list hides meetings that ended more than 24 hours ago, so old ones don't linger while offline.
 - Reconnect below the meeting list opens the accounts screen in Settings, because that is where sign-in shows its progress, Cancel and any error.
@@ -479,4 +506,4 @@ Code has to apply the date rules either way, and a wrong date emails real guests
 
 ## Later, if needed
 
-An iPhone app, events made outside chrono, editing, guest suggestions from Google contacts, a global shortcut, hiding the Dock icon, typed input in Indonesian, signed public builds and Google verification.
+An iPhone app, secondary calendars, editing, guest suggestions from Google contacts, a global shortcut, hiding the Dock icon, typed input in Indonesian, signed public builds and Google verification.

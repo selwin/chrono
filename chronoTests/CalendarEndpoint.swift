@@ -29,7 +29,9 @@ final class CalendarEndpoint: StubEndpoint {
     static var methods: [String] { requests.map(\.method) }
 
     /// Used in order. Any request after them fails.
-    static func install(_ replies: Reply...) {
+    static func install(_ replies: Reply...) { install(replies) }
+
+    static func install(_ replies: [Reply]) {
         state.withLock { $0 = State(replies: replies) }
     }
 
@@ -55,8 +57,10 @@ final class CalendarEndpoint: StubEndpoint {
 
 extension CalendarEndpoint.Reply {
     /// Google's reply for an event. `meet` is the link's status code, or nil if none was requested.
+    /// Someone else organizes it unless chrono created it. `response` is the account's own, if it is a guest.
     static func event(
-        id: String = "event1", title: String = "Sync", meet: String? = "success", hasHangoutLink: Bool = true
+        id: String = "event1", title: String = "Sync", meet: String? = "success", hasHangoutLink: Bool = true,
+        isCreatedByChrono: Bool = true, response: String? = nil
     ) -> Self {
         let url = "https://meet.google.com/abc-defg-hij"
         let link = meet == "success" && hasHangoutLink ? #""hangoutLink": "\#(url)","# : ""
@@ -68,15 +72,22 @@ extension CalendarEndpoint.Reply {
             meet.map {
                 #""conferenceData": {"createRequest": {"status": {"statusCode": "\#($0)"}}\#(entryPoints)},"#
             } ?? ""
+        let origin =
+            isCreatedByChrono
+            ? #""organizer": {"email": "a@example.com", "self": true}, "#
+                + #""extendedProperties": {"private": {"createdBy": "meeting-invite-app"}},"#
+            : #""organizer": {"email": "boss@example.com"},"#
+        let me =
+            response.map { #", {"email": "a@example.com", "self": true, "responseStatus": "\#($0)"}"# } ?? ""
         return .json(
             200,
             """
             {
-              "id": "\(id)", "status": "confirmed", "summary": "\(title)", \(link) \(conference)
+              "id": "\(id)", "status": "confirmed", "summary": "\(title)", \(link) \(conference) \(origin)
               "htmlLink": "https://www.google.com/calendar/event?eid=1",
               "start": {"dateTime": "2026-12-31T14:00:00+07:00", "timeZone": "Asia/Jakarta"},
               "end": {"dateTime": "2026-12-31T14:30:00+07:00", "timeZone": "Asia/Jakarta"},
-              "attendees": [{"email": "ana@example.com", "responseStatus": "accepted"}]
+              "attendees": [{"email": "ana@example.com", "responseStatus": "accepted"}\(me)]
             }
             """)
     }

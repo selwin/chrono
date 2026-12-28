@@ -74,7 +74,7 @@ extension GoogleTests {
             #expect(event.start == (try Date("2026-12-31T07:00:00Z", strategy: .iso8601)))
             #expect(event.end == event.start?.addingTimeInterval(1800))
             #expect(event.guests == [CalendarEvent.Guest(email: "ana@example.com", response: .accepted)])
-            #expect(event.meetURL?.absoluteString == "https://meet.google.com/abc-defg-hij")
+            #expect(event.meetingURL?.absoluteString == "https://meet.google.com/abc-defg-hij")
             #expect(event.calendarURL != nil)
             #expect(viewModel.draft.id != id)
             #expect(viewModel.draft.title.isEmpty)
@@ -149,11 +149,11 @@ extension GoogleTests {
         }
 
         @Test(arguments: [
-            ("success", CalendarEvent.MeetState.ready, String?("https://meet.google.com/abc-defg-hij")),
+            ("success", CalendarEvent.MeetingState.ready, String?("https://meet.google.com/abc-defg-hij")),
             ("failure", .failed, nil),
         ])
         func aPendingLinkIsFetchedUntilGoogleDecides(
-            result: String, state: CalendarEvent.MeetState, url: String?
+            result: String, state: CalendarEvent.MeetingState, url: String?
         ) async throws {
             addAccount("1", "a@example.com")
             // Being offline for one request doesn't end the wait.
@@ -162,11 +162,11 @@ extension GoogleTests {
                 .event(meet: result))
             try await create()
             let event = try #require(try events().first)
-            #expect(event.meetState == .pending)
+            #expect(event.meetingState == .pending)
 
-            try await waitUntil { event.meetState != .pending }
-            #expect(event.meetState == state)
-            #expect(event.meetURL?.absoluteString == url)
+            try await waitUntil { event.meetingState != .pending }
+            #expect(event.meetingState == state)
+            #expect(event.meetingURL?.absoluteString == url)
             #expect(CalendarEndpoint.methods == ["POST", "GET", "GET", "GET"])
             #expect(CalendarEndpoint.requests.last?.url.path() == "/calendar/v3/calendars/primary/events/event1")
         }
@@ -176,25 +176,25 @@ extension GoogleTests {
             CalendarEndpoint.install(.event(hasHangoutLink: false))
             try await create()
             let event = try #require(try events().first)
-            #expect(event.meetState == .ready)
-            #expect(event.meetURL?.absoluteString == "https://meet.google.com/abc-defg-hij")
+            #expect(event.meetingState == .ready)
+            #expect(event.meetingURL?.absoluteString == "https://meet.google.com/abc-defg-hij")
         }
 
         private func addMeeting(
             _ id: String, from account: Account, endsIn seconds: TimeInterval = 3600,
-            meetState: CalendarEvent.MeetState = .pending
+            meetingState: CalendarEvent.MeetingState = .pending
         ) {
             container.mainContext.insert(
                 CalendarEvent(
                     account: account, externalID: id, title: id, start: .now,
-                    end: .now.addingTimeInterval(seconds), meetState: meetState))
+                    end: .now.addingTimeInterval(seconds), meetingState: meetingState))
         }
 
         @Test func pendingLinksAreCheckedAgainWithOneTokenPerAccount() async throws {
             let account = addAccount("1", "a@example.com")
             addMeeting("pending1", from: account)
             addMeeting("pending2", from: account)
-            addMeeting("failed", from: account, meetState: .failed)
+            addMeeting("failed", from: account, meetingState: .failed)
             addMeeting("ended", from: account, endsIn: -60)
             var tokens = 0
             viewModel = makeViewModel { _, _ in
@@ -206,7 +206,7 @@ extension GoogleTests {
 
             #expect(tokens == 1)
             #expect(Set(CalendarEndpoint.requests.map(\.url.lastPathComponent)) == ["pending1", "pending2"])
-            #expect(try events().filter { $0.meetState == .ready }.count == 2)
+            #expect(try events().filter { $0.meetingState == .ready }.count == 2)
         }
 
         @Test func removingAnAccountWhileItsLinkIsPendingDoesNotBringItBack() async throws {

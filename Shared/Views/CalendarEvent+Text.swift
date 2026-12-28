@@ -36,9 +36,12 @@ extension CalendarEvent {
         }
     }
 
+    /// Nil if Google didn't say who organizes someone else's meeting.
+    var organizer: String? { organizerEmail ?? (isOrganizer ? account?.email : nil) }
+
     /// Without the organizer, whom Google can list as a guest of their own meeting.
     var invitedGuests: [Guest] {
-        guests.filter { $0.email.caseInsensitiveCompare(account?.email ?? "") != .orderedSame }
+        guests.filter { $0.email.caseInsensitiveCompare(organizer ?? "") != .orderedSame }
     }
 
     /// How many guests accepted. Nil until someone replies.
@@ -49,31 +52,32 @@ extension CalendarEvent {
     }
 
     /// The link to join or copy. Nil disables both.
-    var joinURL: URL? { isCancelled ? nil : meetURL }
+    var joinURL: URL? { isCancelled ? nil : meetingURL }
 
-    var isCreatingLink: Bool { !isCancelled && meetState == .pending }
+    var isCreatingLink: Bool { !isCancelled && meetingState == .pending }
 
-    /// The Meet link or its progress. Nil if there is nothing to show.
+    /// The link, or the progress of the Meet link chrono asked for. Nil if there is nothing to show.
     var linkText: String? {
         if isCancelled { return nil }
-        return switch meetState {
+        if let meetingURL { return "\(meetingURL.host() ?? "")\(meetingURL.path())" }
+        return switch meetingState {
         case .pending: "Creating link…"
-        case .ready: meetURL.map { "\($0.host() ?? "")\($0.path())" }
         case .failed: "Google couldn't create a Meet link"
-        case nil: nil
+        case .ready, nil: nil
         }
     }
 
     /// What deleting the meeting does, naming the first few guests.
     var deletionText: String {
+        let scope = isRecurringOccurrence ? "Only this occurrence is deleted. " : ""
         let emails = invitedGuests.map(\.email)
-        if emails.isEmpty { return "This removes it from Google Calendar. chrono can’t undo it." }
+        if emails.isEmpty { return "\(scope)This removes it from Google Calendar. chrono can’t undo it." }
         let named = 5
         let others = emails.count - named
         let names = emails.prefix(named) + (others > 0 ? ["\(others) \(others == 1 ? "other" : "others")"] : [])
         // British English has no comma before "and".
         let list = names.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
-        return "\(list) will get a cancellation email."
+        return "\(scope)\(list) will get a cancellation email."
     }
 }
 

@@ -126,10 +126,10 @@ final class NewMeetingViewModel {
         }
     }
 
-    private func finish(_ event: CalendarAPI.ProviderEvent, from accountKey: String) {
+    private func finish(_ event: ProviderEvent, from accountKey: String) {
         do {
             let meeting = try save(event, from: accountKey)
-            if meeting.meetState == .pending {
+            if meeting.meetingState == .pending {
                 let meetingKey = meeting.key
                 Task {
                     guard let account = try? account(accountKey), let token = try? await getAccessToken(account, nil)
@@ -192,7 +192,7 @@ final class NewMeetingViewModel {
     func checkPendingLinks() async {
         let meetings = (try? container.mainContext.fetch(CalendarEvent.bySoonest)) ?? []
         let pending = meetings.filter {
-            $0.meetState == .pending && $0.state != .cancelled && ($0.end ?? .distantFuture) > .now
+            $0.meetingState == .pending && $0.state != .cancelled && ($0.end ?? .distantFuture) > .now
         }
         let checks = Dictionary(grouping: pending, by: \.account).compactMap { account, meetings in
             account.map { account in
@@ -214,21 +214,22 @@ final class NewMeetingViewModel {
             try? await Task.sleep(for: delay)
             // A failed request just waits for the next one.
             guard let event = try? await api.getEvent(id: eventID, accessToken: accessToken) else { continue }
-            let state = CalendarEvent.MeetState(event)
+            let meetingURL = event.meetingURL
+            let state = event.meetingState(meetingURL: meetingURL)
             if state == .pending { continue }
             // Looked up again because the account may have been removed.
             guard let meeting = try? container.mainContext.event(key) else { return }
-            meeting.meetState = state
-            meeting.meetURL = event.meetURL
+            meeting.meetingState = state
+            meeting.meetingURL = meetingURL
             try? container.mainContext.saveOrRollBack()
             return
         }
     }
 
     /// Saves the draft's guests as contacts too, so they can be suggested next time.
-    private func save(_ event: CalendarAPI.ProviderEvent, from accountKey: String) throws -> CalendarEvent {
+    private func save(_ event: ProviderEvent, from accountKey: String) throws -> CalendarEvent {
         guard let account = try account(accountKey) else { throw NewMeetingError.accountRemoved }
-        let meeting = CalendarEvent(account: account, event: event)
+        let meeting = event.makeCalendarEvent(for: account, meetingURL: event.meetingURL)
         container.mainContext.insert(meeting)
         for email in draft.guests {
             // Inserting another with the same key would reset `createdAt`.
