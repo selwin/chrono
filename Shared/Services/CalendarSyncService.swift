@@ -1,9 +1,12 @@
 import Foundation
+import Observation
 import SwiftData
 
 /// Keeps the saved meetings in step with Google Calendar.
-@MainActor
+@MainActor @Observable
 final class CalendarSyncService {
+    /// Accounts whose last sync failed. Being offline isn't saved on the account, so only this shows it.
+    private(set) var failedKeys: Set<String> = []
     /// By account key. Shared, because an older sync could finish last and overwrite a newer one.
     private var syncTasks: [String: Task<Void, any Error>] = [:]
     private let container: ModelContainer
@@ -45,7 +48,14 @@ final class CalendarSyncService {
         if let task = syncTasks[key] { return task }
         let task = Task {
             defer { syncTasks[key] = nil }
-            try await syncAccount(account)
+            do {
+                try await syncAccount(account)
+                failedKeys.remove(key)
+            } catch {
+                // A cancelled sync says nothing about Google, because the account changed meanwhile.
+                if !(error is CancellationError) { failedKeys.insert(key) }
+                throw error
+            }
         }
         syncTasks[key] = task
         return task

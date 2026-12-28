@@ -1,0 +1,151 @@
+#if DEBUG
+    import SwiftData
+    import SwiftUI
+
+    /// The meetings screen on Monday, 28 December 2026 at 08:20, in each of its states.
+    struct MeetingsPreview: View {
+        enum State: CaseIterable {
+            case normal, mixedReplies, pastMeetings, manyGuests
+            case creatingLink, linkFailed, noLink, cancelled
+            case confirmDelete, deleting, deleteFailed
+            case signedOut, refreshFailed, empty, copied
+        }
+
+        private let state: State
+        private let container: ModelContainer
+        private let accounts: [Account]
+        private let events: [CalendarEvent]
+        private static let timeZone = TimeZone(identifier: "Asia/Jakarta")!
+        private static let now = date(day: 28, hour: 8, minute: 20)
+
+        init(_ state: State) {
+            self.state = state
+            do {
+                container = try ModelContainer(
+                    for: Account.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            } catch {
+                fatalError("Couldn't make the preview's database: \(error)")
+            }
+            let selwin = Account(provider: .google, externalID: "1", email: "selwin@example.com")
+            let studio = Account(provider: .google, externalID: "2", email: "studio@example.org")
+            accounts = [selwin, studio]
+            for account in accounts {
+                account.eventsLoadedAt = Self.date(day: 28, hour: 8, minute: 3)
+                container.mainContext.insert(account)
+            }
+            events = state == .empty ? [] : Self.events(selwin: selwin, studio: studio, in: state)
+            for event in events { container.mainContext.insert(event) }
+            if state == .signedOut { studio.state = .needsReconnect }
+        }
+
+        var body: some View {
+            let selected = events.first { $0.title == selectedTitle }
+            MeetingsScreen(
+                events: events, accounts: accounts, now: Self.now,
+                deletingKeys: state == .deleting ? Set([selected?.key].compactMap(\.self)) : [],
+                failedSyncKeys: state == .refreshFailed ? Set(accounts.map(\.key)) : [],
+                failedDelete: state == .deleteFailed
+                    ? selected.map {
+                        .init(
+                            key: $0.key, title: $0.title,
+                            reason: "Google Calendar didn’t respond. Check your connection and try again.")
+                    } : nil,
+                selectedKey: selected?.key,
+                confirmingDelete: state == .confirmDelete ? selected : nil,
+                copiedKey: state == .copied ? selected?.key : nil
+            )
+            .modelContainer(container)
+            .environment(\.timeZone, Self.timeZone)
+            .preferredColorScheme(.light)
+            .frame(idealWidth: 1000, idealHeight: 800)
+        }
+
+        private var selectedTitle: String {
+            switch state {
+            case .manyGuests: "Quarterly planning with every regional team"
+            case .mixedReplies, .confirmDelete, .deleting, .deleteFailed: "Project sync"
+            case .creatingLink, .linkFailed, .noLink: "Year-end review"
+            case .cancelled: "Vendor catch-up"
+            case .normal, .pastMeetings, .signedOut, .refreshFailed, .empty, .copied: "Design crit"
+            }
+        }
+
+        /// `day` counts from 1 December 2026, so 38 is 7 January.
+        private static func date(day: Int, hour: Int, minute: Int = 0) -> Date {
+            let components = DateComponents(
+                timeZone: timeZone, year: 2026, month: 12, day: day, hour: hour, minute: minute)
+            return Calendar(identifier: .gregorian).date(from: components)!
+        }
+
+        private static func events(selwin: Account, studio: Account, in state: State) -> [CalendarEvent] {
+            func guest(_ email: String, _ response: CalendarEvent.Guest.Response = .needsAction)
+                -> CalendarEvent.Guest
+            {
+                CalendarEvent.Guest(email: email, response: response)
+            }
+            func event(
+                _ title: String, from account: Account, _ start: Date, minutes: Double = 30,
+                code: String = "abc-defg-hij", guests: [CalendarEvent.Guest]
+            ) -> CalendarEvent {
+                CalendarEvent(
+                    account: account, externalID: title, title: title, start: start,
+                    end: start.addingTimeInterval(minutes * 60), guests: guests, meetState: .ready,
+                    meetURL: URL(string: "https://meet.google.com/\(code)"),
+                    calendarURL: URL(string: "https://calendar.google.com/calendar/"))
+            }
+
+            let crit = event(
+                "Design crit", from: selwin, date(day: 28, hour: 9),
+                guests: [guest("budi@example.com", .accepted), guest("dina@example.com", .accepted)])
+            let sync = event(
+                "Project sync", from: selwin, date(day: 28, hour: 14), code: "kmn-pqrs-tuv",
+                guests: [
+                    guest("budi@example.com", .accepted), guest("rani@example.com", .tentative),
+                    guest("maya@example.com", .declined),
+                ])
+            let vendor = event(
+                "Vendor catch-up", from: studio, date(day: 28, hour: 16, minute: 30), minutes: 45,
+                guests: [guest("tomas@example.org", .accepted), guest("ines@example.org")])
+            let review = event(
+                "Year-end review", from: selwin, date(day: 29, hour: 10), minutes: 60,
+                guests: [guest("maya@example.com")])
+            let lisbon = event(
+                "Call with Lisbon", from: studio, date(day: 29, hour: 15),
+                guests: [guest("ines@example.org", .accepted)])
+            let later = event(
+                "Sync", from: selwin, date(day: 38, hour: 14), guests: [guest("budi@example.com", .accepted)])
+            var events = [crit, sync, vendor, review, lisbon, later]
+
+            switch state {
+            case .pastMeetings:
+                let guests = [guest("dina@example.com", .accepted)]
+                events.insert(event("Retro", from: selwin, date(day: 27, hour: 15), guests: guests), at: 0)
+            case .manyGuests:
+                sync.title = "Quarterly planning with every regional team"
+                sync.guests += (1...9).map { guest("a.rather.long.address\($0)@example.com", .accepted) }
+            case .creatingLink: (review.meetState, review.meetURL) = (.pending, nil)
+            case .linkFailed: (review.meetState, review.meetURL) = (.failed, nil)
+            case .noLink: (review.meetState, review.meetURL) = (nil, nil)
+            case .cancelled: vendor.state = .cancelled
+            default: break
+            }
+            return events
+        }
+    }
+
+    #Preview("Normal") { MeetingsPreview(.normal) }
+    #Preview("Mixed replies") { MeetingsPreview(.mixedReplies) }
+    #Preview("Past meetings") { MeetingsPreview(.pastMeetings) }
+    #Preview("Many guests") { MeetingsPreview(.manyGuests) }
+    #Preview("Creating the link") { MeetingsPreview(.creatingLink) }
+    #Preview("Link failed") { MeetingsPreview(.linkFailed) }
+    #Preview("No Meet link") { MeetingsPreview(.noLink) }
+    #Preview("Cancelled") { MeetingsPreview(.cancelled) }
+    #Preview("Confirm delete") { MeetingsPreview(.confirmDelete) }
+    #Preview("Deleting") { MeetingsPreview(.deleting) }
+    #Preview("Delete failed") { MeetingsPreview(.deleteFailed) }
+    #Preview("Sign-in expired") { MeetingsPreview(.signedOut) }
+    #Preview("Couldn't refresh") { MeetingsPreview(.refreshFailed) }
+    #Preview("Empty") { MeetingsPreview(.empty) }
+    #Preview("Copied") { MeetingsPreview(.copied) }
+#endif

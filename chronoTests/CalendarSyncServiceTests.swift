@@ -153,6 +153,22 @@ extension GoogleTests {
             #expect(account.eventsLoadedAt == nil)
         }
 
+        @Test func anAccountIsMarkedAsFailedUntilItsNextSuccessfulSync() async throws {
+            CalendarEndpoint.install(.failure(.notConnectedToInternet), .page())
+            let service = makeService()
+            await service.syncAccounts()
+            #expect(service.failedKeys == [account.key])
+            await service.syncAccounts()
+            #expect(service.failedKeys.isEmpty)
+        }
+
+        /// The account changed during the sync, so Google may be fine.
+        @Test func aCancelledSyncIsNotAFailure() async throws {
+            let service = makeService { _, _ in throw CancellationError() }
+            await service.syncAccounts()
+            #expect(service.failedKeys.isEmpty)
+        }
+
         @Test func meetingsCreatedOrDeletedDuringASyncStayThatWay() async throws {
             let deleted = try addEvent("event1")
             try await sync(.page(.event())) {

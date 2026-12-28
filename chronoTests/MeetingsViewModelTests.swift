@@ -39,7 +39,7 @@ extension GoogleTests {
             let viewModel = makeViewModel()
             await viewModel.delete(event)
             #expect(CalendarEndpoint.requests.map(\.url.lastPathComponent) == ["event1"])
-            #expect(viewModel.errorMessage == nil)
+            #expect(viewModel.failedDelete == nil)
             #expect(try titles() == ["Other"])
         }
 
@@ -47,12 +47,20 @@ extension GoogleTests {
             CalendarEndpoint.install(.error(403, reason: "forbidden", message: "Not allowed."), .json(204, ""))
             let viewModel = makeViewModel()
             await viewModel.delete(event)
-            #expect(viewModel.errorMessage?.contains("Not allowed.") == true)
+            #expect(viewModel.failedDelete?.key == event.key)
+            #expect(viewModel.failedDelete?.reason == "Not allowed.")
             #expect(try titles().contains("Sync"))
 
             await viewModel.delete(event)
-            #expect(viewModel.errorMessage == nil)
+            #expect(viewModel.failedDelete == nil)
             #expect(try titles() == ["Other"])
+        }
+
+        @Test func aDeleteGoogleNeverAnsweredSaysSo() async throws {
+            CalendarEndpoint.install(.failure(.notConnectedToInternet))
+            let viewModel = makeViewModel()
+            await viewModel.delete(event)
+            #expect(viewModel.failedDelete?.reason.hasPrefix("Google Calendar didn’t respond.") == true)
         }
 
         @Test func anAccountGoogleRefusesIsNamed() async throws {
@@ -61,7 +69,7 @@ extension GoogleTests {
                 throw URLError(.userAuthenticationRequired)
             }
             await viewModel.delete(event)
-            #expect(viewModel.errorMessage?.contains("a@example.com needs reconnecting") == true)
+            #expect(viewModel.failedDelete?.reason.contains("a@example.com needs reconnecting") == true)
             #expect(CalendarEndpoint.requests.isEmpty)
             #expect(try titles().contains("Sync"))
         }
@@ -84,7 +92,7 @@ extension GoogleTests {
             try container.mainContext.save()
             reply.release()
             await deletion.value
-            #expect(viewModel.errorMessage == nil)
+            #expect(viewModel.failedDelete == nil)
             #expect(viewModel.deletingKeys.isEmpty)
         }
     }

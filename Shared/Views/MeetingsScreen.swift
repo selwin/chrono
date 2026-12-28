@@ -1,0 +1,126 @@
+import SwiftUI
+
+/// The whole window, drawn from what `MeetingsView` loads, so previews can show every state.
+struct MeetingsScreen: View {
+    struct Actions {
+        var create: () -> Void = {}
+        var copy: (CalendarEvent) -> Void = { _ in }
+        var reconnect: (Account) -> Void = { _ in }
+        var delete: (CalendarEvent) -> Void = { _ in }
+        var dismissFailedDelete: () -> Void = {}
+    }
+
+    /// Soonest first.
+    let events: [CalendarEvent]
+    let accounts: [Account]
+    let now: Date
+    var deletingKeys: Set<String> = []
+    var failedSyncKeys: Set<String> = []
+    var failedDelete: MeetingsViewModel.FailedDelete?
+    /// Samples can't create meetings, so nobody is emailed by accident.
+    var isSample = false
+    var actions = Actions()
+    @State var selectedKey: String?
+    @State var confirmingDelete: CalendarEvent?
+    @State var copiedKey: String?
+    /// Restarts the wait when the same link is copied again.
+    @State private var copyCount = 0
+    @Environment(\.timeZone) private var timeZone
+
+    var body: some View {
+        let list = MeetingList(events, deletingKeys: deletingKeys, now: now, timeZone: timeZone)
+        let selected = list.selection(keeping: selectedKey)
+        HStack(alignment: .top, spacing: 16) {
+            MeetingsSidebar(
+                list: list,
+                problem: SyncProblem(accounts: accounts, failedKeys: failedSyncKeys, now: now, timeZone: timeZone),
+                now: now, deletingKeys: deletingKeys, copiedKey: copiedKey, isSample: isSample,
+                selectedKey: $selectedKey, actions: sidebarActions
+            )
+            .frame(width: 400)
+            .padding(.vertical, 10)
+            if let selected {
+                MeetingDetails(
+                    event: selected, isDeleting: deletingKeys.contains(selected.key),
+                    isCopied: copiedKey == selected.key, copy: { copy(selected) },
+                    delete: { confirmingDelete = selected }
+                )
+                // Otherwise a long guest list stays scrolled when another meeting is selected.
+                .id(selected.key)
+                .padding(.top, 16)
+                .padding(.trailing, 16)
+            }
+        }
+        .padding(.leading, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background { lake }
+        .ignoresSafeArea()
+        .tint(.lakeTeal)
+        // `preferredColorScheme` applies after the first draw, which leaves spinners white in dark mode.
+        .environment(\.colorScheme, .light)
+        // Kept, or the selection would move on by itself when Up next changes.
+        .onChange(of: selected?.key, initial: true) { selectedKey = selected?.key }
+        .task(id: copyCount) {
+            guard copyCount > 0, (try? await Task.sleep(for: .seconds(1.6))) != nil else { return }
+            copiedKey = nil
+        }
+        .alert(
+            "Delete “\(deleting?.title ?? "")”?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { confirmingDelete = nil } }),
+            presenting: deleting
+        ) { event in
+            Button("Delete", role: .destructive) { actions.delete(event) }
+            Button("Cancel", role: .cancel) {}
+        } message: { event in
+            Text(
+                isSample
+                    ? "This only removes the sample. Debug > Reset Sample Meetings brings it back."
+                    : event.deletionText)
+        }
+        .alert(
+            "Couldn’t delete “\(failedDelete?.title ?? "")”",
+            isPresented: Binding(get: { failedDelete != nil }, set: { if !$0 { actions.dismissFailedDelete() } }),
+            presenting: failedDelete
+        ) { _ in
+            if let failedEvent {
+                Button("Try again") { actions.delete(failedEvent) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { failed in
+            Text(failed.reason)
+        }
+        // An open alert keeps its buttons, so close it if its meeting goes and "Try again" can't work.
+        .onChange(of: failedEvent == nil) { _, isGone in
+            if isGone { actions.dismissFailedDelete() }
+        }
+    }
+
+    /// Nil once a sync removes the meeting, which closes the alert.
+    private var deleting: CalendarEvent? { confirmingDelete?.modelContext == nil ? nil : confirmingDelete }
+
+    /// The meeting to try again. Nil if a sync, or removing its account, removed it.
+    private var failedEvent: CalendarEvent? { events.first { $0.key == failedDelete?.key } }
+
+    private var sidebarActions: Actions {
+        var actions = actions
+        actions.copy = copy
+        return actions
+    }
+
+    /// Anchored to the right, so the sun and pier stay visible at every size.
+    private var lake: some View {
+        GeometryReader { proxy in
+            Image(.lake).resizable().scaledToFill()
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
+                .clipped()
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func copy(_ event: CalendarEvent) {
+        actions.copy(event)
+        copiedKey = event.key
+        copyCount += 1
+        AccessibilityNotification.Announcement("Copied").post()
+    }
+}

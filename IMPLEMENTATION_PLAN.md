@@ -75,7 +75,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 |---|---|---|
 | 4.1 Load from Google | `CalendarSyncService` loads tagged events from all accounts into the database | Rename a Stage 3 meeting in Google Calendar, then quit and reopen chrono: the new name is listed once. An event made directly in Google Calendar is not listed. Cancel another chrono meeting in Google Calendar, then quit and reopen: it is listed as cancelled. |
 | 4.2 Stay current | Refresh when the app comes to the front, after creating, and every 60 seconds while a window is open | Keep the window open. Move a meeting, reply as the guest, then cancel it: each change appears without a click. |
-| 4.3 Partial failure | Keep the saved rows for an account that fails, offer Reconnect on them, and hide meetings that ended more than 24 hours ago | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
+| 4.3 Partial failure | Keep the saved rows for an account that fails, show the problem and Reconnect below the list, and hide meetings that ended more than 24 hours ago | Revoke one account, then switch back to chrono: its meetings stay with "last loaded" and a Reconnect button, while the other account refreshes. Turn off Wi-Fi, quit and reopen: both accounts' meetings are still listed. |
 
 ## Stage 5: Event parsing
 **Goal**: Create a meeting mostly by typing its title, from the main window or the menu bar.
@@ -135,9 +135,11 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | `EventParser` | Protocol: finds the day, time, duration and time zone words in a title. **Swappable** | The phrase list runs against any parser |
 | `RegexEventParser` | The first `EventParser`, using regular expressions | Plain function |
 | `DateResolver` | Turns those words into `EventDetails` with real values. Shared by every parser | Plain function; the test passes in "now" and the time zone |
-| `CalendarSyncService` | Loads each account's events through `CalendarAPI` and saves them as `CalendarEvent`s, and removes the ones that are gone | An in-memory database, and a `CalendarAPI` using the stubbed session |
+| `CalendarSyncService` | Loads each account's events through `CalendarAPI` and saves them as `CalendarEvent`s, and removes the ones that are gone. Also keeps which accounts failed to sync, for the meetings screen | An in-memory database, and a `CalendarAPI` using the stubbed session |
 | `NewMeetingViewModel` | View model of the New Meeting form: holds the current draft, fills it in from the title, creates the meeting and saves the result | Given a parser, an in-memory database, and a `CalendarAPI` using the stubbed session |
-| `MeetingsViewModel` | View model of the meeting list: deletes meetings through `CalendarAPI`, and keeps the ones in progress and any error | An in-memory database, and a `CalendarAPI` using the stubbed session |
+| `MeetingsViewModel` | View model of the meeting list: deletes meetings through `CalendarAPI`, and keeps the ones in progress and the last one that failed | An in-memory database, and a `CalendarAPI` using the stubbed session |
+| `MeetingList` | Groups meetings by day, and works out Up next and which meeting is selected | Plain struct; the test passes in "now" and the time zone |
+| `SyncProblem` | The one problem shown below the list, signed-out accounts first | Plain struct; the test passes in "now" and the time zone |
 
 - **Lightweight MVVM.** `AGENTS.md` has the rules.
 - Use concrete types, and no dependency injection framework. The one protocol is `EventParser`, because it is the one part we expect to replace. Each type receives what it needs through its initializer.
@@ -236,7 +238,7 @@ POST /calendar/v3/calendars/primary/events
 - **No duplicates**: the draft keeps one `id`. After a timeout, or any other failure where Google may have the event, such as a server error, fetch that `id` first, and create again only if Google returns 404. Don't rely on 409 alone: Google doesn't guarantee it will notice a repeated `id`. If a 409 does arrive, fetch the event.
 - **Locked while unconfirmed**: after a timeout the draft can't be edited until Try again settles it. Otherwise an edit could be lost to the version already sent. Discard Draft gives up on it, for when its account is gone.
 - **Other errors**: show the reason and keep the draft, so Try again works with the same `id`.
-- **Meet link**: while it is pending, fetch the event again after 1, 2, 4 and 8 seconds. If it is still pending after that, the next refresh brings it, and opening the window asks again. If it fails, say so on the row. The invite itself has still been sent.
+- **Meet link**: while it is pending, fetch the event again after 1, 2, 4 and 8 seconds. If it is still pending after that, the next refresh brings it, and opening the window asks again. If it fails, say so on the meeting's card. The invite itself has still been sent.
 - **Account removed meanwhile**: before sending, stop and keep the draft. After sending, say that the meeting is in Google Calendar but not in chrono.
 
 ## Deleting a meeting
@@ -270,7 +272,18 @@ GET /calendar/v3/calendars/primary/events
 - **Removing**: once all of an account's pages have loaded, delete its saved events that Google didn't return. Skip events saved since the load began, such as a meeting just created. Delete nothing after a failed load.
 - If an account or meeting is removed during its load, drop that result. Removing an account deletes its events through a cascade rule on `Account.events`.
 - The list hides meetings that ended more than 24 hours ago, so old ones don't linger while offline.
-- Reconnect on a meeting's row opens the accounts screen in Settings, because that is where sign-in shows its progress, Cancel and any error.
+- Reconnect below the meeting list opens the accounts screen in Settings, because that is where sign-in shows its progress, Cancel and any error.
+
+## Meetings screen
+
+The main window has a sidebar with Up next and the list, and a card about the selected meeting.
+
+- `MeetingsView` loads the data and `MeetingsScreen` takes the events and accounts as inputs, so `MeetingsPreviews` can show every state at a fixed time.
+- **Up next** is the first meeting that hasn't ended, so one in progress stays there. It is also in the list.
+- **Selection** starts at Up next, and returns there when the selected meeting is removed.
+- **The list opens at today.** Earlier days are above it. Making the window taller can still bring them into view.
+- **Not a `List`**, because its selection color can't be the gray in the design. So the sidebar handles the arrow keys itself.
+- **Always light**, because the lake picture has no dark version. This includes the New Meeting form, but not Settings.
 
 ## Guest suggestions
 
