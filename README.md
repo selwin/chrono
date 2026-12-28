@@ -1,6 +1,6 @@
 # chrono
 
-A small Mac app for creating Google Calendar meetings with a Meet link. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited before or, if you allow it, have in Apple Contacts, and lists the meetings it created; `IMPLEMENTATION_PLAN.md` has the rest.
+A small Mac app for creating Google Calendar meetings with a Meet link and joining the ones you're invited to. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited before or, if you allow it, have in Apple Contacts, and lists the online meetings in your primary calendars when Google supplies the link; `IMPLEMENTATION_PLAN.md` has the rest.
 
 ## Setup
 

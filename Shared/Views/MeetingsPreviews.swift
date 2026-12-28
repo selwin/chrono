@@ -89,8 +89,8 @@
             ) -> CalendarEvent {
                 CalendarEvent(
                     account: account, externalID: title, title: title, start: start,
-                    end: start.addingTimeInterval(minutes * 60), guests: guests, meetState: .ready,
-                    meetURL: URL(string: "https://meet.google.com/\(code)"),
+                    end: start.addingTimeInterval(minutes * 60), guests: guests, meetingState: .ready,
+                    meetingURL: URL(string: "https://meet.google.com/\(code)"),
                     calendarURL: URL(string: "https://calendar.google.com/calendar/"))
             }
 
@@ -123,9 +123,9 @@
             case .manyGuests:
                 sync.title = "Quarterly planning with every regional team"
                 sync.guests += (1...9).map { guest("a.rather.long.address\($0)@example.com", .accepted) }
-            case .creatingLink: (review.meetState, review.meetURL) = (.pending, nil)
-            case .linkFailed: (review.meetState, review.meetURL) = (.failed, nil)
-            case .noLink: (review.meetState, review.meetURL) = (nil, nil)
+            case .creatingLink: (review.meetingState, review.meetingURL) = (.pending, nil)
+            case .linkFailed: (review.meetingState, review.meetingURL) = (.failed, nil)
+            case .noLink: (review.meetingState, review.meetingURL) = (nil, nil)
             case .cancelled: vendor.state = .cancelled
             default: break
             }

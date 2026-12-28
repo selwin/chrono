@@ -89,17 +89,21 @@ struct MeetingsScreen: View {
         } message: { failed in
             Text(failed.reason)
         }
-        // An open alert keeps its buttons, so close it if its meeting goes and "Try again" can't work.
+        // An open alert keeps its buttons, so close it once "Try again" can't work.
         .onChange(of: failedEvent == nil) { _, isGone in
             if isGone { actions.dismissFailedDelete() }
         }
     }
 
-    /// Nil once a sync removes the meeting, which closes the alert.
-    private var deleting: CalendarEvent? { confirmingDelete?.modelContext == nil ? nil : confirmingDelete }
+    /// Nil once a sync removes or cancels the meeting, which closes the alert.
+    private var deleting: CalendarEvent? {
+        // Reading a removed meeting crashes, so check that first.
+        guard let event = confirmingDelete, event.modelContext != nil, event.canDelete else { return nil }
+        return event
+    }
 
-    /// The meeting to try again. Nil if a sync, or removing its account, removed it.
-    private var failedEvent: CalendarEvent? { events.first { $0.key == failedDelete?.key } }
+    /// The meeting to try again. Nil once it is removed or cancelled.
+    private var failedEvent: CalendarEvent? { events.first { $0.key == failedDelete?.key && $0.canDelete } }
 
     private var sidebarActions: Actions {
         var actions = actions

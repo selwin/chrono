@@ -82,7 +82,7 @@ struct MeetingDetails: View {
 
     private var guestRows: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let email = event.account?.email {
+            if let email = event.organizer {
                 DetailRow {
                     Image(systemName: "person.crop.circle.fill")
                 } text: {
@@ -131,7 +131,9 @@ struct MeetingDetails: View {
                     if let calendarURL = event.calendarURL {
                         Button("Open in Google Calendar", systemImage: "arrow.up.right") { openURL(calendarURL) }
                     }
-                    Button("Delete…", systemImage: "trash", role: .destructive, action: delete)
+                    if event.canDelete {
+                        Button("Delete…", systemImage: "trash", role: .destructive, action: delete)
+                    }
                 }
                 // Mac menus hide icons by default.
                 .labelStyle(.titleAndIcon)

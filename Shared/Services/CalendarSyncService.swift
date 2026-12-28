@@ -65,9 +65,11 @@ final class CalendarSyncService {
         // The account can be removed while Google answers, so only these are used after that.
         let accountKey = account.key
         let initialEventKeys = Set(account.events.map(\.key))
-        let endTimeCutoff = CalendarEvent.endTimeCutoff()
+        let now = Date.now
+        let windowStart = CalendarEvent.syncWindowStart(at: now)
+        let windowEnd = CalendarEvent.syncWindowEnd(at: now)
         let events = try await withAccessToken(for: account, from: getAccessToken) {
-            try await api.listEvents(endingAfter: endTimeCutoff, accessToken: $0)
+            try await api.listEvents(from: windowStart, to: windowEnd, accessToken: $0)
         }
         guard let account = try container.mainContext.account(accountKey) else { return }
         try save(events, to: account, initialEventKeys: initialEventKeys)
@@ -75,7 +77,7 @@ final class CalendarSyncService {
 
     /// `initialEventKeys` are the meetings that were saved when the sync began.
     private func save(
-        _ events: [CalendarAPI.ProviderEvent], to account: Account, initialEventKeys: Set<String>
+        _ events: [ProviderEvent], to account: Account, initialEventKeys: Set<String>
     ) throws {
         let context = container.mainContext
         let savedEventsByKey = Dictionary(uniqueKeysWithValues: account.events.map { ($0.key, $0) })
@@ -83,17 +85,31 @@ final class CalendarSyncService {
         var missingKeys = initialEventKeys
         for event in events {
             let key = CalendarEvent.key(account, event.id)
+            if event.isCancelled {
+                missingKeys.remove(key)
+                // Google may send only the ID, so keep the title and times. Without an end, it would never
+                // leave the list. One that isn't saved stays out, as it may have been deleted in chrono.
+                savedEventsByKey[key]?.state = .cancelled
+                continue
+            }
+            let meetingURL = event.meetingURL
+            guard Self.shouldSave(event, meetingURL: meetingURL) else { continue }
             missingKeys.remove(key)
-            // Meetings deleted in chrono must not come back. Google keeps returning them as cancelled,
-            // or as they were if it answered before the delete.
-            if savedEventsByKey[key] == nil, event.isCancelled || initialEventKeys.contains(key) { continue }
+            // Deleted in chrono after Google answered, so it must not come back.
+            if savedEventsByKey[key] == nil, initialEventKeys.contains(key) { continue }
             // Updates the saved meeting with the same key, if there is one.
-            context.insert(CalendarEvent(account: account, event: event))
+            context.insert(event.makeCalendarEvent(for: account, meetingURL: meetingURL))
         }
         for key in missingKeys {
             if let event = savedEventsByKey[key] { context.delete(event) }
         }
         account.eventsLoadedAt = .now
         try context.saveOrRollBack()
+    }
+
+    /// chrono's own meetings are saved even without a link. Others are saved only if they can be joined.
+    private static func shouldSave(_ event: ProviderEvent, meetingURL: URL?) -> Bool {
+        if event.isDeclined { return false }
+        return event.isCreatedByChrono || (event.start != nil && !event.isAllDay && meetingURL != nil)
     }
 }

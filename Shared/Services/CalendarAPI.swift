@@ -45,13 +45,31 @@ struct CalendarAPI: Sendable {
         }
     }
 
-    /// The events chrono created that end after `date`, including cancelled ones, from every page.
-    func listEvents(endingAfter date: Date, accessToken: String) async throws -> [ProviderEvent] {
-        let url = Self.eventsURL.appending(queryItems: [
-            URLQueryItem(name: "privateExtendedProperty", value: "createdBy=\(Self.createdBy)"),
-            URLQueryItem(name: "showDeleted", value: "true"),
-            URLQueryItem(name: "timeMin", value: date.ISO8601Format()),
-        ])
+    /// Every event from `start` to `end`, and the ones chrono created after that. Includes cancelled ones.
+    func listEvents(from start: Date, to end: Date, accessToken: String) async throws -> [ProviderEvent] {
+        // Google compares `timeMin` with an event's end and `timeMax` with its start,
+        // so an event that is running at `end` is in both answers.
+        let later = try await listPages(
+            [
+                URLQueryItem(name: "privateExtendedProperty", value: "createdBy=\(Self.createdBy)"),
+                URLQueryItem(name: "showDeleted", value: "true"),
+                URLQueryItem(name: "timeMin", value: end.ISO8601Format()),
+            ], accessToken: accessToken)
+        let current = try await listPages(
+            [
+                URLQueryItem(name: "singleEvents", value: "true"),
+                URLQueryItem(name: "showDeleted", value: "true"),
+                URLQueryItem(name: "timeMin", value: start.ISO8601Format()),
+                URLQueryItem(name: "timeMax", value: end.ISO8601Format()),
+            ], accessToken: accessToken)
+        let currentIDs = Set(current.map(\.id))
+        // Without `singleEvents`, Google returns a repeating event with its first date, which can be long past,
+        // and only the occurrences someone changed. All occurrences in the window are in `current`.
+        return later.filter { !$0.isPartOfSeries && !currentIDs.contains($0.id) } + current
+    }
+
+    private func listPages(_ query: [URLQueryItem], accessToken: String) async throws -> [ProviderEvent] {
+        let url = Self.eventsURL.appending(queryItems: query)
         var events: [ProviderEvent] = []
         var pageToken: String?
         repeat {
@@ -103,54 +121,6 @@ extension CalendarAPI {
         case notCreated(ErrorResponse?)
         /// It may exist, so look for it before sending again. Nil if no readable reply came back.
         case unconfirmed(ErrorResponse?)
-    }
-
-    /// An event as Google returns it, with only the fields chrono uses. Google leaves out empty ones.
-    struct ProviderEvent: Decodable {
-        let id: String
-        let status: String?
-        let summary: String?
-        /// Google can leave the times out of a cancelled event.
-        let start: Time?
-        let end: Time?
-        let attendees: [Attendee]?
-        let htmlLink: URL?
-        let hangoutLink: URL?
-        let conferenceData: ConferenceData?
-
-        var isCancelled: Bool { status == "cancelled" }
-
-        var meetURL: URL? {
-            hangoutLink ?? conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri
-        }
-
-        struct Time: Decodable {
-            /// An all-day event has only a day, read as midnight in the Mac's time zone.
-            let date: Date
-        }
-
-        struct Attendee: Decodable {
-            let email: String
-            let responseStatus: String?
-        }
-
-        struct ConferenceData: Decodable {
-            let createRequest: CreateRequest?
-            let entryPoints: [EntryPoint]?
-        }
-
-        struct EntryPoint: Decodable {
-            let entryPointType: String?
-            let uri: URL?
-        }
-
-        struct CreateRequest: Decodable {
-            let status: Status?
-        }
-
-        struct Status: Decodable {
-            let statusCode: String
-        }
     }
 
     private struct EventPage: Decodable {
@@ -206,23 +176,6 @@ extension CalendarAPI {
         struct CreateRequest: Encodable {
             let requestId: String
             let conferenceSolutionKey = ["type": "hangoutsMeet"]
-        }
-    }
-}
-
-extension CalendarAPI.ProviderEvent.Time {
-    private enum CodingKeys: CodingKey {
-        case date
-        case dateTime
-    }
-
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        if let dateTime = try container.decodeIfPresent(Date.self, forKey: .dateTime) {
-            date = dateTime
-        } else {
-            let day = try container.decode(String.self, forKey: .date)
-            date = try Date(day, strategy: Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
         }
     }
 }

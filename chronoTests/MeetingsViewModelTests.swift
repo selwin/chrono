@@ -43,6 +43,13 @@ extension GoogleTests {
             #expect(try titles() == ["Other"])
         }
 
+        @Test func someoneElsesMeetingIsNeverDeleted() async throws {
+            event.isOrganizer = false
+            await makeViewModel().delete(event)
+            #expect(CalendarEndpoint.requests.isEmpty)
+            #expect(try titles().contains("Sync"))
+        }
+
         @Test func aFailedDeleteKeepsTheMeetingAndCanBeRetried() async throws {
             CalendarEndpoint.install(.error(403, reason: "forbidden", message: "Not allowed."), .json(204, ""))
             let viewModel = makeViewModel()
