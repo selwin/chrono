@@ -18,7 +18,6 @@ struct AccountsView: View {
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("Accounts")
         .task { await auth.checkAccounts() }
         .confirmationDialog(
             "Remove \(removing?.email ?? "")?",
@@ -132,7 +131,8 @@ private struct ContactsAccess: View {
             }
         }
         .padding(.vertical, 4)
-        // It may have been changed in System Settings meanwhile.
+        // It may have been changed in System Settings meanwhile, and a closed Settings window keeps its state.
+        .onAppear { access = addressBook.access }
         .onChange(of: scenePhase) { access = addressBook.access }
     }
 

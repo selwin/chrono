@@ -89,8 +89,8 @@ final class NewMeetingViewModel {
         guard let accountKey, let sender = try? account(accountKey) else {
             errorMessage =
                 state == .unconfirmed
-                ? "The account that sent this is gone. Connect it again in Accounts, or discard the draft."
-                : "No account can send this. Connect or reconnect one in Accounts."
+                ? "The account that sent this is gone. Connect it again in Settings, or discard the draft."
+                : "No account can send this. Connect or reconnect one in Settings."
             return
         }
 

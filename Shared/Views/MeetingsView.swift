@@ -14,9 +14,9 @@ struct MeetingsView: View {
     /// Each platform supplies its own.
     let copy: (URL) -> Void
     @Environment(\.modelContext) private var context
+    @Environment(\.openSettings) private var openSettings
     @Query(CalendarEvent.bySoonest) private var events: [CalendarEvent]
     @State private var showsNewMeeting = false
-    @State private var showsAccounts = false
     @State private var deleting: CalendarEvent?
 
     /// Nil once a sync removes the meeting, which closes the dialog.
@@ -34,7 +34,6 @@ struct MeetingsView: View {
                 Button("New Meeting", systemImage: "plus") { showsNewMeeting = true }
                     .keyboardShortcut("n")
                     .disabled(isSample)
-                Button("Accounts", systemImage: "person.crop.circle") { showsAccounts = true }
             }
         }
         .task {
@@ -50,9 +49,6 @@ struct MeetingsView: View {
         }
         .sheet(isPresented: $showsNewMeeting) {
             NewMeetingView(viewModel: newMeeting, addressBook: addressBook).modelContainer(container)
-        }
-        .sheet(isPresented: $showsAccounts) {
-            AccountsSheet(auth: auth, addressBook: addressBook).modelContainer(container)
         }
         .confirmationDialog(
             "Delete “\(confirmingDelete?.title ?? "")”?",
@@ -90,9 +86,9 @@ struct MeetingsView: View {
         }
     }
 
-    /// Opens Accounts, which shows the sign-in's progress, Cancel and any error.
+    /// Opens Settings, which shows the sign-in's progress, Cancel and any error.
     private func reconnect(_ account: Account) {
-        showsAccounts = true
+        openSettings()
         Task { await auth.connect(reconnecting: account) }
     }
 
@@ -110,24 +106,6 @@ struct MeetingsView: View {
         return event.guests.isEmpty
             ? "This removes it from Google Calendar. chrono can’t undo it."
             : "This removes it from Google Calendar and emails the guests a cancellation. chrono can’t undo it."
-    }
-}
-
-private struct AccountsSheet: View {
-    let auth: GoogleAuth
-    let addressBook: AddressBook
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            AccountsView(auth: auth, addressBook: addressBook)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { dismiss() }
-                    }
-                }
-        }
-        .frame(minWidth: 420, minHeight: 320)
     }
 }
 

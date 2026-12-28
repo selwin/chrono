@@ -59,6 +59,14 @@ struct ChronoApp: App {
                 }
             #endif
         }
+        Settings {
+            AccountsView(auth: auth, addressBook: addressBook)
+                .frame(minWidth: 480, minHeight: 360)
+                // Settings windows can't be resized by default.
+                .windowResizeBehavior(.enabled)
+                .modelContainer(container)
+        }
+        .defaultSize(width: 480, height: 360)
     }
 
     @ViewBuilder private var meetings: some View {

@@ -49,7 +49,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 2.1 Meeting list | `CalendarEvent` model, list rows, and sample meetings in an in-memory container used only by the list. The list becomes the main screen, and accounts move behind a toolbar button. Each row can delete its meeting, after a confirmation. Debug > Reset Sample Meetings brings them back | Your real accounts are still connected. You see one row each for: link pending, link ready, link failed, cancelled, and "last loaded 14:03". Copy link, Join and Open in Google Calendar respond. Delete a meeting: Cancel keeps it, and confirming removes only that row. |
+| 2.1 Meeting list | `CalendarEvent` model, list rows, and sample meetings in an in-memory container used only by the list. The list becomes the main screen, and accounts move to the Settings window (⌘,). Each row can delete its meeting, after a confirmation. Debug > Reset Sample Meetings brings them back | Your real accounts are still connected. You see one row each for: link pending, link ready, link failed, cancelled, and "last loaded 14:03". Copy link, Join and Open in Google Calendar respond. Delete a meeting: Cancel keeps it, and confirming removes only that row. |
 | 2.2 New meeting form | New Meeting opens a form, and Create adds a row to the sample list | Create stays disabled until the form is valid. Close a half-filled form and reopen it: the draft is still there. Create adds the meeting to the list. |
 
 ## Stage 3: Create real meetings
@@ -165,7 +165,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 ### Keeping an iPhone app possible
 
 - Use two source folders. `Shared` holds everything by default. `Mac` holds the app's entry point and the browser step of sign-in, and later the menu bar and clipboard. Only `Mac` may import AppKit; check this at the end of each stage.
-- Build screens from parts that work on both: `NavigationStack`, lists, forms and sheets. Open links with SwiftUI's `openURL`. The exception is `textInputSuggestions` on the Guests field, which only the Mac has, so an iPhone app needs its own list there.
+- Build screens from parts that work on both: `NavigationStack`, lists, forms and sheets. Open links with SwiftUI's `openURL`. Two exceptions exist only on the Mac: `textInputSuggestions` on the Guests field, so an iPhone app needs its own list there, and `openSettings`, so it needs its own way to open the accounts screen.
 - An iPhone app would later need its own app target, its own Google client (type "iOS", with no secret) and a different sign-in redirect, because Google has deprecated the local port method there.
 - Google Calendar holds the meetings, so an iPhone app would show the same list with no syncing to build.
 - Don't add an iPhone target or a shared package until that work starts.
@@ -270,7 +270,7 @@ GET /calendar/v3/calendars/primary/events
 - **Removing**: once all of an account's pages have loaded, delete its saved events that Google didn't return. Skip events saved since the load began, such as a meeting just created. Delete nothing after a failed load.
 - If an account or meeting is removed during its load, drop that result. Removing an account deletes its events through a cascade rule on `Account.events`.
 - The list hides meetings that ended more than 24 hours ago, so old ones don't linger while offline.
-- Reconnect on a meeting's row opens the accounts screen, because that is where sign-in shows its progress, Cancel and any error.
+- Reconnect on a meeting's row opens the accounts screen in Settings, because that is where sign-in shows its progress, Cancel and any error.
 
 ## Guest suggestions
 
