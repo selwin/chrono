@@ -25,6 +25,6 @@ chrono uses lightweight MVVM: SwiftUI views, a few `@Observable` view models, an
 - **Pass dependencies through initializers.** Use `@Environment` only for what SwiftUI provides, such as `dismiss`.
 - **Use async/await**, not Combine.
 
-`GoogleAuth` is an exception: it is a service that also holds the Accounts screen's state.
+`GoogleAuth` is an exception: it is a service that also holds the accounts screen's state, which is shown in Settings.
 
 `IMPLEMENTATION_PLAN.md` describes each type and the decisions behind it. The commands are in `README.md`.

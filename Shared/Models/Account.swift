@@ -52,7 +52,7 @@ extension Account {
 
     /// Why a request failed. Pass nil if the account has been removed since.
     static func describe(_ error: any Error, for account: Account?) -> String {
-        if let account, account.state == .needsReconnect { return "\(account.email) needs reconnecting in Accounts." }
+        if let account, account.state == .needsReconnect { return "\(account.email) needs reconnecting in Settings." }
         // The account was removed or reconnected while its token was being refreshed.
         if error is CancellationError { return "The account changed meanwhile. Try again." }
         return error.localizedDescription
