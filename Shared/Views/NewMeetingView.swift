@@ -3,8 +3,10 @@ import SwiftUI
 
 struct NewMeetingView: View {
     @Bindable var viewModel: NewMeetingViewModel
+    let addressBook: AddressBook
     @Query(sort: \Account.email) private var accounts: [Account]
     @Environment(\.dismiss) private var dismiss
+    @State private var people: [AddressBook.Person] = []
 
     var body: some View {
         let errors = viewModel.draft.errors()
@@ -13,7 +15,7 @@ struct NewMeetingView: View {
             MeetingForm(
                 draft: $viewModel.draft,
                 accountKey: Binding(get: { accountKey }, set: { viewModel.pickedAccountKey = $0 }),
-                accounts: accounts, errors: errors, errorMessage: viewModel.errorMessage
+                accounts: accounts, people: people, errors: errors, errorMessage: viewModel.errorMessage
             )
             .disabled(viewModel.state != .editing)
             .navigationTitle("New Meeting")
@@ -50,6 +52,7 @@ struct NewMeetingView: View {
         .frame(minWidth: 460, minHeight: 440)
         // A new draft means this one was created or discarded, even if the form was reopened meanwhile.
         .onChange(of: viewModel.draft.id) { dismiss() }
+        .task { people = await addressBook.loadPeople() }
         .task(id: viewModel.draft.title) { await viewModel.fillFromTitle() }
     }
 
@@ -60,6 +63,7 @@ private struct MeetingForm: View {
     @Binding var draft: EventDraft
     @Binding var accountKey: String?
     let accounts: [Account]
+    let people: [AddressBook.Person]
     let errors: Set<EventDraft.Error>
     let errorMessage: String?
     @FocusState private var isEditingGuests: Bool
@@ -79,7 +83,8 @@ private struct MeetingForm: View {
                 }
                 TextField("Title", text: $draft.title, prompt: Text("Sync tomorrow at 14:00"))
                 GuestsField(
-                    draft: $draft, accountKey: accountKey, isEditing: $isEditingGuests, removalFailed: $removalFailed
+                    draft: $draft, accountKey: accountKey, people: people, isEditing: $isEditingGuests,
+                    removalFailed: $removalFailed
                 )
                 .onChange(of: draft.guestText) { removalFailed = false }
             } footer: {
@@ -162,17 +167,19 @@ private struct MeetingForm: View {
 private struct GuestsField: View {
     @Binding var draft: EventDraft
     let accountKey: String?
+    let people: [AddressBook.Person]
     let isEditing: FocusState<Bool>.Binding
     @Binding var removalFailed: Bool
     @Query private var matches: [Contact]
     @Environment(\.modelContext) private var modelContext
 
     init(
-        draft: Binding<EventDraft>, accountKey: String?, isEditing: FocusState<Bool>.Binding,
-        removalFailed: Binding<Bool>
+        draft: Binding<EventDraft>, accountKey: String?, people: [AddressBook.Person],
+        isEditing: FocusState<Bool>.Binding, removalFailed: Binding<Bool>
     ) {
         _draft = draft
         self.accountKey = accountKey
+        self.people = people
         self.isEditing = isEditing
         _removalFailed = removalFailed
         _matches = Query(Contact.descriptor(emailStartingWith: draft.wrappedValue.guestPrefix))
@@ -181,19 +188,27 @@ private struct GuestsField: View {
     var body: some View {
         // Query results can still contain deleted contacts, and reading one crashes.
         let liveMatches = matches.filter { $0.modelContext != nil }
-        let suggestions = draft.guestSuggestions(newestFirst: liveMatches, preferredAccountKey: accountKey)
+        let suggestions = draft.guestSuggestions(
+            newestFirst: liveMatches, preferredAccountKey: accountKey, people: people)
         TextField("Guests", text: $draft.guestText, prompt: Text("Email addresses, separated by commas"))
             .focused(isEditing)
-            .textInputSuggestions(suggestions, id: \.self) { email in
+            .textInputSuggestions(suggestions, id: \.email) { suggestion in
                 HStack {
-                    Text(email)
+                    // The list is narrow, so an address beside the name would be squeezed.
+                    VStack(alignment: .leading) {
+                        if let name = suggestion.name { Text(name) }
+                        Text(suggestion.email).foregroundStyle(suggestion.name == nil ? .primary : .secondary)
+                    }
+                    .multilineTextAlignment(.leading)
                     Spacer()
-                    Button("Stop suggesting \(email)", systemImage: "xmark") { remove(email) }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.borderless)
-                        .help("Stop suggesting")
+                    if suggestion.isPastGuest {
+                        Button("Forget \(suggestion.email)", systemImage: "xmark") { remove(suggestion.email) }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.borderless)
+                            .help("Forget this past guest")
+                    }
                 }
-                .textInputCompletion(draft.guestText(completedWith: email))
+                .textInputCompletion(draft.guestText(completedWith: suggestion.email))
             }
     }
 

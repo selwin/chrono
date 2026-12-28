@@ -33,7 +33,7 @@ struct EventDraftTests {
     }
 
     /// Create stays disabled either way, because `errors` counts the unfinished one.
-    @Test(arguments: [("an", []), ("budi, an", ["budi"]), ("an, an", ["an"]), ("an,", ["an"])])
+    @Test(arguments: [("an", []), ("budi, an", ["budi"]), ("an, an", ["an"]), ("an,", ["an"]), ("budi san", [])])
     mutating func anUnfinishedGuestIsNotCalledInvalidYet(typed: String, invalid: [String]) {
         draft.guestText = typed
         #expect(draft.invalidFinishedGuests == invalid)
@@ -50,13 +50,20 @@ struct EventDraftTests {
         return emails.map { Contact(account: account, email: $0) }
     }
 
+    private func suggestedEmails(
+        newestFirst: [Contact], preferredAccountKey: String? = nil, people: [AddressBook.Person] = []
+    ) -> [String] {
+        draft.guestSuggestions(newestFirst: newestFirst, preferredAccountKey: preferredAccountKey, people: people)
+            .map(\.email)
+    }
+
     @Test mutating func theSendersGuestsAreSuggestedFirstAndEachOnce() {
         let matches =
             contacts(from: "1", "a1@example.com", "a2@example.com")
             + contacts(from: "2", "a3@example.com", "a1@example.com", "a4@example.com")
         draft.guestText = "a"
         #expect(
-            draft.guestSuggestions(newestFirst: matches, preferredAccountKey: "google:2")
+            suggestedEmails(newestFirst: matches, preferredAccountKey: "google:2")
                 == ["a3@example.com", "a1@example.com", "a4@example.com", "a2@example.com"])
     }
 
@@ -68,7 +75,7 @@ struct EventDraftTests {
             + contacts(from: "2", "a1@example.com", "a6@example.com")
         draft.guestText = "a"
         #expect(
-            draft.guestSuggestions(newestFirst: matches, preferredAccountKey: "google:2")
+            suggestedEmails(newestFirst: matches, preferredAccountKey: "google:2")
                 == ["a1@example.com", "a6@example.com", "a2@example.com", "a3@example.com", "a4@example.com"])
     }
 
@@ -76,11 +83,35 @@ struct EventDraftTests {
         let ana = contacts(from: "1", "ana@example.com")
         let andi = contacts(from: "1", "andi@example.com")
         draft.guestText = "Ana@example.com, an"
-        #expect(draft.guestSuggestions(newestFirst: ana + andi, preferredAccountKey: nil) == ["andi@example.com"])
+        #expect(suggestedEmails(newestFirst: ana + andi) == ["andi@example.com"])
 
         // Typed in full, so there is nothing left to complete.
         draft.guestText = "ana@example.com"
-        #expect(draft.guestSuggestions(newestFirst: ana, preferredAccountKey: nil).isEmpty)
+        #expect(suggestedEmails(newestFirst: ana).isEmpty)
+    }
+
+    /// Someone who is also a past guest is offered once, as a past guest.
+    @Test mutating func peopleAreSuggestedAfterPastGuests() {
+        let people = [
+            AddressBook.Person(name: "Ana Lee", email: "lee@example.com"),
+            AddressBook.Person(name: "Ana Lee", email: "ana@example.com"),
+            AddressBook.Person(name: "", email: "ana@work.example"),
+            AddressBook.Person(name: "Budi", email: "budi@example.com"),
+        ]
+        draft.guestText = "ana"
+        #expect(
+            draft.guestSuggestions(
+                newestFirst: contacts(from: "1", "ana@example.com"), preferredAccountKey: nil, people: people)
+                == [
+                    .init(email: "ana@example.com", isPastGuest: true),
+                    .init(email: "lee@example.com", name: "Ana Lee", isPastGuest: false),
+                    .init(email: "ana@work.example", isPastGuest: false),
+                ])
+
+        let fivePastGuests = contacts(
+            from: "1", "ana1@example.com", "ana2@example.com", "ana3@example.com", "ana4@example.com",
+            "ana5@example.com")
+        #expect(suggestedEmails(newestFirst: fivePastGuests, people: people) == fivePastGuests.map(\.email))
     }
 
     @Test(arguments: [
@@ -88,14 +119,20 @@ struct EventDraftTests {
         ("budi@example.com,an", "budi@example.com,ana@example.com, "),
         ("budi@example.com; an", "budi@example.com; ana@example.com, "),
         ("budi@example.com an", "budi@example.com ana@example.com, "),
+        ("budi@example.com, ana le", "budi@example.com, ana@example.com, "),
+        ("budi@example.com ana le", "budi@example.com ana@example.com, "),
     ])
-    mutating func pickingAGuestReplacesOnlyTheTextAfterTheLastSeparator(typed: String, completed: String) {
+    mutating func pickingAGuestReplacesOnlyWhatIsBeingTyped(typed: String, completed: String) {
         draft.guestText = typed
         #expect(draft.guestText(completedWith: "ana@example.com") == completed)
     }
 
-    @Test(arguments: [("", ""), ("An", "An"), ("budi@example.com, an", "an"), ("budi@example.com, ", "")])
-    mutating func onlyTheTextAfterTheLastSeparatorIsMatched(typed: String, prefix: String) {
+    @Test(arguments: [
+        ("", ""), ("An", "An"), ("budi@example.com, an", "an"), ("budi@example.com, ", ""),
+        ("budi san", "budi san"), ("budi ", "budi"), ("budi@example.com ana le", "ana le"), ("budi@example.com ", ""),
+        ("ana budi@example.com", "ana budi@example.com"),
+    ])
+    mutating func onlyTheTextAfterTheLastFinishedGuestIsMatched(typed: String, prefix: String) {
         draft.guestText = typed
         #expect(draft.guestPrefix == prefix)
     }

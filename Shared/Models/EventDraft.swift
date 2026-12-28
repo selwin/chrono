@@ -32,11 +32,21 @@ struct EventDraft: Equatable, Sendable {
             .filter { seen.insert($0.lowercased()).inserted }
     }
 
-    /// What follows the last separator, to match against past guests. Can be a full address.
-    var guestPrefix: String { String(guestText[guestPrefixStart...]) }
+    /// The name or address being typed, to match against possible guests. Can be a full address.
+    var guestPrefix: String {
+        guestText[guestPrefixStart...].trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
+    /// Follows the last comma, semicolon or finished address. Other spaces can be part of a name.
     private var guestPrefixStart: String.Index {
-        guestText.lastIndex(where: Self.separatesGuests).map(guestText.index(after:)) ?? guestText.startIndex
+        var start = guestText.startIndex
+        var wordStart = start
+        for index in guestText.indices where Self.separatesGuests(guestText[index]) {
+            let next = guestText.index(after: index)
+            if !guestText[index].isWhitespace || Self.isEmail(String(guestText[wordStart..<index])) { start = next }
+            wordStart = next
+        }
+        return guestText[start...].firstIndex { !$0.isWhitespace } ?? guestText.endIndex
     }
 
     private static func separatesGuests(_ character: Character) -> Bool {
@@ -86,14 +96,29 @@ struct EventDraft: Equatable, Sendable {
 }
 
 extension EventDraft {
-    /// Up to five emails to offer, from every account's contacts that match `guestPrefix`.
-    /// The preferred account's come first, and each group keeps the order it is given.
-    func guestSuggestions(newestFirst: [Contact], preferredAccountKey: String?) -> [String] {
+    struct GuestSuggestion: Equatable {
+        let email: String
+        /// Nil for a past guest, because chrono saves only their email.
+        var name: String?
+        /// Only these can be removed from chrono.
+        let isPastGuest: Bool
+    }
+
+    /// Up to five guests to offer. Past guests, already matched to `guestPrefix`, come before `people`, who are
+    /// matched here. The preferred account's past guests come first, and each group keeps the order it is given.
+    func guestSuggestions(
+        newestFirst: [Contact], preferredAccountKey: String?, people: [AddressBook.Person]
+    ) -> [GuestSuggestion] {
         let preferred = newestFirst.filter { $0.account?.key == preferredAccountKey }
         let others = newestFirst.filter { $0.account?.key != preferredAccountKey }
+        let pastGuests = (preferred + others).map { GuestSuggestion(email: $0.email, isPastGuest: true) }
+        let typed = guestPrefix
+        let matchingPeople = people.filter { $0.matches(typed) }.map {
+            GuestSuggestion(email: $0.email, name: $0.name.isEmpty ? nil : $0.name, isPastGuest: false)
+        }
         // Includes `guestPrefix`, so an address typed in full isn't suggested.
         var seen = Set(guests.map { $0.lowercased() })
-        return Array((preferred + others).map(\.email).filter { seen.insert($0).inserted }.prefix(5))
+        return Array((pastGuests + matchingPeople).filter { seen.insert($0.email).inserted }.prefix(5))
     }
 
     /// The guest text once `email` replaces `guestPrefix`, ready for another one.
@@ -135,7 +160,7 @@ extension EventDraft {
         Self.guests(in: guestText[..<guestPrefixStart]).filter { !Self.isEmail($0) }
     }
 
-    private static func isEmail(_ text: String) -> Bool {
+    static func isEmail(_ text: String) -> Bool {
         text.wholeMatch(of: /[A-Za-z0-9_%+'\-]+(\.[A-Za-z0-9_%+'\-]+)*@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+/) != nil
     }
 }
