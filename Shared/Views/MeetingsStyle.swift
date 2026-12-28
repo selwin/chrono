@@ -1,0 +1,89 @@
+import SwiftUI
+
+/// A floating panel that blurs the lake behind it.
+private struct Panel: ViewModifier {
+    let cornerRadius: CGFloat
+    /// Of the layer over the blur, from the top left to the bottom right.
+    let whiteOpacity: (from: Double, to: Double)
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content.background {
+            ZStack {
+                if reduceTransparency {
+                    shape.fill(.white)
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                    shape.fill(
+                        LinearGradient(
+                            colors: [.white.opacity(whiteOpacity.from), .white.opacity(whiteOpacity.to)],
+                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+                shape.strokeBorder(contrast == .increased ? Color.heading : .white.opacity(0.7))
+            }
+            .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
+        }
+    }
+}
+
+extension View {
+    func panel(cornerRadius: CGFloat, whiteOpacity: (from: Double, to: Double)) -> some View {
+        modifier(Panel(cornerRadius: cornerRadius, whiteOpacity: whiteOpacity))
+    }
+}
+
+/// Teal text on a pale teal tint, as wide as its label plus equal padding.
+struct TintedButtonStyle: ButtonStyle {
+    var height: CGFloat = 30
+    var cornerRadius: CGFloat = 9
+    var padding: CGFloat = 12
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.lakeTeal)
+            .padding(.horizontal, padding)
+            .frame(height: height)
+            .background(.lakeTealTint, in: .rect(cornerRadius: cornerRadius, style: .continuous))
+            .contentShape(.rect)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
+    }
+}
+
+extension ButtonStyle where Self == TintedButtonStyle {
+    /// The buttons at the bottom of the details card.
+    static var tintedLarge: TintedButtonStyle { TintedButtonStyle(height: 38, cornerRadius: 10, padding: 20) }
+    static var tinted: TintedButtonStyle { TintedButtonStyle() }
+}
+
+/// Copy link and Join as icons, for a row or the Up next card.
+struct LinkIcons: View {
+    let title: String
+    let url: URL
+    let isCopied: Bool
+    let iconSize: CGFloat
+    /// The width of each icon's click area.
+    let width: CGFloat
+    let copy: () -> Void
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        HStack(spacing: 0) {
+            icon(isCopied ? "checkmark" : "link", "\(isCopied ? "Copied" : "Copy") link for \(title)", copy)
+            icon("video", "Join \(title)") { openURL(url) }
+        }
+        .font(.system(size: iconSize))
+        .foregroundStyle(.lakeTeal)
+    }
+
+    private func icon(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).frame(width: width, height: 42).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+}

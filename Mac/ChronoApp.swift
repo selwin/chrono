@@ -45,9 +45,17 @@ struct ChronoApp: App {
 
     var body: some Scene {
         WindowGroup {
-            meetings.frame(minWidth: 520, minHeight: 360)
+            meetings
+                // The title bar adds 52 points, so the smallest window is 960 by 600.
+                .frame(minWidth: 960, minHeight: 548)
+                // The lake has no dark version yet.
+                .preferredColorScheme(.light)
+                // An empty toolbar makes the title bar taller, which moves the window buttons inside the sidebar.
+                .toolbar { ToolbarItem { Color.clear.frame(width: 1, height: 1) }.sharedBackgroundVisibility(.hidden) }
+                .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
-        .defaultSize(width: 600, height: 640)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1000, height: 800)
         .commands {
             CommandGroup(replacing: .newItem) {}
             #if DEBUG

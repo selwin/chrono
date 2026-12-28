@@ -29,20 +29,25 @@ enum SampleMeetings {
         let dina = CalendarEvent.Guest(email: "dina@example.com")
         let ana = CalendarEvent.Guest(email: "ana@example.com", response: .declined)
 
-        let sync = event("Project sync", from: work, day: 1, hour: 10, guests: [budi, dina])
-        sync.meetState = .ready
-        sync.meetURL = meetURL
-        let crit = event("Design crit", from: work, day: 1, hour: 14, guests: [dina])
-        crit.meetState = .pending
-        let interview = event("Interview", from: work, day: 2, hour: 9, guests: [budi])
+        let retro = event("Retro", from: work, day: -1, hour: 23, guests: [budi, dina])
+        let crit = event("Design crit", from: work, day: 0, hour: 9, guests: [budi])
+        // Always up next, whenever the samples are made.
+        crit.start = Date.now.addingTimeInterval(40 * 60)
+        crit.end = crit.start?.addingTimeInterval(1800)
+        let review = event("Year-end review", from: work, day: 2, hour: 10, guests: [dina])
+        let interview = event("Interview", from: work, day: 2, hour: 15, guests: [budi])
+        let vendor = event("Vendor catch-up", from: work, day: 3, hour: 16, guests: [budi, ana])
+        let planning = event("Planning", from: work, day: 4, hour: 11, guests: [budi, dina, ana])
+        let club = event("Book club", from: personal, day: 5, hour: 19, guests: [ana, budi])
+        for event in [retro, crit, vendor, club] {
+            event.meetState = .ready
+            event.meetURL = meetURL
+        }
+        review.meetState = .pending
         interview.meetState = .failed
-        let review = event("Budget review", from: work, day: 3, hour: 16, guests: [budi, ana])
-        review.state = .cancelled
-        let club = event("Book club", from: personal, day: 4, hour: 19, guests: [ana, budi])
-        club.meetState = .ready
-        club.meetURL = meetURL
+        vendor.state = .cancelled
 
-        for event in [sync, crit, interview, review, club] { context.insert(event) }
+        for event in [retro, crit, review, interview, vendor, planning, club] { context.insert(event) }
         try context.save()
     }
 

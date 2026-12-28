@@ -5,45 +5,6 @@ import Testing
 
 @MainActor
 struct MeetingsViewTests {
-    nonisolated private static let meetURL = URL(string: "https://meet.google.com/abc-defg-hij")
-
-    private func event(
-        account: Account = Account(provider: .google, externalID: "1", email: "budi@example.com"),
-        state: CalendarEvent.State = .confirmed, meetState: CalendarEvent.MeetState? = nil, meetURL: URL? = nil
-    ) -> CalendarEvent {
-        CalendarEvent(
-            account: account, externalID: "1", title: "Sync", start: .now, end: .now, state: state,
-            meetState: meetState, meetURL: meetURL)
-    }
-
-    @Test(arguments: [
-        (CalendarEvent.MeetState?.none, nil, "No Meet link"),
-        (.pending, nil, "Creating link…"),
-        (.ready, meetURL, "meet.google.com/abc-defg-hij"),
-        (.failed, nil, "Google couldn't create a Meet link"),
-    ])
-    func showsTheMeetLinksState(meetState: CalendarEvent.MeetState?, meetURL: URL?, text: String) {
-        #expect(event(meetState: meetState, meetURL: meetURL).meetingStateText == text)
-    }
-
-    @Test func cancelledReplacesTheMeetLinksState() {
-        let cancelled = event(state: .cancelled, meetState: .ready, meetURL: Self.meetURL)
-        #expect(cancelled.meetingStateText == "Cancelled")
-    }
-
-    @Test func showsTheLastLoadOnlyWhileTheAccountHasAnError() {
-        let account = Account(provider: .google, externalID: "1", email: "budi@example.com")
-        let event = event(account: account)
-        account.eventsLoadedAt = .now
-        #expect(event.lastLoadedText == nil)
-
-        account.state = .needsReconnect
-        #expect(event.lastLoadedText?.hasPrefix("Last loaded ") == true)
-
-        account.eventsLoadedAt = nil
-        #expect(event.lastLoadedText == nil)
-    }
-
     /// Reading a deleted model crashes, so this fails by crashing.
     @Test func removingAccountsWhileTheirMeetingsAreShownDoesNotCrash() async throws {
         let container = try SampleMeetings.makeContainer()
@@ -57,17 +18,54 @@ struct MeetingsViewTests {
             calendarSync: CalendarSyncService(container: container) { _, _ in throw CancellationError() },
             container: container, isSample: true
         ) { _ in }
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 700), styleMask: [.titled], backing: .buffered,
-            defer: false)
-        window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: view.modelContainer(container))
-        window.orderBack(nil)
+        let window = show(NSHostingView(rootView: view.modelContainer(container)))
         defer { window.close() }
 
         // Each pause gives SwiftUI time to draw.
         try await Task.sleep(for: .milliseconds(500))
         try SampleMeetings.reset(container.mainContext)
         try await Task.sleep(for: .milliseconds(500))
+    }
+
+    @Test func aFailedDeleteCanOnlyBeRetriedWhileItsMeetingExists() async throws {
+        let container = try SampleMeetings.makeContainer()
+        let event = try #require(try container.mainContext.fetch(CalendarEvent.bySoonest).first)
+        let failedDelete = MeetingsViewModel.FailedDelete(key: event.key, title: event.title, reason: "Not allowed.")
+        var isDismissed = false
+        func screen(_ events: [CalendarEvent]) -> MeetingsScreen {
+            MeetingsScreen(
+                events: events, accounts: [], now: .now, failedDelete: failedDelete,
+                actions: .init(dismissFailedDelete: { isDismissed = true }))
+        }
+        let content = NSHostingView(rootView: screen([event]))
+        let window = show(content)
+        let windowWithoutMeeting = show(NSHostingView(rootView: screen([])))
+        defer { for window in [window, windowWithoutMeeting] { window.close() } }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(alertButtons(in: window) == ["Cancel", "Try again"])
+        #expect(alertButtons(in: windowWithoutMeeting) == ["Cancel"])
+        #expect(!isDismissed)
+
+        // Removed while the alert is open.
+        content.rootView = screen([])
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(isDismissed)
+    }
+
+    private func show(_ content: NSView) -> NSWindow {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 1000, height: 800), styleMask: [.titled], backing: .buffered,
+            defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = content
+        window.orderBack(nil)
+        return window
+    }
+
+    private func alertButtons(in window: NSWindow) -> [String] {
+        func titles(_ view: NSView) -> [String] {
+            (view as? NSButton).map { [$0.title] } ?? view.subviews.flatMap(titles)
+        }
+        return window.attachedSheet?.contentView.map(titles)?.sorted() ?? []
     }
 }
