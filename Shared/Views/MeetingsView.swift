@@ -3,6 +3,7 @@ import SwiftUI
 
 struct MeetingsView: View {
     let auth: GoogleAuth
+    let addressBook: AddressBook
     let viewModel: MeetingsViewModel
     let newMeeting: NewMeetingViewModel
     let calendarSync: CalendarSyncService
@@ -48,10 +49,10 @@ struct MeetingsView: View {
             await calendarSync.syncRepeatedly()
         }
         .sheet(isPresented: $showsNewMeeting) {
-            NewMeetingView(viewModel: newMeeting).modelContainer(container)
+            NewMeetingView(viewModel: newMeeting, addressBook: addressBook).modelContainer(container)
         }
         .sheet(isPresented: $showsAccounts) {
-            AccountsSheet(auth: auth).modelContainer(container)
+            AccountsSheet(auth: auth, addressBook: addressBook).modelContainer(container)
         }
         .confirmationDialog(
             "Delete “\(confirmingDelete?.title ?? "")”?",
@@ -114,11 +115,12 @@ struct MeetingsView: View {
 
 private struct AccountsSheet: View {
     let auth: GoogleAuth
+    let addressBook: AddressBook
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            AccountsView(auth: auth)
+            AccountsView(auth: auth, addressBook: addressBook)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") { dismiss() }

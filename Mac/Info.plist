@@ -26,5 +26,7 @@
 	<string>$(GOOGLE_CLIENT_SECRET)</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.productivity</string>
+	<key>NSContactsUsageDescription</key>
+	<string>chrono suggests people from your contacts when you add guests to a meeting.</string>
 </dict>
 </plist>

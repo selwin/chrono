@@ -107,7 +107,7 @@ A small, native, open source Mac app that creates Google Calendar meetings with 
 **Goal**: Invite people you haven't invited through chrono, by name or address.
 **Success Criteria**: Typing a name from Apple Contacts offers that person's addresses. Without permission, Stage 6 works as before.
 **Tests**: Matching by name and by address; a full name with a space; a person with several addresses; someone who is also a past guest is offered once; no permission gives past guests only.
-**Status**: Not Started
+**Status**: In Progress (all steps built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
@@ -124,8 +124,8 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 |---|---|---|
 | `Account` | SwiftData model: a unique key, `provider` (only Google so far), email, last sign-in time, `state`, `errorCode` and `errorDescription`. Stage 2 adds its `events` and when they were last loaded | Through `AccountService` |
 | `CalendarEvent` | SwiftData model: one event as Google last reported it, with a unique key, its account, title, times, guests, `state` and Meet link | Through `CalendarSyncService` |
-| `Contact` | SwiftData model: someone an account has invited, with a unique key, the account, email, and when they were first and last invited. Email is the only detail about the person for now | Through `NewMeetingViewModel` |
-| `AddressBook` *(Stage 7)* | Asks for access to Apple Contacts and reads names and email addresses. Returns plain structs, never `Contact`s | Matching with made-up people; access by hand |
+| `Contact` | SwiftData model: someone an account has invited, with a unique key, the account, email, and when they were first and last invited. Email is the only detail about the person for now, even for someone picked from Apple Contacts | Through `NewMeetingViewModel` |
+| `AddressBook` | Asks for access to Apple Contacts and reads names and email addresses. Returns plain structs, never `Contact`s | Matching with made-up people; access by hand |
 | `AccountService` | Saves, lists and removes accounts of every provider, and records each one's `state` | A real database file under a throwaway name |
 | `GoogleAuth` | The accounts screen's actions (connect, reconnect, remove) and its one error message; also checks accounts and supplies access tokens | Unit tests with a stand-in for Google, then by hand |
 | `AccountKeychain` | Keeps each account's sign-in tokens | The real Keychain, under a throwaway name |
@@ -279,17 +279,18 @@ GET /calendar/v3/calendars/primary/events
 - **Saved only when a meeting is created**, by `NewMeetingViewModel` in the same save as the meeting. A sync never adds contacts, or it would bring back a removed one. So chrono doesn't suggest guests from before Stage 6, from another Mac or added in Google Calendar.
 - The key is the account's key plus the lowercased email, so inviting someone again finds their contact. Update it rather than inserting another, which would reset `createdAt`. A cascade rule on `Account.contacts` removes them with the account.
 - **Suggestions come from every account**, each address once. People the sending account has invited come first. The full address is always shown before it is picked.
-- **The × on a suggestion removes that address from every account.** It doesn't ask first, because inviting the person again brings it back. If removing fails, the address stays and the form says so.
-- Only the text after the last separator is matched, against the start of each email. Emails are saved in lowercase, so lowercase the typed text too. Offer up to five, most recently invited first within each group, and leave out addresses already in the field.
+- **The × on a past guest removes that address from every account.** It doesn't ask first, because inviting the person again brings it back. Someone who is also in Apple Contacts is still suggested from there, without the ×. If removing fails, the address stays and the form says so.
+- What is being typed is matched against the start of each email. Stage 7 below says where it starts. Emails are saved in lowercase, so lowercase the typed text too. Offer up to five, most recently invited first within each group, and leave out addresses already in the field.
 - **The database does the matching**, with SwiftData's `starts(with:)`. It reads every row instead of using the index on `Contact.email`, but contacts are few and it is easier to read than a range.
-- Plain functions on `EventDraft` find the unfinished address, and order and limit the matches. The view reads contacts with `@Query` and shows them with SwiftUI's `textInputSuggestions`, so no new view model is needed.
+- Plain functions on `EventDraft` find the unfinished guest, and order and limit the matches. The view reads contacts with `@Query` and shows them with SwiftUI's `textInputSuggestions`, so no new view model is needed.
 - Picking one replaces the unfinished address and adds a comma. SwiftUI replaces the field's whole text, so each suggestion carries the earlier addresses too.
 - An unfinished address isn't called invalid until a separator follows it or you leave the field. Create stays disabled meanwhile.
 
 **Apple Contacts (Stage 7)**
 - **Asked for only when you click the button**, never by opening the form. macOS asks once; after a refusal, only System Settings can change it.
 - Read when the form opens and kept in memory. Nothing is copied into SwiftData; a person becomes a `Contact` only once invited.
-- Match the start of any word in the name, or of the address. chrono searches the loaded list itself, because Apple's search by email is documented only for whole addresses.
+- **Past guests come first.** People from Apple Contacts only fill the places left of the five, and someone who matches as both is offered once, as a past guest.
+- Match the start of any word in the name, or of the address. With several typed words, each must start a word of the name. Case and accents don't matter. chrono searches the loaded list itself, because Apple's search by email is documented only for whole addresses.
 - **Names contain spaces**, which the Guests field treats as separators. So match everything typed since the last comma, semicolon or complete address, and replace all of it when one is picked. Otherwise "budi san" would leave "budi" behind.
 - Needs `NSContactsUsageDescription` in `Info.plist`. Turning on App Sandbox or the hardened runtime would also need the address book entitlement.
 - The Contacts framework is on iPhone too, so `AddressBook` can live in `Shared`.

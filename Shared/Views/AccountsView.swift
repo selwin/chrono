@@ -3,6 +3,7 @@ import SwiftUI
 
 struct AccountsView: View {
     let auth: GoogleAuth
+    let addressBook: AddressBook
     @Query(sort: \Account.email) private var accounts: [Account]
     @State private var removing: Account?
 
@@ -94,6 +95,52 @@ struct AccountsView: View {
             } footer: {
                 Button("Connect Another Google Account", action: connect).padding(.top, 8)
             }
+            Section("Guest suggestions") { ContactsAccess(addressBook: addressBook) }
+        }
+    }
+}
+
+private struct ContactsAccess: View {
+    let addressBook: AddressBook
+    @State private var access: AddressBook.Access
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(addressBook: AddressBook) {
+        self.addressBook = addressBook
+        _access = State(initialValue: addressBook.access)
+    }
+
+    var body: some View {
+        HStack {
+            Label {
+                VStack(alignment: .leading) {
+                    Text("Apple Contacts")
+                    Text(accessText).font(.callout).foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "person.2")
+            }
+            Spacer()
+            if access == .notAsked {
+                Button("Allow Access") {
+                    Task {
+                        await addressBook.requestAccess()
+                        access = addressBook.access
+                    }
+                }
+                .accessibilityLabel("Allow access to Apple Contacts")
+            }
+        }
+        .padding(.vertical, 4)
+        // It may have been changed in System Settings meanwhile.
+        .onChange(of: scenePhase) { access = addressBook.access }
+    }
+
+    private var accessText: String {
+        switch access {
+        case .notAsked: "Also suggest people you haven't invited yet."
+        case .allowed: "Suggested after your past guests."
+        case .refused: "To suggest them too, allow chrono in System Settings > Privacy & Security > Contacts."
         }
     }
 }

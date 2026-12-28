@@ -103,6 +103,28 @@ extension GoogleTests {
             #expect(try contacts().map(\.email) == ["ana@example.com", "budi@example.com"])
         }
 
+        @Test func invitingSomeoneFromAppleContactsMakesThemAPastGuest() async throws {
+            addAccount("1", "a@example.com")
+            let people = [AddressBook.Person(name: "Budi Santoso", email: "budi@example.com")]
+            func suggestions(for typed: String) throws -> [EventDraft.GuestSuggestion] {
+                viewModel.draft.guestText = typed
+                let matches = try container.mainContext.fetch(
+                    Contact.descriptor(emailStartingWith: viewModel.draft.guestPrefix))
+                return viewModel.draft.guestSuggestions(
+                    newestFirst: matches, preferredAccountKey: nil, people: people)
+            }
+
+            let suggestion = try #require(try suggestions(for: "budi san").first)
+            #expect(!suggestion.isPastGuest)
+            viewModel.draft.guestText = viewModel.draft.guestText(completedWith: suggestion.email)
+            #expect(try contacts().isEmpty)
+
+            CalendarEndpoint.install(.event())
+            try await create()
+            #expect(try contacts().map(\.key) == ["google:1:budi@example.com"])
+            #expect(try suggestions(for: "budi") == [.init(email: "budi@example.com", isPastGuest: true)])
+        }
+
         @Test func invitingSomeoneAgainKeepsOneContactPerAccount() async throws {
             let account = addAccount("1", "a@example.com")
             let other = addAccount("2", "b@example.com")
