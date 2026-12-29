@@ -248,4 +248,41 @@ struct EventDraftTests {
         #expect(draft.endTimeChoices.first?.time == clock(0))
         #expect(draft.endTimeChoices.first?.minutes == 600)
     }
+
+    @Test mutating func theFooterSaysWhatToFixOrWhatCreateDoes() {
+        func note() -> String? { draft.footerNote(draft.errors(now: now)) }
+        #expect(note() == "Emails 1 guest")
+        draft.guestText = "budi@example.com, ana@example.com"
+        #expect(note() == "Emails 2 guests")
+        draft.guestText = "budi@example.com, an"
+        #expect(note() == "Finish adding the guest")
+        draft.guestText = "budi, "
+        #expect(note() == "Fix the guest's address")
+        draft.guestText = ""
+        #expect(note() == "Sends no emails")
+
+        draft.endTime = clock(13)
+        #expect(note() == "Choose a later end")
+        draft.endTime = clock(15)
+        draft.moveStart(day: draft.day, time: clock(9))
+        #expect(note() == "Choose another time")
+
+        draft.time = nil
+        #expect(note() == nil)
+    }
+
+    @Test mutating func theTimeZoneTextFollowsTheChosenDay() throws {
+        #expect(draft.timeZoneText(now: now) == "GMT+8")
+
+        draft.timeZone = try #require(TimeZone(identifier: "Europe/Lisbon"))
+        #expect(draft.timeZoneText(now: now) == "GMT+0")
+        draft.day = DateComponents(year: 2027, month: 7, day: 1)
+        #expect(draft.timeZoneText(now: now) == "GMT+1")
+    }
+
+    @Test mutating func onlyAnotherYearIsShown() throws {
+        #expect(try #require(draft.startDayText(now: now)).contains("2026") == false)
+        draft.day = DateComponents(year: 2027, month: 3, day: 28)
+        #expect(try #require(draft.startDayText(now: now)).contains("2027"))
+    }
 }

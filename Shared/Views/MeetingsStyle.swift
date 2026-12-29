@@ -34,19 +34,21 @@ extension View {
     }
 }
 
-/// Pine text on a pale pine tint, as wide as its label plus equal padding.
+/// By default pine text on a pale pine tint, as wide as its label plus equal padding.
 struct TintedButtonStyle: ButtonStyle {
     var height: CGFloat = 30
     var cornerRadius: CGFloat = 9
     var padding: CGFloat = 12
+    var color = Color.pine
+    var fill = Color.pineTint
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(.pine)
+            .foregroundStyle(color)
             .padding(.horizontal, padding)
             .frame(height: height)
-            .background(.pineTint, in: .rect(cornerRadius: cornerRadius, style: .continuous))
+            .background(fill, in: .rect(cornerRadius: cornerRadius, style: .continuous))
             .contentShape(.rect)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
     }
@@ -56,6 +58,11 @@ extension ButtonStyle where Self == TintedButtonStyle {
     /// The buttons at the bottom of the details card.
     static var tintedLarge: TintedButtonStyle { TintedButtonStyle(height: 38, cornerRadius: 10, padding: 20) }
     static var tinted: TintedButtonStyle { TintedButtonStyle() }
+    /// The buttons at the bottom of the new meeting form.
+    static var formPrimary: TintedButtonStyle { TintedButtonStyle(height: 36, cornerRadius: 10, padding: 16) }
+    static func formSecondary(_ color: Color = .ink) -> TintedButtonStyle {
+        TintedButtonStyle(height: 36, cornerRadius: 10, padding: 16, color: color, fill: .grayFill)
+    }
 }
 
 /// Copy link and Join as icons, for a row or the Up next card.

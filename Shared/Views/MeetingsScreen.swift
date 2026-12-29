@@ -4,6 +4,8 @@ import SwiftUI
 struct MeetingsScreen: View {
     struct Actions {
         var create: () -> Void = {}
+        /// Called when a meeting is chosen, because its details take the form's place.
+        var closeForm: () -> Void = {}
         var reconnect: (Account) -> Void = { _ in }
         var delete: (CalendarEvent) -> Void = { _ in }
         var dismissFailedDelete: () -> Void = {}
@@ -19,6 +21,8 @@ struct MeetingsScreen: View {
     /// Samples can't create meetings, so nobody is emailed by accident.
     var isSample = false
     var actions = Actions()
+    /// Shown instead of the selected meeting's details.
+    var newMeetingForm: NewMeetingView?
     @State var selectedKey: String?
     @State var confirmingDelete: CalendarEvent?
     @State var copiedKey: String?
@@ -34,11 +38,13 @@ struct MeetingsScreen: View {
                 list: list,
                 problem: SyncProblem(accounts: accounts, failedKeys: failedSyncKeys, now: now, timeZone: timeZone),
                 now: now, deletingKeys: deletingKeys, copiedKey: copiedKey, isSample: isSample,
-                selectedKey: $selectedKey, copy: copy, actions: actions
+                isFormShown: newMeetingForm != nil, selectedKey: $selectedKey, copy: copy, actions: actions
             )
             .frame(width: 400)
             .padding(.vertical, 10)
-            if let selected {
+            if let newMeetingForm {
+                newMeetingForm.padding(.vertical, 16)
+            } else if let selected {
                 MeetingDetails(
                     event: selected, isDeleting: deletingKeys.contains(selected.key),
                     isCopied: copiedKey == selected.key, copy: { copy(selected) },

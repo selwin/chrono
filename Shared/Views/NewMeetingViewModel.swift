@@ -144,7 +144,7 @@ final class NewMeetingViewModel {
             startNewDraft()
             onCreate(accountKey)
         } catch {
-            // Try Again finds the event and saves it then.
+            // Try again finds the event and saves it then.
             state = .unconfirmed
             errorMessage =
                 "The meeting is in Google Calendar, but chrono couldn't save it here. "
@@ -157,7 +157,7 @@ final class NewMeetingViewModel {
         errorMessage =
             newState == .unconfirmed
             ? "chrono couldn't confirm that the meeting was created. \(reason) "
-                + "Try Again looks for it first, so guests aren't invited twice."
+                + "Try again looks for it first, so guests aren't invited twice."
             : "Couldn't create the meeting. \(reason)"
     }
 

@@ -8,6 +8,7 @@ struct MeetingsSidebar: View {
     let deletingKeys: Set<String>
     let copiedKey: String?
     let isSample: Bool
+    let isFormShown: Bool
     @Binding var selectedKey: String?
     let copy: (CalendarEvent) -> Void
     let actions: MeetingsScreen.Actions
@@ -77,7 +78,9 @@ struct MeetingsSidebar: View {
 
     private var meetings: some View {
         DayList(
-            list: list, deletingKeys: deletingKeys, copiedKey: copiedKey, selectedKey: selectedKey,
+            list: list, deletingKeys: deletingKeys, copiedKey: copiedKey,
+            // The form is shown instead of the selected meeting.
+            selectedKey: isFormShown ? nil : selectedKey,
             revealCount: revealCount, copy: copy, select: select
         )
         .background {
@@ -85,7 +88,8 @@ struct MeetingsSidebar: View {
             // It is behind the list because hiding the ring on the list also hides it on the list's buttons.
             Color.clear.focusable().focused($isListFocused).focusEffectDisabled().accessibilityHidden(true)
         }
-        .onAppear { isListFocused = true }
+        // Not while the form is open, or a list that appears after the first sync would interrupt typing.
+        .onChange(of: isFormShown, initial: true) { if !isFormShown { isListFocused = true } }
         .onMoveCommand { direction in
             switch direction {
             case .up: moveSelection(by: -1)
@@ -103,6 +107,7 @@ struct MeetingsSidebar: View {
 
     private func select(_ event: CalendarEvent) {
         selectedKey = event.key
+        actions.closeForm()
         isListFocused = true
     }
 
