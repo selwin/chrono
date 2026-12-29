@@ -10,8 +10,6 @@ struct MeetingsView: View {
     let calendarSync: CalendarSyncService
     /// Samples can't create meetings, so nobody is emailed by accident.
     var isSample = false
-    /// Each platform supplies its own.
-    let copy: (URL) -> Void
     @Environment(\.modelContext) private var context
     @Environment(\.openSettings) private var openSettings
     @Query(CalendarEvent.bySoonest) private var events: [CalendarEvent]
@@ -30,7 +28,6 @@ struct MeetingsView: View {
                 isSample: isSample,
                 actions: MeetingsScreen.Actions(
                     create: { showsNewMeeting = true }, closeForm: closeForm,
-                    copy: { event in if let url = event.joinURL { copy(url) } },
                     reconnect: reconnect, delete: delete, dismissFailedDelete: viewModel.dismissFailedDelete),
                 newMeetingForm: showsNewMeeting
                     ? NewMeetingView(viewModel: newMeeting, addressBook: addressBook, close: closeForm) : nil)

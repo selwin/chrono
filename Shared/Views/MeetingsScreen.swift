@@ -6,7 +6,6 @@ struct MeetingsScreen: View {
         var create: () -> Void = {}
         /// Called when a meeting is chosen, because its details take the form's place.
         var closeForm: () -> Void = {}
-        var copy: (CalendarEvent) -> Void = { _ in }
         var reconnect: (Account) -> Void = { _ in }
         var delete: (CalendarEvent) -> Void = { _ in }
         var dismissFailedDelete: () -> Void = {}
@@ -39,7 +38,7 @@ struct MeetingsScreen: View {
                 list: list,
                 problem: SyncProblem(accounts: accounts, failedKeys: failedSyncKeys, now: now, timeZone: timeZone),
                 now: now, deletingKeys: deletingKeys, copiedKey: copiedKey, isSample: isSample,
-                isFormShown: newMeetingForm != nil, selectedKey: $selectedKey, actions: sidebarActions
+                isFormShown: newMeetingForm != nil, selectedKey: $selectedKey, copy: copy, actions: actions
             )
             .frame(width: 400)
             .padding(.vertical, 10)
@@ -111,12 +110,6 @@ struct MeetingsScreen: View {
     /// The meeting to try again. Nil once it is removed or cancelled.
     private var failedEvent: CalendarEvent? { events.first { $0.key == failedDelete?.key && $0.canDelete } }
 
-    private var sidebarActions: Actions {
-        var actions = actions
-        actions.copy = copy
-        return actions
-    }
-
     /// Anchored to the right, so the sun and pier stay visible at every size.
     private var lake: some View {
         GeometryReader { proxy in
@@ -128,7 +121,8 @@ struct MeetingsScreen: View {
     }
 
     private func copy(_ event: CalendarEvent) {
-        actions.copy(event)
+        guard let url = event.joinURL else { return }
+        Clipboard.copy(url)
         copiedKey = event.key
         copyCount += 1
         AccessibilityNotification.Announcement("Copied").post()

@@ -16,8 +16,7 @@ struct MeetingsViewTests {
             viewModel: MeetingsViewModel(container: container) { _, _ in throw CancellationError() },
             newMeeting: NewMeetingViewModel(container: container) { _, _ in throw CancellationError() },
             calendarSync: CalendarSyncService(container: container) { _, _ in throw CancellationError() },
-            isSample: true
-        ) { _ in }
+            isSample: true)
         let window = show(NSHostingView(rootView: view.modelContainer(container)))
         defer { window.close() }
 
