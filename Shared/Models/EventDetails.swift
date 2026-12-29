@@ -11,13 +11,19 @@ struct EventDetails: Equatable, Sendable {
 }
 
 extension EventDraft {
-    /// Applies changed title details. When a detail disappears, clears it only if the draft still holds the
-    /// previous parsed value.
+    /// Applies changed title details. When a detail disappears, clears it only if the user hasn't changed it.
     mutating func apply(_ new: EventDetails, replacing old: EventDetails) {
+        let before = self
         update(\.day, from: old.day, to: new.day)
         update(\.time, from: old.time, to: new.time)
+        // A typed range stays at its times on the clock instead.
+        if isEndPicked, (day, time) != (before.day, before.time) { length = before.elapsedLength }
         let blank = EventDraft()
-        update(\.length, from: old.length, to: new.length, default: blank.length)
+        // Not compared with the old length, because a picked end can be equal to it, and moving the start changes it.
+        if new.length != old.length, new.length != nil || !isEndPicked {
+            length = new.length ?? blank.length
+            isEndPicked = false
+        }
         update(\.timeZone, from: old.timeZone, to: new.timeZone, default: blank.timeZone)
     }
 

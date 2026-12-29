@@ -45,6 +45,16 @@ extension GoogleTests {
             #expect(try JSONSerialization.jsonObject(with: request.body) as? NSDictionary == expected)
         }
 
+        @Test func theChosenEndIsSent() throws {
+            var draft = EventDraft()
+            draft.day = DateComponents(year: 2026, month: 12, day: 31)
+            draft.time = DateComponents(hour: 14, minute: 30)
+            draft.timeZone = try #require(TimeZone(identifier: "Asia/Jakarta"))
+            draft.endDay = DateComponents(year: 2027, month: 1, day: 1)
+            draft.endTime = DateComponents(hour: 9, minute: 5)
+            #expect(CalendarAPI.getEventPayload(draft)?.end.dateTime == "2027-01-01T09:05:00+07:00")
+        }
+
         @Test(arguments: [
             (CalendarEndpoint.Reply.error(400), false, Int?(400)),
             (.failure(.notConnectedToInternet), false, nil),
