@@ -1,13 +1,13 @@
 import Foundation
 
-/// Takes one part at a time out of the sentence, so no word is read twice.
+/// Takes one part at a time out of the prompt, so no word is read twice.
 struct RegexEventParser: EventParser {
-    func parse(_ sentence: String) async throws -> EventParts {
-        var text = sentence
+    func parse(_ prompt: String) async throws -> EventParts {
+        var text = prompt
         var parts = EventParts()
 
         /// Leaves markers, so the words on either side don't become neighbors. As many as there were characters, so
-        /// a place in `text` is the same place in the sentence.
+        /// a place in `text` is the same place in the prompt.
         /// Refused words are taken out too, so no other pattern reads a part of them.
         func take(
             _ patterns: [String], leaving marker: String = Marker.other,
@@ -19,7 +19,7 @@ struct RegexEventParser: EventParser {
                     let place = NSRange(range, in: text)
                     text.replaceSubrange(
                         range, with: String(repeating: isUnderstood ? marker : Marker.refused, count: place.length))
-                    if isUnderstood { return Range(place, in: sentence).map { sentence[$0] } }
+                    if isUnderstood { return Range(place, in: prompt).map { prompt[$0] } }
                 }
             }
             return nil

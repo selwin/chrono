@@ -6,8 +6,30 @@ struct AddressBook: Sendable {
     struct Person: Equatable, Sendable {
         /// Empty if their card has none.
         let name: String
+        /// Empty if their card has none, such as a company's.
+        var givenName = ""
         /// Lowercase, like `Contact.email`.
         let email: String
+    }
+
+    struct People: Sendable {
+        /// In Apple Contacts order.
+        let list: [Person]
+        /// Everyone with a name, by address, because several cards can share one.
+        private let named: [String: [Person]]
+
+        init(_ list: [Person] = []) {
+            self.list = list
+            named = Dictionary(grouping: list.filter { !$0.name.isEmpty }, by: \.email)
+        }
+
+        /// The first match among the cards with this address, or the first card if `search` is nil.
+        /// Without a name if no card has one.
+        func person(withEmail email: String, matching search: SearchText? = nil) -> Person? {
+            let cards = named[email] ?? [Person(name: "", email: email)]
+            guard let search else { return cards.first }
+            return cards.first(where: search.matches)
+        }
     }
 
     enum Access {
@@ -32,11 +54,12 @@ struct AddressBook: Sendable {
 
     /// Everyone with an email address. Empty without access, or if Contacts can't be read.
     /// Concurrent, because reading waits for the whole list.
-    @concurrent func loadPeople() async -> [Person] {
+    @concurrent func loadPeople() async -> People {
         // Reading without having asked could make macOS ask.
-        guard access == .allowed else { return [] }
+        guard access == .allowed else { return People() }
         let request = CNContactFetchRequest(keysToFetch: [
-            CNContactFormatter.descriptorForRequiredKeys(for: .fullName), CNContactEmailAddressesKey as CNKeyDescriptor,
+            CNContactFormatter.descriptorForRequiredKeys(for: .fullName), CNContactGivenNameKey as CNKeyDescriptor,
+            CNContactEmailAddressesKey as CNKeyDescriptor,
         ])
         request.sortOrder = .userDefault
         var people: [Person] = []
@@ -45,9 +68,9 @@ struct AddressBook: Sendable {
                 people += Self.people(from: contact)
             }
         } catch {
-            return []
+            return People()
         }
-        return people
+        return People(people)
     }
 
     /// Leaves out addresses the Guests field would refuse.
@@ -56,23 +79,33 @@ struct AddressBook: Sendable {
         return contact.emailAddresses
             .map { ($0.value as String).trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
             .filter(EventDraft.isEmail)
-            .map { Person(name: name, email: $0) }
+            .map { Person(name: name, givenName: contact.givenName, email: $0) }
     }
 }
 
-extension AddressBook.Person {
-    /// Whether the email starts with `typed`, or each typed word starts a word of the name.
-    func matches(_ typed: String) -> Bool {
-        let typedWords = Self.words(in: typed)
-        guard !typedWords.isEmpty else { return false }
-        if email.hasPrefix(typed.lowercased()) { return true }
-        let nameWords = Self.words(in: name)
-        return typedWords.allSatisfy { typedWord in nameWords.contains { $0.hasPrefix(typedWord) } }
-    }
+extension AddressBook {
+    /// What is being typed, split into words once because it is compared with everyone.
+    struct SearchText {
+        private let emailStart: String
+        private let words: [Substring]
 
-    /// Without case or accents, so "jose" finds "José".
-    private static func words(in text: String) -> [Substring] {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-            .split { $0.isWhitespace || $0 == "-" }
+        init(_ typed: String) {
+            emailStart = typed.lowercased()
+            words = Self.words(in: typed)
+        }
+
+        /// Whether the email starts with the text, or each typed word starts a word of the name.
+        func matches(_ person: Person) -> Bool {
+            guard !words.isEmpty else { return false }
+            if person.email.hasPrefix(emailStart) { return true }
+            let nameWords = Self.words(in: person.name)
+            return words.allSatisfy { word in nameWords.contains { $0.hasPrefix(word) } }
+        }
+
+        /// Without case or accents, so "jose" finds "José".
+        private static func words(in text: String) -> [Substring] {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+                .split { $0.isWhitespace || $0 == "-" }
+        }
     }
 }

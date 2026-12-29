@@ -20,6 +20,7 @@ final class Account {
     /// When `events` last loaded in full.
     var eventsLoadedAt: Date?
     @Relationship(deleteRule: .cascade, inverse: \Contact.account) var contacts: [Contact] = []
+    @Relationship(deleteRule: .cascade, inverse: \PastInvite.account) var pastInvites: [PastInvite] = []
 
     init(provider: Provider, externalID: String, email: String) {
         key = Self.key(provider, externalID)

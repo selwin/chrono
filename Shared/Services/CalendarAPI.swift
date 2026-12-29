@@ -133,7 +133,7 @@ extension CalendarAPI {
         guard let start = draft.start, let end = draft.end else { return nil }
         return EventPayload(
             id: draft.eventID,
-            summary: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
+            summary: draft.trimmedTitle,
             start: .init(start, in: draft.timeZone),
             end: .init(end, in: draft.timeZone),
             attendees: draft.guests.map(EventPayload.Attendee.init),

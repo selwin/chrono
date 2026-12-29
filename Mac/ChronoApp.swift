@@ -23,6 +23,8 @@ struct ChronoApp: App {
         } catch {
             fatalError("Couldn't open chrono's database: \(error)")
         }
+        // Not worth stopping for. It is tried again after the next meeting.
+        try? container.mainContext.deletePastInvites(before: PastInvite.oldestKept())
         // Renaming this service would lose every saved account's sign-in.
         let keychain = AccountKeychain(service: "com.selwin.chrono.account")
         let accountService = AccountService(container: container, keychain: keychain)

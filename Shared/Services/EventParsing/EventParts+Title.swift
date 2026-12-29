@@ -1,9 +1,9 @@
 import Foundation
 
 extension EventParts {
-    /// The sentence without the words that filled in `details`, and without the joining words this leaves behind.
-    /// Only for parts that `findParts` returned for the same sentence.
-    func title(from sentence: String, filling details: EventDetails) -> String {
+    /// The prompt without the words that filled in `details`, and without the joining words this leaves behind.
+    /// Only for parts that `findParts` returned for the same prompt.
+    func title(from prompt: String, filling details: EventDetails) -> String {
         // Words that filled in nothing stay, such as the 12 in "party tonight at 12".
         let taken = [
             (words: details.day == nil ? nil : day, marker: Marker.other),
@@ -13,7 +13,7 @@ extension EventParts {
         ].compactMap { part in part.words.map { (range: $0.startIndex..<$0.endIndex, marker: part.marker) } }
 
         var text = ""
-        var rest = Self.withoutAddresses(sentence)[...]
+        var rest = Self.withoutAddresses(prompt)[...]
         for (range, marker) in taken.sorted(by: { $0.range.lowerBound < $1.range.lowerBound })
         where range.lowerBound >= rest.startIndex {
             text += rest[..<range.lowerBound] + marker
@@ -24,7 +24,7 @@ extension EventParts {
         // Such as the "?" of "tomorrow at 14?".
         if text.allSatisfy(\.isPunctuation) { return "" }
         text = text.prefix(1).uppercased() + text.dropFirst()
-        for address in sentence.matches(of: Self.address) {
+        for address in prompt.matches(of: Self.address) {
             guard let marker = text.range(of: Self.removedAddress) else { break }
             text.replaceSubrange(marker, with: address.output)
         }

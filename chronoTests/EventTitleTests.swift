@@ -1,14 +1,14 @@
 import Foundation
 import Testing
 
-/// What is left of a sentence for the title. Typed in Jakarta on Saturday, 26 December 2026.
+/// What is left of a prompt for the title. Typed in Jakarta on Saturday, 26 December 2026.
 struct EventTitleTests {
-    private func title(of sentence: String) async throws -> String {
+    private func title(of prompt: String) async throws -> String {
         let resolver = DateResolver(
             now: try Date("2026-12-26T10:00:00+07:00", strategy: .iso8601),
             localTimeZone: try #require(TimeZone(identifier: "Asia/Jakarta")))
-        let parts = try await RegexEventParser().findParts(in: sentence)
-        return parts.title(from: sentence, filling: resolver.resolve(parts))
+        let parts = try await RegexEventParser().findParts(in: prompt)
+        return parts.title(from: prompt, filling: resolver.resolve(parts))
     }
 
     @Test(arguments: [
@@ -27,8 +27,8 @@ struct EventTitleTests {
         ("tomorrow at 14?", ""),
         ("", ""),
     ])
-    func leavesOutWhatFilledInTheOtherFields(sentence: String, expected: String) async throws {
-        #expect(try await title(of: sentence) == expected)
+    func leavesOutWhatFilledInTheOtherFields(prompt: String, expected: String) async throws {
+        #expect(try await title(of: prompt) == expected)
     }
 
     @Test(arguments: [
@@ -40,8 +40,8 @@ struct EventTitleTests {
         ("review friday 3 people at 3", "Review 3 people"),
         ("10-11 people at lunch, 10-11", "10-11 people at lunch"),
     ])
-    func takesOutTheRightOneOfARepeatedWord(sentence: String, expected: String) async throws {
-        #expect(try await title(of: sentence) == expected)
+    func takesOutTheRightOneOfARepeatedWord(prompt: String, expected: String) async throws {
+        #expect(try await title(of: prompt) == expected)
     }
 
     @Test(arguments: [
@@ -53,7 +53,7 @@ struct EventTitleTests {
         ("sync mon.9am@example.com mon 9am", "Sync mon.9am@example.com"),
         ("budi@example.com and Ana <ana@example.com> friday", "budi@example.com and Ana <ana@example.com>"),
     ])
-    func keepsEverythingElse(sentence: String, expected: String) async throws {
-        #expect(try await title(of: sentence) == expected)
+    func keepsEverythingElse(prompt: String, expected: String) async throws {
+        #expect(try await title(of: prompt) == expected)
     }
 }

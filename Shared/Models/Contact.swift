@@ -4,7 +4,7 @@ import SwiftData
 /// An email address this account has invited.
 @Model
 final class Contact {
-    /// For looking up one address in every account. Suggestions read every row, because they match only its start.
+    /// For looking up one address in every account. Suggestions read every row, because they also match names.
     #Index<Contact>([\.email])
 
     /// The account's key plus `email`, so inviting someone again updates their contact.
@@ -28,14 +28,5 @@ final class Contact {
 extension Contact {
     static func key(_ account: Account, _ email: String) -> String {
         "\(account.key):\(email.lowercased())"
-    }
-
-    /// Contacts whose email starts with `typed`, most recently invited first. None if it is empty.
-    /// Has no limit, because the sender's contacts are moved to the front afterwards.
-    static func descriptor(emailStartingWith typed: String) -> FetchDescriptor<Contact> {
-        let start = typed.lowercased()
-        return FetchDescriptor(
-            predicate: #Predicate { !start.isEmpty && $0.email.starts(with: start) },
-            sortBy: [SortDescriptor(\.lastInvitedAt, order: .reverse)])
     }
 }
