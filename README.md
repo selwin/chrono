@@ -59,7 +59,7 @@ chrono talks to Google directly, with no server in between. Google Calendar is t
 ### Creating a meeting
 
 - One request creates the event, asks for a Meet link and emails the guests. Nothing is sent until you click Create or press ⌘Return.
-- **No duplicates**: a draft keeps one event ID. If Google may already have the meeting, such as after a timeout, the draft is locked, and Try Again looks for that ID before sending it again.
+- **No duplicates**: a draft keeps one event ID. If Google may already have the meeting, such as after a timeout, the draft is locked, and **Try again** looks for that ID before sending it again.
 - Google makes the Meet link after it replies, so chrono asks again after 1, 2, 4 and 8 seconds. Later refreshes pick up a slower one.
 - Closing the form keeps the draft, until chrono quits.
 

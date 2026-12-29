@@ -2,17 +2,20 @@ import Foundation
 
 /// How the form shows a draft.
 extension EventDraft {
-    var startDayText: String? { day.flatMap(Self.dayText) }
     var startTimeText: String? { time.map(calendar.timeText) }
-    var endDayText: String? { endDay.flatMap(Self.dayText) }
     var endTimeText: String? { endTime.map(calendar.timeText) }
 
-    private static func dayText(_ day: DateComponents) -> String? {
+    func startDayText(now: Date = .now) -> String? { day.flatMap { dayText($0, now: now) } }
+    func endDayText(now: Date = .now) -> String? { endDay.flatMap { dayText($0, now: now) } }
+
+    /// Such as "Tue, 29 Dec", or "28 Mar 2027" in another year, because the field has no room for both.
+    private func dayText(_ day: DateComponents, now: Date) -> String? {
+        let isThisYear = day.year == self.calendar.component(.year, from: now)
+        let style = Date.FormatStyle(timeZone: .gmt).day().month(.abbreviated)
         // In GMT, because midnight doesn't exist on every day in every time zone.
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        return calendar.date(from: day)?
-            .formatted(Date.FormatStyle(timeZone: .gmt).weekday(.abbreviated).day().month(.abbreviated).year())
+        return calendar.date(from: day)?.formatted(isThisYear ? style.weekday(.abbreviated) : style.year())
     }
 
     /// What is wrong with the start or end. A missing one isn't, because the form may not be finished.
@@ -22,6 +25,28 @@ extension EventDraft {
         if errors.contains(.endsBeforeStart) { return "The end time must be after the start time." }
         if errors.contains(.missingEnd) { return endTimeText.map(skippedText) }
         return nil
+    }
+
+    /// What Create will do, or what to fix first. Nil while a field is still empty, which the form already shows.
+    func footerNote(_ errors: Set<Error>) -> String? {
+        guard errors.isDisjoint(with: [.missingTitle, .missingDay, .missingTime]) else { return nil }
+        if errors.contains(.endsBeforeStart) { return "Choose a later end" }
+        if !errors.isDisjoint(with: [.startsInPast, .missingStart, .missingEnd]) { return "Choose another time" }
+        if errors.contains(.invalidGuests) {
+            return invalidFinishedGuests.isEmpty ? "Finish adding the guest" : "Fix the guest's address"
+        }
+        switch guests.count {
+        case 0: return "Sends no emails"
+        case 1: return "Emails 1 guest"
+        default: return "Emails \(guests.count) guests"
+        }
+    }
+
+    /// Such as "GMT+7", on the chosen day because clock changes move it.
+    func timeZoneText(now: Date = .now) -> String {
+        let date = start ?? day.flatMap(calendar.date(from:)) ?? now
+        return date.formatted(
+            Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: timeZone).timeZone(.localizedGMT(.short)))
     }
 
     private func skippedText(_ time: String) -> String {

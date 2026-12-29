@@ -82,8 +82,7 @@ struct ChronoApp: App {
             if showsSampleData {
                 MeetingsView(
                     auth: auth, addressBook: addressBook, viewModel: meetingsViewModel, newMeeting: newMeeting,
-                    calendarSync: calendarSync, container: container,
-                    isSample: true, copy: Clipboard.copy
+                    calendarSync: calendarSync, isSample: true, copy: Clipboard.copy
                 )
                 .modelContainer(sampleContainer)
             } else {
@@ -97,8 +96,7 @@ struct ChronoApp: App {
     private var realMeetings: some View {
         MeetingsView(
             auth: auth, addressBook: addressBook, viewModel: meetingsViewModel, newMeeting: newMeeting,
-            calendarSync: calendarSync, container: container,
-            copy: Clipboard.copy
+            calendarSync: calendarSync, copy: Clipboard.copy
         )
         .modelContainer(container)
         .task {

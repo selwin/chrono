@@ -15,10 +15,12 @@
         private let container: ModelContainer
         private let accounts: [Account]
         private let events: [CalendarEvent]
+        private let newMeeting: NewMeetingViewModel?
         private static let timeZone = TimeZone(identifier: "Asia/Jakarta")!
         private static let now = date(day: 28, hour: 8, minute: 20)
 
-        init(_ state: State) {
+        /// Shows the new meeting form when there is a draft. Its days count from the real today.
+        init(_ state: State, draft: EventDraft? = nil) {
             self.state = state
             do {
                 container = try ModelContainer(
@@ -36,6 +38,12 @@
             events = state == .empty ? [] : Self.events(selwin: selwin, studio: studio, in: state)
             for event in events { container.mainContext.insert(event) }
             if state == .signedOut { studio.state = .needsReconnect }
+            newMeeting = draft.map { [container] draft in
+                // Without a token, nothing is sent to Google.
+                let viewModel = NewMeetingViewModel(container: container) { _, _ in throw CancellationError() }
+                viewModel.draft = draft
+                return viewModel
+            }
         }
 
         var body: some View {
@@ -50,6 +58,9 @@
                             key: $0.key, title: $0.title,
                             reason: "Google Calendar didn’t respond. Check your connection and try again.")
                     } : nil,
+                newMeetingForm: newMeeting.map {
+                    NewMeetingView(viewModel: $0, addressBook: AddressBook()) {}
+                },
                 selectedKey: selected?.key,
                 confirmingDelete: state == .confirmDelete ? selected : nil,
                 copiedKey: state == .copied ? selected?.key : nil
@@ -148,4 +159,17 @@
     #Preview("Couldn't refresh") { MeetingsPreview(.refreshFailed) }
     #Preview("Empty") { MeetingsPreview(.empty) }
     #Preview("Copied") { MeetingsPreview(.copied) }
+    #Preview("New meeting") { MeetingsPreview(.normal, draft: EventDraft()) }
+    #Preview("New meeting, filled in") {
+        var draft = EventDraft()
+        draft.sentence = "Design sync tomorrow at 14"
+        draft.guestText = "budi@example.com, rani@example.com, "
+        return MeetingsPreview(.normal, draft: draft)
+    }
+    #Preview("New meeting, problems") {
+        var draft = EventDraft()
+        draft.sentence = "Design sync 1 jan 2020 at 14"
+        draft.guestText = "budi@example, "
+        return MeetingsPreview(.normal, draft: draft)
+    }
 #endif

@@ -96,7 +96,7 @@ extension GoogleTests {
             #expect(viewModel.state == .unconfirmed)
             #expect(try contacts().isEmpty)
 
-            // Try Again finds the meeting.
+            // Try again finds the meeting.
             try await create()
             #expect(CalendarEndpoint.methods == ["POST", "POST", "GET"])
             #expect(try contacts().map(\.key) == ["google:1:ana@example.com", "google:1:budi@example.com"])

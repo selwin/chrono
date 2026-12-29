@@ -21,6 +21,9 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 - **Guests are never read from the sentence.** Ignore the highlighted name in the pictures. "Design sync with Budi tomorrow at 14" gives the title "Design sync with Budi", and an email address stays in the title too. The placeholder is "Design sync tomorrow at 14".
 - **Meetings last 60 minutes** when no length is given, not 30.
 - **The × on a past guest stays**, because it already works. It looks like the one in `5-forget-a-guest.md`.
+- **Cancel, not Close**, while the draft can be edited. It still keeps the draft. Once the meeting is sent, the button says Close, because it can't stop the request.
+- **The guest field has no plus icon.**
+- **The footer doesn't list missing fields**, such as "Add a title, date and time". Its other notes stay.
 - **Buttons are 36 points high**, as in the pictures and HTML. The text says 38.
 
 ## Stage 9: Start and end
@@ -52,13 +55,13 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 - `11-time-already-passed.jpg`, for where errors go
 - `17-no-account.jpg`
 
-**Status**: In Progress (the sentence and title of 10.2 are built in the current form, ahead of the card, and not yet smoke tested)
+**Status**: In Progress (the card, sentence, title and footer are built, and not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 10.1 Card | The card replaces the sheet, in the place of the details card. Add its colors, rows and no-account card. The current pickers and guest field move in unchanged | Press ⌘N, type, close and reopen: the draft is still there. Click a meeting while the form is open: its details show, and the draft is kept. |
-| 10.2 Sentence and title | Built: a sentence field, and a separate Title field that guests see and that keeps an edit made by hand. Left: the box's look, and the same rule for the other fields, which replaces "the latest change wins" | Type "Design sync tomorrow at 14", then change the title by hand and keep typing in the sentence: your title stays. |
-| 10.3 Footer | The note about what Create will do or what is missing, and ⌘↩ from any field | Fill in one field at a time: the note names only what is still missing. |
+| 10.1 Card | Built: the card replaces the sheet, in the place of the details card, with its colors and rows. The current pickers and guest field moved in unchanged. Left: the no-account card | Press ⌘N, type, close and reopen: the draft is still there. Click a meeting while the form is open: its details show, and the draft is kept. |
+| 10.2 Sentence and title | Built: a sentence box, and a separate Title field that guests see and that keeps an edit made by hand. Left: the same rule for the other fields, which replaces "the latest change wins" | Type "Design sync tomorrow at 14", then change the title by hand and keep typing in the sentence: your title stays. |
+| 10.3 Footer | Built: the note about what Create will do or what to fix, and ⌘↩ from any field | Fill in every field: the note says how many guests get an email. Choose a time that has passed: it says to choose another. |
 
 - **The title is worked out outside the parser**, by taking the words it returned out of the sentence, at the places where it found them. So "Phase 3 review at 3" keeps its first 3. Joining words go too, but only beside a removed part, so "On call handover" keeps its first word.
 - **The no-account card** also shows when every account is signed out. Its button opens Settings, where sign-in shows its progress. An unconfirmed draft always keeps the form.

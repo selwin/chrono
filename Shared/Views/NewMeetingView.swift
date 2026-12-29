@@ -1,62 +1,112 @@
 import SwiftData
 import SwiftUI
 
+/// The card for writing a meeting, in the place of the details card.
 struct NewMeetingView: View {
     @Bindable var viewModel: NewMeetingViewModel
     let addressBook: AddressBook
+    let close: () -> Void
     @Query(sort: \Account.email) private var accounts: [Account]
-    @Environment(\.dismiss) private var dismiss
     @State private var people: [AddressBook.Person] = []
 
     var body: some View {
         let errors = viewModel.draft.errors()
         let accountKey = viewModel.sender(from: accounts)?.key
-        NavigationStack {
+        VStack(alignment: .leading, spacing: 0) {
             MeetingForm(
                 draft: $viewModel.draft,
                 accountKey: Binding(get: { accountKey }, set: { viewModel.pickedAccountKey = $0 }),
-                accounts: accounts, people: people, errors: errors, errorMessage: viewModel.errorMessage
+                accounts: accounts, people: people, errors: errors
             )
             .disabled(viewModel.state != .editing)
-            .navigationTitle("New Meeting")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-                if viewModel.state == .unconfirmed {
-                    ToolbarItem(placement: .destructiveAction) {
-                        Button("Discard Draft", role: .destructive) { viewModel.discardDraft() }
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        Task { await viewModel.create(from: accountKey) }
-                    } label: {
-                        if viewModel.state == .creating {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            HStack(spacing: 6) {
-                                Text(createTitle)
-                                Text("⌘↩").opacity(0.6)
-                            }
-                        }
-                    }
-                    .accessibilityLabel(viewModel.state == .creating ? "Creating" : createTitle)
-                    // Plain Return in a text field would send the invite by accident.
-                    .keyboardShortcut(.return, modifiers: .command)
-                    // The start may pass before an unconfirmed meeting is settled.
-                    .disabled(viewModel.state == .creating || viewModel.state == .editing && !errors.isEmpty)
-                }
-            }
+            .opacity(viewModel.state == .editing ? 1 : 0.55)
+            if let errorMessage = viewModel.errorMessage { notice(errorMessage) }
+            footer(accountKey: accountKey, errors: errors)
         }
-        .frame(minWidth: 460, minHeight: 440)
+        .padding(.horizontal, 20)
+        .padding(.top, 16)
+        .padding(.bottom, 18)
+        .frame(width: 400)
+        .panel(cornerRadius: 20, whiteOpacity: (0.93, 0.86))
+        // Otherwise Tab goes from the title to the list of meetings, which is beside it.
+        .focusSection()
         // A new draft means this one was created or discarded, even if the form was reopened meanwhile.
-        .onChange(of: viewModel.draft.id) { dismiss() }
+        .onChange(of: viewModel.draft.id) { close() }
         .task { people = await addressBook.loadPeople() }
         .task(id: viewModel.draft.sentence) { await viewModel.fillFromSentence() }
     }
 
-    private var createTitle: String { viewModel.state == .unconfirmed ? "Try Again" : "Create" }
+    private func notice(_ text: String) -> some View {
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.noticeText)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.noticeBackground, in: .rect(cornerRadius: 11, style: .continuous))
+            .padding(.top, 18)
+    }
+
+    private func footer(accountKey: String?, errors: Set<EventDraft.Error>) -> some View {
+        HStack(spacing: 8) {
+            // The message above already explains an unconfirmed meeting.
+            if viewModel.state != .unconfirmed, let note = viewModel.draft.footerNote(errors) {
+                Text(note)
+                    .font(.callout)
+                    .foregroundStyle(.heading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Group {
+                // Once it is sent, this only hides the form, so "Cancel" would promise too much.
+                Button(viewModel.state == .editing ? "Cancel" : "Close", action: close)
+                    .buttonStyle(.formSecondary())
+                    .keyboardShortcut(.cancelAction)
+                if viewModel.state == .unconfirmed {
+                    Button("Discard draft", role: .destructive) { viewModel.discardDraft() }
+                        .buttonStyle(.formSecondary(.destructive))
+                }
+                createButton(accountKey: accountKey, errors: errors)
+            }
+            .font(.body.weight(.medium))
+            .fixedSize()
+        }
+        .padding(.top, 20)
+    }
+
+    private func createButton(accountKey: String?, errors: Set<EventDraft.Error>) -> some View {
+        Button {
+            Task { await viewModel.create(from: accountKey) }
+        } label: {
+            HStack(spacing: 7) {
+                switch viewModel.state {
+                case .editing:
+                    Text("Create")
+                    Text("⌘↩").fontWeight(.regular).opacity(0.8)
+                case .creating:
+                    ProgressView().controlSize(.small)
+                    Text("Creating…")
+                case .unconfirmed:
+                    Text("Try again")
+                }
+            }
+        }
+        .buttonStyle(.formPrimary)
+        .accessibilityLabel(createLabel)
+        // Plain Return in a text field would send the invite by accident.
+        .keyboardShortcut(.return, modifiers: .command)
+        // The start may pass before an unconfirmed meeting is settled.
+        .disabled(viewModel.state == .creating || viewModel.state == .editing && !errors.isEmpty)
+    }
+
+    private var createLabel: String {
+        switch viewModel.state {
+        case .editing: "Create"
+        case .creating: "Creating"
+        case .unconfirmed: "Try again"
+        }
+    }
 }
 
 private struct MeetingForm: View {
@@ -65,71 +115,46 @@ private struct MeetingForm: View {
     let accounts: [Account]
     let people: [AddressBook.Person]
     let errors: Set<EventDraft.Error>
-    let errorMessage: String?
     @FocusState private var isEditingSentence: Bool
     @FocusState private var isEditingTitle: Bool
     @FocusState private var isEditingGuests: Bool
     @State private var removalFailed = false
 
+    /// The width of the time zone and the length, so that the fields beside them line up.
+    private static let trailingWidth: CGFloat = 74
+
     var body: some View {
         // While an address is being typed, the suggestions help more than an error.
         let invalidGuests = isEditingGuests ? draft.invalidFinishedGuests : draft.invalidGuests
-        Form {
-            Section {
-                Picker("From", selection: $accountKey) {
-                    if accountKey == nil { Text("No connected account").tag(String?.none) }
-                    ForEach(accounts) { account in
-                        Text(account.state == .needsReconnect ? "\(account.email) (needs reconnecting)" : account.email)
-                            .tag(Optional(account.key))
-                    }
-                }
-                // Grows with the text, but Return doesn't add a line.
-                TextField(
-                    "Describe the meeting", text: $draft.sentence, prompt: Text("Design sync tomorrow at 14"),
-                    axis: .vertical
-                )
-                .labelsHidden()
-                .focused($isEditingSentence)
-                TextField("Title", text: title, prompt: Text("Shown in the invitation"))
+        VStack(alignment: .leading, spacing: 8) {
+            senderRow
+            sentenceBox.padding(.bottom, 6)
+            FormRow("Title") {
+                TextField("Title", text: title, prompt: Text("Shown in the invitation").foregroundStyle(.secondaryInk))
                     .focused($isEditingTitle)
                     .onChange(of: isEditingTitle) { if !isEditingTitle { draft.restoreTitleIfCleared() } }
+                    .fieldBackground(focus: $isEditingTitle)
+            }
+            startRow
+            endRow
+            if let text = draft.timeErrorText(errors) { ProblemText(text) }
+            FormRow("Guests") {
                 GuestsField(
                     draft: $draft, accountKey: accountKey, people: people, isEditing: $isEditingGuests,
                     removalFailed: $removalFailed
                 )
                 .onChange(of: draft.guestText) { removalFailed = false }
-            } footer: {
-                if removalFailed {
-                    ErrorText("Couldn't remove this suggestion.")
-                } else if !invalidGuests.isEmpty {
-                    ErrorText("Not an email address: \(invalidGuests.joined(separator: ", "))")
-                }
+                .fieldBackground(focus: $isEditingGuests)
             }
-            Section {
-                startRow
-                endRow
-                Picker("Time zone", selection: $draft.timeZone) {
-                    ForEach(timeZones, id: \.self) { Text($0.displayIdentifier).tag($0) }
-                }
-            } footer: {
-                if let text = draft.timeErrorText(errors) { ErrorText(text) }
-            }
-            Section {
-            } footer: {
-                if let errorMessage {
-                    ErrorText(errorMessage)
-                } else {
-                    Text(
-                        draft.guests.isEmpty
-                            ? "Create adds this to your Google Calendar."
-                            : "Create adds this to your Google Calendar and emails the guests."
-                    )
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
+            if removalFailed {
+                ProblemText("Couldn't remove this suggestion.")
+            } else if !invalidGuests.isEmpty {
+                ProblemText("Not an email address: \(invalidGuests.joined(separator: ", "))")
             }
         }
-        .formStyle(.grouped)
+        .font(.body)
+        .foregroundStyle(.ink)
+        .textFieldStyle(.plain)
         .onAppear {
             // So the user can start typing at once.
             isEditingSentence = true
@@ -141,6 +166,51 @@ private struct MeetingForm: View {
         .environment(\.timeZone, draft.timeZone)
     }
 
+    private var senderRow: some View {
+        HStack(spacing: 5) {
+            Text("From").foregroundStyle(.heading).accessibilityHidden(true)
+            ChoiceMenu(label: "From", text: senderText) {
+                Picker("From", selection: $accountKey) {
+                    if accountKey == nil { Text(senderText).tag(String?.none) }
+                    ForEach(accounts) { Text(name($0)).tag(Optional($0.key)) }
+                }
+            }
+        }
+        .font(.callout)
+        .frame(height: 20)
+    }
+
+    private var senderText: String {
+        accounts.first { $0.key == accountKey }.map(name) ?? "No connected account"
+    }
+
+    private func name(_ account: Account) -> String {
+        account.state == .needsReconnect ? "\(account.email) (needs reconnecting)" : account.email
+    }
+
+    private var sentenceBox: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        // Grows with the text, but Return doesn't add a line.
+        return TextField(
+            "Describe the meeting", text: $draft.sentence,
+            prompt: Text("Design sync tomorrow at 14").foregroundStyle(.secondaryInk), axis: .vertical
+        )
+        // Longer text scrolls, so the buttons stay inside the smallest window.
+        .lineLimit(1...5)
+        .font(.title3)
+        .focused($isEditingSentence)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(minHeight: 46)
+        .background {
+            shape.fill(.white)
+                .stroke(.pine.opacity(isEditingSentence ? 0.62 : 0.24), lineWidth: isEditingSentence ? 2 : 1)
+                .shadow(color: .black.opacity(isEditingSentence ? 0.08 : 0), radius: 6, y: 3)
+        }
+        .contentShape(shape)
+        .onTapGesture { isEditingSentence = true }
+    }
+
     private var title: Binding<String> {
         Binding {
             draft.title
@@ -149,13 +219,10 @@ private struct MeetingForm: View {
         }
     }
 
-    // Not `LabeledContent`, which puts its label at the top of these taller rows.
     private var startRow: some View {
-        HStack {
-            Text("Starts")
-            Spacer()
+        FormRow("Starts") {
             DateField(
-                label: "Start date", text: draft.startDayText,
+                label: "Start date", text: draft.startDayText(),
                 day: startDay, earliest: .now, calendar: draft.calendar)
             TimeField(
                 label: "Start time", text: draft.startTimeText,
@@ -163,6 +230,15 @@ private struct MeetingForm: View {
             ) {
                 DateComponents.quarterHours.map { ($0, nil) }
             }
+            ChoiceMenu(label: "Time zone", text: draft.timeZoneText()) {
+                Picker("Time zone", selection: $draft.timeZone) {
+                    ForEach(timeZones, id: \.self) { Text($0.displayIdentifier).tag($0) }
+                }
+            }
+            .font(.subheadline)
+            .foregroundStyle(.heading)
+            .help(draft.timeZone.displayIdentifier)
+            .frame(width: Self.trailingWidth, alignment: .leading)
         }
     }
 
@@ -183,28 +259,106 @@ private struct MeetingForm: View {
     }
 
     private var endRow: some View {
-        HStack {
-            Text("Ends")
-            Spacer()
-            if draft.start != nil, errors.isDisjoint(with: [.endsBeforeStart, .missingStart, .missingEnd]) {
-                Text(EventDraft.durationText(draft.minutes)).foregroundStyle(.secondary)
+        FormRow("Ends") {
+            Group {
+                DateField(
+                    label: "End date", text: draft.endDayText(), day: $draft.endDay, earliest: draft.start ?? .now,
+                    calendar: draft.calendar)
+                TimeField(
+                    label: "End time", text: draft.endTimeText, time: $draft.endTime,
+                    calendar: draft.calendar
+                ) {
+                    draft.endTimeChoices.map { ($0.time, EventDraft.durationText($0.minutes)) }
+                }
             }
-            DateField(
-                label: "End date", text: draft.endDayText, day: $draft.endDay, earliest: draft.start ?? .now,
-                calendar: draft.calendar)
-            TimeField(
-                label: "End time", text: draft.endTimeText, time: $draft.endTime,
-                calendar: draft.calendar
-            ) {
-                draft.endTimeChoices.map { ($0.time, EventDraft.durationText($0.minutes)) }
-            }
+            .disabled(draft.start == nil)
+            Text(lengthText)
+                .font(.subheadline)
+                .foregroundStyle(.secondaryInk)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: Self.trailingWidth, alignment: .leading)
         }
-        .disabled(draft.start == nil)
+    }
+
+    private var lengthText: String {
+        guard draft.start != nil, errors.isDisjoint(with: [.endsBeforeStart, .missingStart, .missingEnd]) else {
+            return ""
+        }
+        return EventDraft.durationText(draft.minutes)
     }
 
     private var timeZones: [TimeZone] {
         Set(TimeZone.knownTimeZoneIdentifiers + [draft.timeZone.identifier]).sorted()
             .compactMap(TimeZone.init(identifier:))
+    }
+}
+
+/// A label, and fields that start at the same position in every row.
+private struct FormRow<Content: View>: View {
+    private let label: String
+    private let content: Content
+
+    init(_ label: String, @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.content = content()
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            // Hidden because each field has its own label.
+            Text(label).font(.callout).foregroundStyle(.heading).accessibilityHidden(true)
+                .frame(width: 50, alignment: .leading)
+            content
+        }
+        .frame(height: 34)
+    }
+}
+
+/// Unlike `.plain`, doesn't fade a disabled button, because a locked form already fades as a whole.
+private struct FieldButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+extension ButtonStyle where Self == FieldButtonStyle {
+    fileprivate static var field: FieldButtonStyle { FieldButtonStyle() }
+}
+
+/// Plain text and a chevron. Clicking opens the choices.
+private struct ChoiceMenu<Choices: View>: View {
+    let label: String
+    let text: String
+    @ViewBuilder let choices: Choices
+
+    var body: some View {
+        Menu {
+            choices.pickerStyle(.inline).labelsHidden()
+        } label: {
+            HStack(spacing: 3) {
+                Text(text).monospacedDigit().lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(.secondaryInk)
+            }
+            .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.field)
+        .accessibilityLabel(label)
+        .accessibilityValue(text)
+    }
+}
+
+extension View {
+    /// The gray box of a text field. Clicking its padding also starts editing.
+    fileprivate func fieldBackground(focus: FocusState<Bool>.Binding) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        return padding(.horizontal, 11)
+            .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34)
+            .background { shape.fill(.grayFill).stroke(.pine.opacity(focus.wrappedValue ? 0.62 : 0), lineWidth: 2) }
+            .contentShape(shape)
+            .onTapGesture { focus.wrappedValue = true }
     }
 }
 
@@ -234,7 +388,7 @@ private struct GuestsField: View {
         let liveMatches = matches.filter { $0.modelContext != nil }
         let suggestions = draft.guestSuggestions(
             newestFirst: liveMatches, preferredAccountKey: accountKey, people: people)
-        TextField("Guests", text: $draft.guestText, prompt: Text("Email addresses, separated by commas"))
+        TextField("Guests", text: $draft.guestText, prompt: Text("Name or email").foregroundStyle(.secondaryInk))
             .focused(isEditing)
             .textInputSuggestions(suggestions, id: \.email) { suggestion in
                 HStack {
@@ -275,7 +429,7 @@ private struct DateField: View {
     let calendar: Calendar
 
     var body: some View {
-        PickerField(label: label, prompt: "Date", text: text, width: 150) { close in
+        PickerField(label: label, prompt: "Date", text: text) { close in
             // The calendar edits a date, but the draft keeps only its day.
             let selection = Binding {
                 day.flatMap(calendar.date(from:)) ?? earliest
@@ -316,30 +470,31 @@ private struct PickerField<Choices: View>: View {
     let label: String
     let prompt: String
     let text: String?
-    let width: CGFloat
+    /// Nil fills the space that is left.
+    var width: CGFloat?
     @ViewBuilder let choices: (_ close: @escaping () -> Void) -> Choices
     @State private var isChoosing = false
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button {
             isChoosing = true
         } label: {
-            HStack {
+            HStack(spacing: 3) {
                 Text(text ?? prompt)
                     .monospacedDigit()
-                    .foregroundStyle(text == nil ? .secondary : .primary)
+                    .foregroundStyle(text == nil ? .secondaryInk : .ink)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(.secondaryInk)
             }
             .lineLimit(1)
-            .padding(.horizontal, 8)
-            .frame(width: width, height: 28)
-            .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 7, style: .continuous))
+            .padding(.leading, 10)
+            .padding(.trailing, 6)
+            .frame(maxWidth: width ?? .infinity)
+            .frame(height: 34)
+            .background(.grayFill, in: .rect(cornerRadius: 9, style: .continuous))
             .contentShape(.rect)
-            .opacity(isEnabled ? 1 : 0.45)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.field)
         .accessibilityLabel(label)
         .accessibilityValue(text ?? "Not set")
         .popover(isPresented: $isChoosing) {
@@ -428,7 +583,8 @@ private struct TimeChoices: View {
     }
 }
 
-private struct ErrorText: View {
+/// What is wrong with the field above, lined up with it.
+private struct ProblemText: View {
     private let text: String
 
     init(_ text: String) {
@@ -436,8 +592,11 @@ private struct ErrorText: View {
     }
 
     var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle")
-            .foregroundStyle(.orange)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        Text(text)
+            .font(.callout)
+            .foregroundStyle(.problemText)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.leading, 58)
+            .padding(.bottom, 2)
     }
 }

@@ -8,8 +8,6 @@ struct MeetingsView: View {
     let viewModel: MeetingsViewModel
     let newMeeting: NewMeetingViewModel
     let calendarSync: CalendarSyncService
-    /// The real data, even while the list shows samples.
-    let container: ModelContainer
     /// Samples can't create meetings, so nobody is emailed by accident.
     var isSample = false
     /// Each platform supplies its own.
@@ -31,9 +29,11 @@ struct MeetingsView: View {
                 failedSyncKeys: isSample ? [] : calendarSync.failedKeys, failedDelete: viewModel.failedDelete,
                 isSample: isSample,
                 actions: MeetingsScreen.Actions(
-                    create: { showsNewMeeting = true },
+                    create: { showsNewMeeting = true }, closeForm: closeForm,
                     copy: { event in if let url = event.joinURL { copy(url) } },
-                    reconnect: reconnect, delete: delete, dismissFailedDelete: viewModel.dismissFailedDelete))
+                    reconnect: reconnect, delete: delete, dismissFailedDelete: viewModel.dismissFailedDelete),
+                newMeetingForm: showsNewMeeting
+                    ? NewMeetingView(viewModel: newMeeting, addressBook: addressBook, close: closeForm) : nil)
         }
         .navigationTitle("Meetings")
         .task {
@@ -47,9 +47,11 @@ struct MeetingsView: View {
             guard !isSample else { return }
             await calendarSync.syncRepeatedly()
         }
-        .sheet(isPresented: $showsNewMeeting) {
-            NewMeetingView(viewModel: newMeeting, addressBook: addressBook).modelContainer(container)
-        }
+    }
+
+    /// Keeps the draft, which `newMeeting` holds.
+    private func closeForm() {
+        showsNewMeeting = false
     }
 
     /// Opens Settings, which shows the sign-in's progress, Cancel and any error.
