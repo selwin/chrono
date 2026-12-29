@@ -12,10 +12,6 @@ struct MeetingsView: View {
     let container: ModelContainer
     /// Samples can't create meetings, so nobody is emailed by accident.
     var isSample = false
-    /// Each platform supplies its own.
-    let copy: (URL) -> Void
-    /// Opens the link in the app chosen in Settings.
-    let join: (URL) -> Void
     @Environment(\.modelContext) private var context
     @Environment(\.openSettings) private var openSettings
     @Query(CalendarEvent.bySoonest) private var events: [CalendarEvent]
@@ -34,8 +30,6 @@ struct MeetingsView: View {
                 isSample: isSample,
                 actions: MeetingsScreen.Actions(
                     create: { showsNewMeeting = true },
-                    copy: { event in if let url = event.joinURL { copy(url) } },
-                    join: join,
                     reconnect: reconnect, delete: delete, dismissFailedDelete: viewModel.dismissFailedDelete))
         }
         .navigationTitle("Meetings")

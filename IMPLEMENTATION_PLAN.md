@@ -182,7 +182,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 ### Keeping an iPhone app possible
 
 - Use two source folders. `Shared` holds everything by default. `Mac` holds the app's entry point and the browser step of sign-in, the clipboard and `MeetingLinkOpener`, and later the menu bar. Only `Mac` may import AppKit; check this at the end of each stage.
-- Build screens from parts that work on both: `NavigationStack`, lists, forms and sheets. Open links with SwiftUI's `openURL`, except for Join, which each platform supplies because the Mac lets you choose the app. Two exceptions exist only on the Mac: `textInputSuggestions` on the Guests field, so an iPhone app needs its own list there, and `openSettings`, so it needs its own way to open the accounts screen.
+- Build screens from parts that work on both: `NavigationStack`, lists, forms and sheets. Open links with SwiftUI's `openURL`, except for Join, because the Mac lets you choose the app. Views call `MeetingLinkOpener` and `Clipboard` directly, so an iPhone app needs its own version of each. Two exceptions exist only on the Mac: `textInputSuggestions` on the Guests field, so an iPhone app needs its own list there, and `openSettings`, so it needs its own way to open the accounts screen.
 - An iPhone app would later need its own app target, its own Google client (type "iOS", with no secret) and a different sign-in redirect, because Google has deprecated the local port method there.
 - Google Calendar holds the meetings, so an iPhone app would show the same list with no syncing to build.
 - Don't add an iPhone target or a shared package until that work starts.

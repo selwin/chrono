@@ -4,8 +4,6 @@ import SwiftUI
 struct AccountsView: View {
     let auth: GoogleAuth
     let addressBook: AddressBook
-    /// Each platform supplies its own.
-    let loadJoinAppChoices: () -> JoinApp.Choices
     @Query(sort: \Account.email) private var accounts: [Account]
     @State private var removing: Account?
 
@@ -96,14 +94,13 @@ struct AccountsView: View {
             } footer: {
                 Button("Connect Another Google Account", action: connect).padding(.top, 8)
             }
-            Section("Video calls") { JoinAppPicker(loadChoices: loadJoinAppChoices) }
+            Section("Video calls") { JoinAppPicker() }
             Section("Guest suggestions") { ContactsAccess(addressBook: addressBook) }
         }
     }
 }
 
 private struct JoinAppPicker: View {
-    let loadChoices: () -> JoinApp.Choices
     /// Nil means the default browser.
     @AppStorage(JoinApp.preferredBundleIDKey) private var preferredBundleID: String?
     @State private var choices = JoinApp.Choices()
@@ -126,8 +123,8 @@ private struct JoinAppPicker: View {
         }
         .padding(.vertical, 4)
         // Apps may have been installed or removed meanwhile, and a closed Settings window keeps its state.
-        .onAppear { choices = loadChoices() }
-        .onChange(of: scenePhase) { if scenePhase == .active { choices = loadChoices() } }
+        .onAppear { choices = MeetingLinkOpener.choices() }
+        .onChange(of: scenePhase) { if scenePhase == .active { choices = MeetingLinkOpener.choices() } }
     }
 
     private var unavailableBundleID: String? {
