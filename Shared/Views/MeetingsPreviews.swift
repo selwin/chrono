@@ -122,7 +122,7 @@
                 events.insert(event("Retro", from: selwin, date(day: 27, hour: 15), guests: guests), at: 0)
             case .manyGuests:
                 sync.title = "Quarterly planning with every regional team"
-                sync.guests += (1...9).map { guest("a.rather.long.address\($0)@example.com", .accepted) }
+                sync.guests += (1...27).map { guest("a.rather.long.address\($0)@example.com", .accepted) }
             case .creatingLink: (review.meetingState, review.meetingURL) = (.pending, nil)
             case .linkFailed: (review.meetingState, review.meetingURL) = (.failed, nil)
             case .noLink: (review.meetingState, review.meetingURL) = (nil, nil)

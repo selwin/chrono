@@ -21,7 +21,7 @@ struct EventDetailsTests {
         draft.apply(EventDetails(), replacing: full)
         #expect(draft.day == nil)
         #expect(draft.time == nil)
-        #expect(draft.minutes == 30)
+        #expect(draft.minutes == 60)
         #expect(draft.timeZone == .current)
     }
 
@@ -29,13 +29,13 @@ struct EventDetailsTests {
         let typed = EventDetails(day: monday, time: nine)
         draft.apply(typed, replacing: EventDetails())
         draft.time = ten
-        draft.minutes = 60
+        draft.endTime = DateComponents(hour: 11, minute: 30)
 
         // Another part of the title changed.
         draft.apply(EventDetails(day: friday, time: nine), replacing: typed)
         #expect(draft.day == friday)
         #expect(draft.time == ten)
-        #expect(draft.minutes == 60)
+        #expect(draft.minutes == 90)
 
         draft.apply(EventDetails(day: friday), replacing: EventDetails(day: friday, time: nine))
         #expect(draft.time == ten)
@@ -65,8 +65,43 @@ struct EventDetailsTests {
         pickedLater.timeZone = losAngeles
         #expect(pickedLater.minutes == minutes)
 
-        // Later that day no hour is skipped, so moving the meeting keeps its usual length.
-        pickedLater.time = ten
-        #expect(pickedLater.minutes == (minutes == 45 ? 45 : 180))
+        // No hour is skipped after that, but moving the meeting doesn't change how long it lasts.
+        pickedLater.moveStart(day: shortDay, time: ten)
+        #expect(pickedLater.minutes == minutes)
+        pickedLater.moveStart(day: DateComponents(year: 2027, month: 3, day: 15), time: nine)
+        #expect(pickedLater.minutes == minutes)
+    }
+
+    /// Even an end that is the same as the typed one, before or after the start moves.
+    @Test(arguments: [EventDraft.Length.range(start: 540, end: 585), .minutes(45)], [false, true])
+    func aPickedEndStaysWhenTheTitleNoLongerHasALength(typed: EventDraft.Length, movesStart: Bool) {
+        var draft = EventDraft()
+        let old = EventDetails(day: monday, time: nine, length: typed)
+        draft.apply(old, replacing: EventDetails())
+        draft.endTime = DateComponents(hour: 9, minute: 45)
+        if movesStart { draft.moveStart(day: monday, time: ten) }
+        draft.apply(EventDetails(day: monday, time: nine), replacing: old)
+        #expect(draft.minutes == 45)
+    }
+
+    @Test mutating func aTypedLengthIsClearedAfterOnlyTheStartMoved() {
+        let old = EventDetails(day: monday, time: nine, length: .range(start: 540, end: 585))
+        draft.apply(old, replacing: EventDetails())
+        draft.moveStart(day: friday, time: nine)
+        #expect(draft.minutes == 45)
+        draft.apply(EventDetails(day: monday, time: nine), replacing: old)
+        #expect(draft.minutes == 60)
+    }
+
+    @Test mutating func aPickedEndMovesWithTheTitlesStart() {
+        let old = EventDetails(day: monday, time: nine)
+        draft.apply(old, replacing: EventDetails())
+        draft.endTime = DateComponents(hour: 9, minute: 45)
+
+        // The time is gone for a moment while it is being retyped.
+        draft.apply(EventDetails(day: friday), replacing: old)
+        draft.apply(EventDetails(day: friday, time: ten), replacing: EventDetails(day: friday))
+        #expect(draft.endDay == friday)
+        #expect(draft.endTime == DateComponents(hour: 10, minute: 45))
     }
 }

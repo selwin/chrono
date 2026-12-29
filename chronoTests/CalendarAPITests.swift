@@ -33,7 +33,7 @@ extension GoogleTests {
                 "id": payload.id,
                 "summary": "Sync",
                 "start": ["dateTime": "2026-12-31T14:30:00+07:00", "timeZone": "Asia/Jakarta"],
-                "end": ["dateTime": "2026-12-31T15:00:00+07:00", "timeZone": "Asia/Jakarta"],
+                "end": ["dateTime": "2026-12-31T15:30:00+07:00", "timeZone": "Asia/Jakarta"],
                 "attendees": [["email": "ana@example.com"]],
                 "extendedProperties": ["private": ["createdBy": "meeting-invite-app"]],
                 "conferenceData": [
@@ -43,6 +43,16 @@ extension GoogleTests {
                 ],
             ]
             #expect(try JSONSerialization.jsonObject(with: request.body) as? NSDictionary == expected)
+        }
+
+        @Test func theChosenEndIsSent() throws {
+            var draft = EventDraft()
+            draft.day = DateComponents(year: 2026, month: 12, day: 31)
+            draft.time = DateComponents(hour: 14, minute: 30)
+            draft.timeZone = try #require(TimeZone(identifier: "Asia/Jakarta"))
+            draft.endDay = DateComponents(year: 2027, month: 1, day: 1)
+            draft.endTime = DateComponents(hour: 9, minute: 5)
+            #expect(CalendarAPI.getEventPayload(draft)?.end.dateTime == "2027-01-01T09:05:00+07:00")
         }
 
         @Test(arguments: [
@@ -160,7 +170,7 @@ extension GoogleTests {
             let payload = try payload(
                 zone: "America/New_York", day: DateComponents(year: 2026, month: 11, day: 1), hour: 1)
             #expect(payload.start.dateTime == "2026-11-01T01:30:00-04:00")
-            #expect(payload.end.dateTime == "2026-11-01T01:00:00-05:00")
+            #expect(payload.end.dateTime == "2026-11-01T01:30:00-05:00")
         }
     }
 }

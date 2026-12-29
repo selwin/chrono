@@ -46,7 +46,7 @@ struct MeetingsScreen: View {
                 )
                 // Otherwise a long guest list stays scrolled when another meeting is selected.
                 .id(selected.key)
-                .padding(.top, 16)
+                .padding(.vertical, 16)
                 .padding(.trailing, 16)
             }
         }
@@ -54,7 +54,7 @@ struct MeetingsScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background { lake }
         .ignoresSafeArea()
-        .tint(.lakeTeal)
+        .tint(.pine)
         // `preferredColorScheme` applies after the first draw, which leaves spinners white in dark mode.
         .environment(\.colorScheme, .light)
         // Kept, or the selection would move on by itself when Up next changes.

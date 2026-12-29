@@ -151,10 +151,101 @@ struct EventDraftTests {
         draft.timeZone = try #require(TimeZone(identifier: "America/New_York"))
         draft.day = DateComponents(year: 2027, month: 3, day: 14)
         draft.time = DateComponents(hour: hour, minute: 30)
-        #expect(draft.errors(now: now) == (isSkipped ? [.skippedTime] : []))
+        #expect(draft.errors(now: now) == (isSkipped ? [.missingStart] : []))
 
         // Only the hour and minute matter, whatever else the components carry.
-        draft.time?.timeZone = draft.timeZone
-        #expect(draft.errors(now: now) == (isSkipped ? [.skippedTime] : []))
+        let timeZone = draft.timeZone
+        draft.time?.timeZone = timeZone
+        #expect(draft.errors(now: now) == (isSkipped ? [.missingStart] : []))
+    }
+
+    private func clock(_ hour: Int, _ minute: Int = 0) -> DateComponents { DateComponents(hour: hour, minute: minute) }
+
+    @Test mutating func movingTheStartKeepsTheLength() {
+        draft.endTime = clock(15, 30)
+        #expect(draft.minutes == 90)
+
+        draft.moveStart(day: draft.day, time: clock(23))
+        #expect(draft.endDay == DateComponents(year: 2026, month: 12, day: 27))
+        #expect(draft.endTime == clock(0, 30))
+
+        draft.moveStart(day: DateComponents(year: 2026, month: 12, day: 31), time: draft.time)
+        #expect(draft.endDay == DateComponents(year: 2027, month: 1, day: 1))
+        #expect(draft.endTime == clock(0, 30))
+        #expect(draft.errors(now: now).isEmpty)
+    }
+
+    /// New York's clocks go from 02:00 to 03:00 on 14 March 2027.
+    @Test(arguments: [(14, 10, 12), (15, 1, 3)])
+    mutating func movingTheStartOffAClockChangeKeepsTheLength(day: Int, startHour: Int, endHour: Int) throws {
+        draft.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        draft.day = DateComponents(year: 2027, month: 3, day: 14)
+        draft.time = clock(1)
+        draft.endTime = clock(4)
+        #expect(draft.minutes == 120)
+
+        draft.moveStart(day: DateComponents(year: 2027, month: 3, day: day), time: clock(startHour))
+        #expect(draft.minutes == 120)
+        #expect(draft.endTime == clock(endHour))
+    }
+
+    @Test mutating func theEndCanBeOnALaterDay() {
+        draft.endDay = DateComponents(year: 2026, month: 12, day: 28)
+        #expect(draft.endTime == clock(15))
+        #expect(draft.end == draft.start?.addingTimeInterval(49 * 60 * 60))
+    }
+
+    @Test mutating func anEndThatIsNotAfterTheStartIsRefusedUntilEitherMoves() {
+        for end in [clock(14), clock(13)] {
+            draft.endTime = end
+            #expect(draft.errors(now: now) == [.endsBeforeStart])
+            #expect(draft.endTime == end)
+        }
+
+        // The end stays, and once it is valid its length is kept again.
+        draft.moveStart(day: draft.day, time: clock(12, 30))
+        #expect(draft.endTime == clock(13))
+        #expect(draft.minutes == 30)
+        draft.moveStart(day: draft.day, time: clock(16))
+        #expect(draft.endTime == clock(16, 30))
+    }
+
+    @Test mutating func thereIsNoEndWithoutAStart() {
+        draft.time = nil
+        draft.endTime = clock(17)
+        #expect(draft.endDay == nil)
+        #expect(draft.endTime == nil)
+
+        draft.time = clock(14)
+        #expect(draft.endTime == clock(15))
+    }
+
+    /// New York's clocks go from 02:00 to 03:00 on 14 March 2027.
+    @Test mutating func anEndSkippedByDaylightSavingIsRefused() throws {
+        draft.timeZone = try #require(TimeZone(identifier: "America/New_York"))
+        draft.day = DateComponents(year: 2027, month: 3, day: 14)
+        draft.time = clock(1, 30)
+        // An hour later the clock shows 03:30, which exists.
+        #expect(draft.endTime == clock(3, 30))
+        #expect(draft.errors(now: now).isEmpty)
+
+        draft.endTime = clock(2, 30)
+        let errors = draft.errors(now: now)
+        #expect(errors == [.missingEnd])
+        #expect(
+            draft.timeErrorText(errors)
+                == "02:30 doesn't exist in New York on this day, because clocks go forward.")
+
+        #expect(draft.endTimeChoices.prefix(3).map(\.time) == [clock(1, 45), clock(3), clock(3, 15)])
+        #expect(draft.endTimeChoices.prefix(3).map(\.minutes) == [15, 30, 45])
+    }
+
+    @Test mutating func endTimesAreOfferedAfterTheStart() {
+        #expect(draft.endTimeChoices.first?.time == clock(14, 15))
+        #expect(draft.endTimeChoices.last?.time == clock(23, 45))
+
+        draft.endDay = DateComponents(year: 2026, month: 12, day: 27)
+        #expect(draft.endTimeChoices.first?.time == clock(0))
+        #expect(draft.endTimeChoices.first?.minutes == 600)
     }
 }

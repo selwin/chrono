@@ -34,7 +34,7 @@ extension View {
     }
 }
 
-/// Teal text on a pale teal tint, as wide as its label plus equal padding.
+/// Pine text on a pale pine tint, as wide as its label plus equal padding.
 struct TintedButtonStyle: ButtonStyle {
     var height: CGFloat = 30
     var cornerRadius: CGFloat = 9
@@ -43,10 +43,10 @@ struct TintedButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(.lakeTeal)
+            .foregroundStyle(.pine)
             .padding(.horizontal, padding)
             .frame(height: height)
-            .background(.lakeTealTint, in: .rect(cornerRadius: cornerRadius, style: .continuous))
+            .background(.pineTint, in: .rect(cornerRadius: cornerRadius, style: .continuous))
             .contentShape(.rect)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
     }
@@ -74,7 +74,7 @@ struct LinkIcons: View {
             icon("video", "Join \(title)") { Task { await MeetingLinkOpener().open(url) } }
         }
         .font(.system(size: iconSize))
-        .foregroundStyle(.lakeTeal)
+        .foregroundStyle(.pine)
     }
 
     private func icon(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {

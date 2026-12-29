@@ -1,23 +1,25 @@
 import Foundation
 
-/// Takes one part at a time out of the title, so no word is read twice.
+/// Takes one part at a time out of the sentence, so no word is read twice.
 struct RegexEventParser: EventParser {
-    func parse(_ title: String) async throws -> EventParts {
-        var text = title
+    func parse(_ sentence: String) async throws -> EventParts {
+        var text = sentence
         var parts = EventParts()
 
-        /// Leaves a marker, so the words on either side don't become neighbors.
+        /// Leaves markers, so the words on either side don't become neighbors. As many as there were characters, so
+        /// a place in `text` is the same place in the sentence.
         /// Refused words are taken out too, so no other pattern reads a part of them.
         func take(
             _ patterns: [String], leaving marker: String = Marker.other,
             if isUnderstood: (String) -> Bool = { _ in true }
-        ) -> String? {
+        ) -> Substring? {
             for pattern in patterns {
                 while let range = text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) {
-                    let words = String(text[range])
-                    let isUnderstood = isUnderstood(words)
-                    text.replaceSubrange(range, with: isUnderstood ? marker : Marker.refused)
-                    if isUnderstood { return words }
+                    let isUnderstood = isUnderstood(String(text[range]))
+                    let place = NSRange(range, in: text)
+                    text.replaceSubrange(
+                        range, with: String(repeating: isUnderstood ? marker : Marker.refused, count: place.length))
+                    if isUnderstood { return Range(place, in: sentence).map { sentence[$0] } }
                 }
             }
             return nil
@@ -26,8 +28,7 @@ struct RegexEventParser: EventParser {
         // The day comes before the time, so the 12 in "jan 12" isn't read as an hour.
         parts.day = take(Pattern.days, leaving: Marker.day)
         // The 2-3 in "2-3 people" isn't a time, and the 3 in "2-3 hours" isn't a length.
-        text = text.replacingOccurrences(
-            of: Pattern.countRange, with: Marker.refused, options: [.regularExpression, .caseInsensitive])
+        while take([Pattern.countRange], leaving: Marker.refused) != nil {}
         parts.duration = take(Pattern.durations, if: DateResolver.isDuration)
         parts.time = take(Pattern.times, leaving: Marker.time, if: DateResolver.isTime)
         parts.timeZone = take(Pattern.timeZones)

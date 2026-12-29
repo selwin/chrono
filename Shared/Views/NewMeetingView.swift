@@ -53,7 +53,7 @@ struct NewMeetingView: View {
         // A new draft means this one was created or discarded, even if the form was reopened meanwhile.
         .onChange(of: viewModel.draft.id) { dismiss() }
         .task { people = await addressBook.loadPeople() }
-        .task(id: viewModel.draft.title) { await viewModel.fillFromTitle() }
+        .task(id: viewModel.draft.sentence) { await viewModel.fillFromSentence() }
     }
 
     private var createTitle: String { viewModel.state == .unconfirmed ? "Try Again" : "Create" }
@@ -66,6 +66,8 @@ private struct MeetingForm: View {
     let people: [AddressBook.Person]
     let errors: Set<EventDraft.Error>
     let errorMessage: String?
+    @FocusState private var isEditingSentence: Bool
+    @FocusState private var isEditingTitle: Bool
     @FocusState private var isEditingGuests: Bool
     @State private var removalFailed = false
 
@@ -81,7 +83,16 @@ private struct MeetingForm: View {
                             .tag(Optional(account.key))
                     }
                 }
-                TextField("Title", text: $draft.title, prompt: Text("Sync tomorrow at 14:00"))
+                // Grows with the text, but Return doesn't add a line.
+                TextField(
+                    "Describe the meeting", text: $draft.sentence, prompt: Text("Design sync tomorrow at 14"),
+                    axis: .vertical
+                )
+                .labelsHidden()
+                .focused($isEditingSentence)
+                TextField("Title", text: title, prompt: Text("Shown in the invitation"))
+                    .focused($isEditingTitle)
+                    .onChange(of: isEditingTitle) { if !isEditingTitle { draft.restoreTitleIfCleared() } }
                 GuestsField(
                     draft: $draft, accountKey: accountKey, people: people, isEditing: $isEditingGuests,
                     removalFailed: $removalFailed
@@ -95,30 +106,13 @@ private struct MeetingForm: View {
                 }
             }
             Section {
-                PickerRow(title: "Day", value: draft.dayText) { close in
-                    DatePicker("Day", selection: daySelection(then: close), displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                        .labelsHidden()
-                        .padding()
-                }
-                PickerRow(title: "Time", value: draft.timeText) { close in
-                    TimeChoices(selected: draft.time, calendar: draft.calendar) {
-                        draft.time = $0
-                        close()
-                    }
-                }
-                Picker("Duration", selection: $draft.minutes) {
-                    ForEach(durations, id: \.self) { Text(EventDraft.durationText($0)).tag($0) }
-                }
+                startRow
+                endRow
                 Picker("Time zone", selection: $draft.timeZone) {
                     ForEach(timeZones, id: \.self) { Text($0.displayIdentifier).tag($0) }
                 }
             } footer: {
-                if errors.contains(.skippedTime) {
-                    ErrorText("Clocks go forward that day and skip this time. Choose another one.")
-                } else if errors.contains(.startsInPast) {
-                    ErrorText("This time has already passed.")
-                }
+                if let text = draft.timeErrorText(errors) { ErrorText(text) }
             }
             Section {
             } footer: {
@@ -136,26 +130,76 @@ private struct MeetingForm: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            // So the user can start typing at once.
+            isEditingSentence = true
+            // The form can be closed while the title is still being edited.
+            draft.restoreTitleIfCleared()
+        }
         // So the pickers show the meeting's day and time, not this device's.
         .environment(\.calendar, draft.calendar)
         .environment(\.timeZone, draft.timeZone)
     }
 
-    private var chosenDay: Date { draft.day.flatMap(draft.calendar.date(from:)) ?? .now }
-
-    /// The calendar edits a date, but the draft keeps only its day.
-    private func daySelection(then close: @escaping () -> Void) -> Binding<Date> {
+    private var title: Binding<String> {
         Binding {
-            chosenDay
+            draft.title
         } set: {
-            draft.day = draft.calendar.dateComponents([.year, .month, .day], from: $0)
-            close()
+            draft.setManualTitle($0)
         }
     }
 
-    /// Always includes the draft's own value, or the picker would show nothing.
-    private var durations: [Int] {
-        Set([15, 30, 45, 60, 90, 120, draft.minutes]).sorted()
+    // Not `LabeledContent`, which puts its label at the top of these taller rows.
+    private var startRow: some View {
+        HStack {
+            Text("Starts")
+            Spacer()
+            DateField(
+                label: "Start date", text: draft.startDayText,
+                day: startDay, earliest: .now, calendar: draft.calendar)
+            TimeField(
+                label: "Start time", text: draft.startTimeText,
+                time: startTime, calendar: draft.calendar
+            ) {
+                DateComponents.quarterHours.map { ($0, nil) }
+            }
+        }
+    }
+
+    private var startDay: Binding<DateComponents?> {
+        Binding {
+            draft.day
+        } set: {
+            draft.moveStart(day: $0, time: draft.time)
+        }
+    }
+
+    private var startTime: Binding<DateComponents?> {
+        Binding {
+            draft.time
+        } set: {
+            draft.moveStart(day: draft.day, time: $0)
+        }
+    }
+
+    private var endRow: some View {
+        HStack {
+            Text("Ends")
+            Spacer()
+            if draft.start != nil, errors.isDisjoint(with: [.endsBeforeStart, .missingStart, .missingEnd]) {
+                Text(EventDraft.durationText(draft.minutes)).foregroundStyle(.secondary)
+            }
+            DateField(
+                label: "End date", text: draft.endDayText, day: $draft.endDay, earliest: draft.start ?? .now,
+                calendar: draft.calendar)
+            TimeField(
+                label: "End time", text: draft.endTimeText, time: $draft.endTime,
+                calendar: draft.calendar
+            ) {
+                draft.endTimeChoices.map { ($0.time, EventDraft.durationText($0.minutes)) }
+            }
+        }
+        .disabled(draft.start == nil)
     }
 
     private var timeZones: [TimeZone] {
@@ -222,36 +266,105 @@ private struct GuestsField: View {
     }
 }
 
-/// Shows the value, or a prompt while there is none. Clicking opens the choices.
-private struct PickerRow<Choices: View>: View {
-    let title: String
-    let value: String?
-    @ViewBuilder let choices: (_ close: @escaping () -> Void) -> Choices
-    @State private var isChoosing = false
+private struct DateField: View {
+    let label: String
+    let text: String?
+    @Binding var day: DateComponents?
+    /// Days before this one can't be picked.
+    let earliest: Date
+    let calendar: Calendar
 
     var body: some View {
-        LabeledContent(title) {
-            Button(value ?? "Choose a \(title)") { isChoosing = true }
-                .accessibilityLabel(value.map { "\(title), \($0)" } ?? "Choose a \(title)")
-                .popover(isPresented: $isChoosing) {
-                    choices { isChoosing = false }
-                }
+        PickerField(label: label, prompt: "Date", text: text, width: 150) { close in
+            // The calendar edits a date, but the draft keeps only its day.
+            let selection = Binding {
+                day.flatMap(calendar.date(from:)) ?? earliest
+            } set: {
+                day = calendar.dateComponents([.year, .month, .day], from: $0)
+                close()
+            }
+            DatePicker(
+                label, selection: selection, in: calendar.startOfDay(for: earliest)..., displayedComponents: .date
+            )
+            .datePickerStyle(.graphical)
+            .labelsHidden()
+            .padding()
+        }
+    }
+}
+
+private struct TimeField: View {
+    let label: String
+    let text: String?
+    @Binding var time: DateComponents?
+    let calendar: Calendar
+    /// Called only when the list opens, because working out the end times on every redraw is wasteful.
+    let choices: () -> [TimeChoices.Choice]
+
+    var body: some View {
+        PickerField(label: label, prompt: "Time", text: text, width: 76) { close in
+            TimeChoices(choices: choices(), selected: time, calendar: calendar) {
+                time = $0
+                close()
+            }
+        }
+    }
+}
+
+/// Shows the value, or a prompt while there is none. Clicking opens the choices.
+private struct PickerField<Choices: View>: View {
+    let label: String
+    let prompt: String
+    let text: String?
+    let width: CGFloat
+    @ViewBuilder let choices: (_ close: @escaping () -> Void) -> Choices
+    @State private var isChoosing = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button {
+            isChoosing = true
+        } label: {
+            HStack {
+                Text(text ?? prompt)
+                    .monospacedDigit()
+                    .foregroundStyle(text == nil ? .secondary : .primary)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.up.chevron.down").imageScale(.small).foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+            .padding(.horizontal, 8)
+            .frame(width: width, height: 28)
+            .background(.quaternary.opacity(0.6), in: .rect(cornerRadius: 7, style: .continuous))
+            .contentShape(.rect)
+            .opacity(isEnabled ? 1 : 0.45)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityValue(text ?? "Not set")
+        .popover(isPresented: $isChoosing) {
+            choices { isChoosing = false }
         }
     }
 }
 
 /// A list for the usual times, and a field for the ones between them.
 private struct TimeChoices: View {
+    /// The length is shown beside an end time.
+    typealias Choice = (time: DateComponents, length: String?)
+
+    let choices: [Choice]
     let selected: DateComponents?
     let calendar: Calendar
     let choose: (DateComponents) -> Void
     @State private var typed: Date
     @State private var hovered: DateComponents?
 
-    private let times = (0..<96).map { DateComponents(hour: $0 / 4, minute: $0 % 4 * 15) }
-
     /// Starts at the next full hour while nothing is selected.
-    init(selected: DateComponents?, calendar: Calendar, choose: @escaping (DateComponents) -> Void) {
+    init(
+        choices: [Choice], selected: DateComponents?, calendar: Calendar, choose: @escaping (DateComponents) -> Void
+    ) {
+        self.choices = choices
         self.selected = selected
         self.calendar = calendar
         self.choose = choose
@@ -274,23 +387,31 @@ private struct TimeChoices: View {
             Divider()
             list
         }
-        .frame(width: 160, height: 280)
+        .frame(width: 190, height: 280)
     }
 
     private var list: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(times, id: \.self) { time in
+                    ForEach(choices, id: \.time) { time, length in
                         Button {
                             choose(time)
                         } label: {
-                            Text(calendar.timeText(time))
-                                .fontWeight(time == selected ? .bold : .regular)
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 5)
-                                .background(.tint.opacity(time == hovered ? 0.2 : 0), in: .rect(cornerRadius: 6))
-                                .contentShape(.rect)
+                            HStack {
+                                Text(calendar.timeText(time))
+                                    .monospacedDigit()
+                                    .fontWeight(time == selected ? .bold : .regular)
+                                if let length {
+                                    Spacer()
+                                    Text(length).foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(.tint.opacity(time == hovered ? 0.2 : 0), in: .rect(cornerRadius: 6))
+                            .contentShape(.rect)
                         }
                         .buttonStyle(.plain)
                         .onHover { hovered = $0 ? time : nil }

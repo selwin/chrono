@@ -8,11 +8,12 @@ struct PhraseTests {
         let title: String
         let day: String?
         let time: String?
-        let minutes: Int
+        /// Nil when it doesn't say, so the form keeps its default.
+        let minutes: Int?
         let timeZone: String
 
         init(
-            _ title: String, day: String? = nil, time: String? = nil, minutes: Int = 30,
+            _ title: String, day: String? = nil, time: String? = nil, minutes: Int? = nil,
             timeZone: String = "Asia/Jakarta"
         ) {
             self.title = title
@@ -74,7 +75,9 @@ struct PhraseTests {
         Phrase("sync friday 9am through noon", day: "2027-01-01", time: "09:00", minutes: 180),
         Phrase("2-hour workshop monday 1pm", day: "2026-12-28", time: "13:00", minutes: 120),
         Phrase("sync for an hour and a half friday 2pm", day: "2027-01-01", time: "14:00", minutes: 90),
-        Phrase("half-hour catch up monday 4pm", day: "2026-12-28", time: "16:00"),
+        Phrase("half-hour catch up monday 4pm", day: "2026-12-28", time: "16:00", minutes: 30),
+        Phrase("sync for half an hour", minutes: 30),
+        Phrase("30-minute call", minutes: 30),
     ]
 
     /// No single day or time is meant, so a guess could be wrong.
@@ -98,20 +101,14 @@ struct PhraseTests {
             now: try Date("2026-12-26T10:00:00+07:00", strategy: .iso8601), localTimeZone: jakarta)
         var draft = EventDraft()
         draft.timeZone = jakarta
-        draft.apply(resolver.resolve(try await parser.findParts(in: phrase.title)), replacing: EventDetails())
+        let details = resolver.resolve(try await parser.findParts(in: phrase.title))
+        draft.apply(details, replacing: EventDetails())
 
         let day = draft.day.map { String(format: "%04d-%02d-%02d", $0.year ?? 0, $0.month ?? 0, $0.day ?? 0) }
         let time = draft.time.map { String(format: "%02d:%02d", $0.hour ?? 0, $0.minute ?? 0) }
         #expect(day == phrase.day)
         #expect(time == phrase.time)
-        #expect(draft.minutes == phrase.minutes)
+        #expect((details.length == nil ? nil : draft.minutes) == phrase.minutes)
         #expect(draft.timeZone.identifier == phrase.timeZone)
-    }
-
-    /// The form's default is 30 minutes too, so the draft can't show whether these were read.
-    @Test(arguments: parsers, ["half-hour catch up", "sync for half an hour", "30-minute call"])
-    func readsALengthThatMatchesTheDefault(parser: any EventParser, title: String) async throws {
-        let parts = try await parser.findParts(in: title)
-        #expect(DateResolver(now: .now, localTimeZone: .gmt).resolve(parts).length == .minutes(30))
     }
 }
