@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a title says about its event. Nil means it doesn't say.
+/// What a sentence says about when its event is. Nil means it doesn't say.
 struct EventDetails: Equatable, Sendable {
     /// Year, month and day.
     var day: DateComponents?
@@ -11,7 +11,7 @@ struct EventDetails: Equatable, Sendable {
 }
 
 extension EventDraft {
-    /// Applies changed title details. When a detail disappears, clears it only if the user hasn't changed it.
+    /// Applies changed details. When a detail disappears, clears it only if the user hasn't changed it.
     mutating func apply(_ new: EventDetails, replacing old: EventDetails) {
         let before = self
         update(\.day, from: old.day, to: new.day)

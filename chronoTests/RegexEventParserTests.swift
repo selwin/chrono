@@ -81,7 +81,7 @@ struct RegexEventParserTests {
         ("offsite 5-7 jan 8 o’clock", "8 o’clock", nil),
     ])
     func findsATimeOnlyWhereItIsClear(
-        title: String, time: String?, timeZone: String?
+        title: String, time: Substring?, timeZone: Substring?
     ) async throws {
         let parts = try await parse(title)
         #expect(parts.time == time)
@@ -95,7 +95,7 @@ struct RegexEventParserTests {
     func findsAWholeRange(separator: String, ends: (String, String)) async throws {
         let range = ends.0 + separator + ends.1
         let parts = try await parse("sync \(range) friday")
-        #expect(parts == EventParts(day: "friday", time: range))
+        #expect(parts == EventParts(day: "friday", time: range[...]))
         #expect(DateResolver.isTime(range))
     }
 
@@ -133,7 +133,7 @@ struct RegexEventParserTests {
         ("Sprint 3 - 5 jan", "5 jan", nil),
     ])
     func findsDaysAndDurationsAsWholeWords(
-        title: String, day: String?, duration: String?
+        title: String, day: Substring?, duration: Substring?
     ) async throws {
         let parts = try await parse(title)
         #expect(parts.day == day)
@@ -143,8 +143,10 @@ struct RegexEventParserTests {
     /// The check shared by all parsers.
     @Test func partOfAWordDoesNotCountAsTyped() {
         let parts = EventParts(day: "mon", time: "9AM", duration: "1h", timeZone: "est")
-        #expect(parts.keepingTypedFields(in: "monthly test of version19am 1h30m") == EventParts())
-        #expect(parts.keepingTypedFields(in: "monthly version19am, Mon 9am (1h) est") == parts)
+        #expect(parts.locatingFields(in: "monthly test of version19am 1h30m") == EventParts())
+        #expect(
+            parts.locatingFields(in: "monthly version19am, Mon 9am (1h) est")
+                == EventParts(day: "Mon", time: "9am", duration: "1h", timeZone: "est"))
     }
 
     @Test(arguments: [
@@ -152,7 +154,7 @@ struct RegexEventParserTests {
         ("Sync Friday@14.00", "Friday", "14.00"), ("Sync tomorrow@7.30pm", "tomorrow", "7.30pm"),
         ("friday 3 sam@example.com", "friday", "3"),
     ])
-    func onlyAnEmailAddressIsSkipped(title: String, day: String, time: String) async throws {
+    func onlyAnEmailAddressIsSkipped(title: String, day: Substring, time: Substring) async throws {
         #expect(try await parse(title) == EventParts(day: day, time: time))
     }
 
