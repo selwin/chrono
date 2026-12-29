@@ -5,6 +5,7 @@ struct MeetingsScreen: View {
     struct Actions {
         var create: () -> Void = {}
         var copy: (CalendarEvent) -> Void = { _ in }
+        var join: (URL) -> Void = { _ in }
         var reconnect: (Account) -> Void = { _ in }
         var delete: (CalendarEvent) -> Void = { _ in }
         var dismissFailedDelete: () -> Void = {}
@@ -42,7 +43,7 @@ struct MeetingsScreen: View {
             if let selected {
                 MeetingDetails(
                     event: selected, isDeleting: deletingKeys.contains(selected.key),
-                    isCopied: copiedKey == selected.key, copy: { copy(selected) },
+                    isCopied: copiedKey == selected.key, copy: { copy(selected) }, join: actions.join,
                     delete: { confirmingDelete = selected }
                 )
                 // Otherwise a long guest list stays scrolled when another meeting is selected.

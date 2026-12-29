@@ -67,12 +67,12 @@ struct LinkIcons: View {
     /// The width of each icon's click area.
     let width: CGFloat
     let copy: () -> Void
-    @Environment(\.openURL) private var openURL
+    let join: (URL) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             icon(isCopied ? "checkmark" : "link", "\(isCopied ? "Copied" : "Copy") link for \(title)", copy)
-            icon("video", "Join \(title)") { openURL(url) }
+            icon("video", "Join \(title)") { join(url) }
         }
         .font(.system(size: iconSize))
         .foregroundStyle(.lakeTeal)

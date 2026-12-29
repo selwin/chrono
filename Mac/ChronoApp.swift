@@ -6,6 +6,7 @@ struct ChronoApp: App {
     private let container: ModelContainer
     private let calendarSync: CalendarSyncService
     private let addressBook = AddressBook()
+    private let linkOpener = MeetingLinkOpener()
     @State private var auth: GoogleAuth
     @State private var meetingsViewModel: MeetingsViewModel
     @State private var newMeeting: NewMeetingViewModel
@@ -68,7 +69,7 @@ struct ChronoApp: App {
             #endif
         }
         Settings {
-            AccountsView(auth: auth, addressBook: addressBook)
+            AccountsView(auth: auth, addressBook: addressBook, loadJoinAppChoices: MeetingLinkOpener.choices)
                 .frame(minWidth: 480, minHeight: 360)
                 // Settings windows can't be resized by default.
                 .windowResizeBehavior(.enabled)
@@ -77,13 +78,17 @@ struct ChronoApp: App {
         .defaultSize(width: 480, height: 360)
     }
 
+    private func join(_ link: URL) {
+        Task { await linkOpener.open(link) }
+    }
+
     @ViewBuilder private var meetings: some View {
         #if DEBUG
             if showsSampleData {
                 MeetingsView(
                     auth: auth, addressBook: addressBook, viewModel: meetingsViewModel, newMeeting: newMeeting,
                     calendarSync: calendarSync, container: container,
-                    isSample: true, copy: Clipboard.copy
+                    isSample: true, copy: Clipboard.copy, join: join
                 )
                 .modelContainer(sampleContainer)
             } else {
@@ -98,7 +103,7 @@ struct ChronoApp: App {
         MeetingsView(
             auth: auth, addressBook: addressBook, viewModel: meetingsViewModel, newMeeting: newMeeting,
             calendarSync: calendarSync, container: container,
-            copy: Clipboard.copy
+            copy: Clipboard.copy, join: join
         )
         .modelContainer(container)
         .task {

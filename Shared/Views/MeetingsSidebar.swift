@@ -18,12 +18,14 @@ struct MeetingsSidebar: View {
         VStack(spacing: 0) {
             titleRow
             if let event = list.upNext {
-                UpNextCard(event: event, now: now, isCopied: copiedKey == event.key) {
-                    actions.copy(event)
-                } select: {
-                    select(event)
-                    revealCount += 1
-                }
+                UpNextCard(
+                    event: event, now: now, isCopied: copiedKey == event.key, copy: { actions.copy(event) },
+                    join: actions.join,
+                    select: {
+                        select(event)
+                        revealCount += 1
+                    }
+                )
                 .padding(.horizontal, 14)
                 .padding(.top, 19)
             }
@@ -76,7 +78,7 @@ struct MeetingsSidebar: View {
     private var meetings: some View {
         DayList(
             list: list, deletingKeys: deletingKeys, copiedKey: copiedKey, selectedKey: selectedKey,
-            revealCount: revealCount, copy: actions.copy, select: select
+            revealCount: revealCount, copy: actions.copy, join: actions.join, select: select
         )
         .background {
             // Takes the arrow keys. The selected row shows where they are, so this needs no focus ring.
@@ -136,6 +138,7 @@ private struct UpNextCard: View {
     let now: Date
     let isCopied: Bool
     let copy: () -> Void
+    let join: (URL) -> Void
     let select: () -> Void
     @Environment(\.timeZone) private var timeZone
 
@@ -162,7 +165,8 @@ private struct UpNextCard: View {
             }
             .buttonStyle(.plain)
             if let url = event.joinURL {
-                LinkIcons(title: event.title, url: url, isCopied: isCopied, iconSize: 16, width: 39, copy: copy)
+                LinkIcons(
+                    title: event.title, url: url, isCopied: isCopied, iconSize: 16, width: 39, copy: copy, join: join)
             }
         }
         .padding(.trailing, 10)
@@ -182,6 +186,7 @@ private struct DayList: View {
     let selectedKey: String?
     let revealCount: Int
     let copy: (CalendarEvent) -> Void
+    let join: (URL) -> Void
     let select: (CalendarEvent) -> Void
 
     /// The list returns to today when this changes.
@@ -222,7 +227,7 @@ private struct DayList: View {
             ForEach(day.events) { event in
                 MeetingRow(
                     event: event, isSelected: event.key == selectedKey, isDeleting: deletingKeys.contains(event.key),
-                    isCopied: event.key == copiedKey, copy: { copy(event) }, select: { select(event) }
+                    isCopied: event.key == copiedKey, copy: { copy(event) }, join: join, select: { select(event) }
                 )
                 .id(event.key)
             }
@@ -236,6 +241,7 @@ private struct MeetingRow: View {
     let isDeleting: Bool
     let isCopied: Bool
     let copy: () -> Void
+    let join: (URL) -> Void
     let select: () -> Void
     @Environment(\.timeZone) private var timeZone
 
@@ -295,7 +301,7 @@ private struct MeetingRow: View {
         if event.isCreatingLink {
             ProgressView().controlSize(.small).frame(width: 40).accessibilityLabel("Creating link")
         } else if let url = event.joinURL {
-            LinkIcons(title: event.title, url: url, isCopied: isCopied, iconSize: 13, width: 31, copy: copy)
+            LinkIcons(title: event.title, url: url, isCopied: isCopied, iconSize: 13, width: 31, copy: copy, join: join)
                 .padding(.trailing, 5)
         }
     }

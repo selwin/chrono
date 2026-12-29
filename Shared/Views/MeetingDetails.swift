@@ -6,6 +6,7 @@ struct MeetingDetails: View {
     let isDeleting: Bool
     let isCopied: Bool
     let copy: () -> Void
+    let join: (URL) -> Void
     let delete: () -> Void
     @Environment(\.openURL) private var openURL
     @Environment(\.timeZone) private var timeZone
@@ -112,7 +113,7 @@ struct MeetingDetails: View {
         HStack(spacing: 8) {
             Group {
                 Button {
-                    if let url = event.joinURL { openURL(url) }
+                    if let url = event.joinURL { join(url) }
                 } label: {
                     Label("Join", systemImage: "video")
                 }

@@ -144,6 +144,7 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 | `AccountKeychain` | Keeps each account's sign-in tokens | The real Keychain, under a throwaway name |
 | `GoogleClient` | The Google client ID and secret, from `Config/Local.xcconfig` | By hand: without them, the app says sign-in isn't set up |
 | `BrowserSignIn` | Mac only: runs sign-in in the default browser | The real local redirect, with a stand-in for Google |
+| `MeetingLinkOpener` | Mac only: opens Join links in the app chosen in Settings, or in the default browser if there is none or it can't be launched. Also lists the apps to choose from | Stand-ins for finding and launching apps; the list by hand |
 | `CalendarAPI` | Creates, fetches, lists and deletes events. Returns plain `Decodable` structs, never SwiftData models | `URLSession` with a stubbed `URLProtocol` |
 | `ProviderEvent` | An event as Google returns it. Makes the `CalendarEvent` to save, so the model doesn't depend on Google's format | Through `CalendarAPI` and `CalendarSyncService` |
 | `EventParser` | Protocol: finds the day, time, duration and time zone words in a title. **Swappable** | The phrase list runs against any parser |
@@ -175,13 +176,13 @@ One SwiftUI app target and one test target, Swift 6, macOS 27 or later. No serve
 - SwiftData: one `Account` per connected account, and one `CalendarEvent` per meeting from Stage 3, in `~/Library/Application Support/com.selwin.chrono/chrono.store`. It isn't SwiftData's default file, because that one is shared by every app outside the sandbox.
 - From Stage 6, SwiftData also has one `Contact` per guest of each account. These exist only on this Mac and can't be loaded again.
 - Keychain: each account's sign-in tokens, under the same key as its `Account`: the provider and its permanent ID for the account, such as `google:1234`. Never put tokens in SwiftData, because its file isn't encrypted.
-- UserDefaults: the last account used.
+- UserDefaults: the last account used, and the bundle ID of the app chosen for joining video calls.
 - Google Calendar is the source of truth for meetings. The saved copy is only for showing them quickly and offline, and can be loaded again at any time.
 
 ### Keeping an iPhone app possible
 
-- Use two source folders. `Shared` holds everything by default. `Mac` holds the app's entry point and the browser step of sign-in, and later the menu bar and clipboard. Only `Mac` may import AppKit; check this at the end of each stage.
-- Build screens from parts that work on both: `NavigationStack`, lists, forms and sheets. Open links with SwiftUI's `openURL`. Two exceptions exist only on the Mac: `textInputSuggestions` on the Guests field, so an iPhone app needs its own list there, and `openSettings`, so it needs its own way to open the accounts screen.
+- Use two source folders. `Shared` holds everything by default. `Mac` holds the app's entry point and the browser step of sign-in, the clipboard and `MeetingLinkOpener`, and later the menu bar. Only `Mac` may import AppKit; check this at the end of each stage.
+- Build screens from parts that work on both: `NavigationStack`, lists, forms and sheets. Open links with SwiftUI's `openURL`, except for Join, which each platform supplies because the Mac lets you choose the app. Two exceptions exist only on the Mac: `textInputSuggestions` on the Guests field, so an iPhone app needs its own list there, and `openSettings`, so it needs its own way to open the accounts screen.
 - An iPhone app would later need its own app target, its own Google client (type "iOS", with no secret) and a different sign-in redirect, because Google has deprecated the local port method there.
 - Google Calendar holds the meetings, so an iPhone app would show the same list with no syncing to build.
 - Don't add an iPhone target or a shared package until that work starts.
