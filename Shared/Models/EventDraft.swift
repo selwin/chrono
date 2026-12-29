@@ -11,20 +11,48 @@ struct EventDraft: Equatable, Sendable {
     }
 
     let id = UUID()
+    /// Fills in the title, day, time, length and time zone. Never sent to Google.
+    var sentence = ""
+    /// What guests see. Change it with `setManualTitle` or `setSentenceTitle`, which decide who wins.
     var title = ""
+    /// Whether the title is the user's own, so the sentence must not change it. A blank one isn't.
+    private(set) var hasManualTitle = false
+    /// Kept while there is a manual title, in case the user clears that.
+    private var sentenceTitle = ""
     /// As typed, so an unfinished address isn't lost.
     var guestText = ""
     /// Year, month and day. Use `moveStart` to keep the event's length.
     var day: DateComponents?
     /// Hour and minute. Use `moveStart` to keep the event's length.
     var time: DateComponents?
-    var length = Length.minutes(30)
-    /// Whether the user picked the end, so the title no longer decides the length until it says a new one.
+    var length = Length.minutes(60)
+    /// Whether the user picked the end, so the sentence no longer decides the length until it says a new one.
     var isEndPicked = false
     var timeZone = TimeZone.current
 
     /// Google allows only lowercase letters up to v, and digits.
     var eventID: String { id.uuidString.lowercased().replacingOccurrences(of: "-", with: "") }
+
+    mutating func setManualTitle(_ title: String) {
+        // Text fields also write back unchanged text, which isn't an edit.
+        guard title != self.title else { return }
+        self.title = title
+        hasManualTitle = !Self.isBlank(title)
+    }
+
+    mutating func setSentenceTitle(_ title: String) {
+        sentenceTitle = title
+        restoreTitleIfCleared()
+    }
+
+    /// Call this when the user leaves the title, not as they clear it, or they couldn't type another one.
+    mutating func restoreTitleIfCleared() {
+        if !hasManualTitle { title = sentenceTitle }
+    }
+
+    private static func isBlank(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
 
     /// Each address once, even if it was typed twice.
     var guests: [String] { Self.guests(in: guestText[...]) }
@@ -228,7 +256,7 @@ extension EventDraft {
     /// Empty when the meeting can be created.
     func errors(now: Date = .now) -> Set<Error> {
         var errors: Set<Error> = []
-        if title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { errors.insert(.missingTitle) }
+        if Self.isBlank(title) { errors.insert(.missingTitle) }
         if !invalidGuests.isEmpty { errors.insert(.invalidGuests) }
         if day == nil { errors.insert(.missingDay) }
         if time == nil { errors.insert(.missingTime) }

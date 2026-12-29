@@ -17,8 +17,9 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 **For each session**, attach `2-new-meeting.md` and the pictures its stage lists. They are in `screens/2-new-meeting/`, unless another folder is given. Don't attach `18-naming-a-guest-in-the-sentence.jpg`, because that state isn't built.
 
 **Different from the design**
-- **The parser doesn't change.** `EventParser`, `RegexEventParser` and `DateResolver` keep the [typed title rules](README.md#typing-a-title), even where the design differs: "next friday" is in the following week, "in 20 minutes" isn't understood, and "Look at 14 designs" still means 14:00.
+- **The parser doesn't change.** `EventParser`, `RegexEventParser` and `DateResolver` keep the [typed sentence rules](README.md#typing-a-sentence), even where the design differs: "next friday" is in the following week, "in 20 minutes" isn't understood, and "Look at 14 designs" still means 14:00.
 - **Guests are never read from the sentence.** Ignore the highlighted name in the pictures. "Design sync with Budi tomorrow at 14" gives the title "Design sync with Budi", and an email address stays in the title too. The placeholder is "Design sync tomorrow at 14".
+- **Meetings last 60 minutes** when no length is given, not 30.
 - **The × on a past guest stays**, because it already works. It looks like the one in `5-forget-a-guest.md`.
 - **Buttons are 36 points high**, as in the pictures and HTML. The text says 38.
 
@@ -43,7 +44,7 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 
 ## Stage 10: Card and sentence box
 **Goal**: The form is a card over the lake, and a sentence fills in its fields.
-**Success Criteria**: "Design sync tomorrow at 14" gives the title "Design sync", tomorrow, 14:00 - 14:30. Closing and reopening keeps the draft.
+**Success Criteria**: "Design sync tomorrow at 14" gives the title "Design sync", tomorrow, 14:00 - 15:00. Closing and reopening keeps the draft.
 **Tests**: The title left after removing what was found, including "Phase 3 review at 3" and a sentence with no day or time; fields edited by hand survive later changes to the sentence, and a cleared title is filled again; the footer note for every situation.
 **Pictures**:
 - `01-just-opened.jpg`
@@ -51,15 +52,15 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 - `11-time-already-passed.jpg`, for where errors go
 - `17-no-account.jpg`
 
-**Status**: Not Started
+**Status**: In Progress (the sentence and title of 10.2 are built in the current form, ahead of the card, and not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 10.1 Card | The card replaces the sheet, in the place of the details card. Add its colors, rows and no-account card. The current pickers and guest field move in unchanged | Press ⌘N, type, close and reopen: the draft is still there. Click a meeting while the form is open: its details show, and the draft is kept. |
-| 10.2 Sentence and title | A sentence box, and a separate Title field that guests see. A field edited by hand always wins, which replaces "the latest change wins" | Type "Design sync tomorrow at 14", then change the title by hand and keep typing in the sentence: your title stays. |
+| 10.2 Sentence and title | Built: a sentence field, and a separate Title field that guests see and that keeps an edit made by hand. Left: the box's look, and the same rule for the other fields, which replaces "the latest change wins" | Type "Design sync tomorrow at 14", then change the title by hand and keep typing in the sentence: your title stays. |
 | 10.3 Footer | The note about what Create will do or what is missing, and ⌘↩ from any field | Fill in one field at a time: the note names only what is still missing. |
 
-- **The title is worked out outside the parser**, by taking the words it returned out of the sentence. If a word appears twice, take the one after "at", "@" or the day, so "Phase 3 review at 3" keeps its first 3. Joining words before a removed part, or left at either end, go too.
+- **The title is worked out outside the parser**, by taking the words it returned out of the sentence, at the places where it found them. So "Phase 3 review at 3" keeps its first 3. Joining words go too, but only beside a removed part, so "On call handover" keeps its first word.
 - **The no-account card** also shows when every account is signed out. Its button opens Settings, where sign-in shows its progress. An unconfirmed draft always keeps the form.
 
 ## Stage 11: Pickers

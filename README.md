@@ -63,9 +63,9 @@ chrono talks to Google directly, with no server in between. Google Calendar is t
 - Google makes the Meet link after it replies, so chrono asks again after 1, 2, 4 and 8 seconds. Later refreshes pick up a slower one.
 - Closing the form keeps the draft, until chrono quits.
 
-### Typing a title
+### Typing a sentence
 
-Typing in the Title field fills in the start, end and time zone. The title itself stays as typed. English only.
+Typing "Design sync tomorrow at 14" in the first field fills in the title, start and end. A sentence can also set the time zone when it names one. English only.
 
 | Part | Examples |
 |---|---|
@@ -77,12 +77,13 @@ Typing in the Title field fills in the start, end and time zone. The title itsel
 - **Weekdays**: "thursday" is the next one to come, and never today. "Next thursday" is in the following week, and weeks start on Monday. On Monday, 28 Dec 2026, they are 31 Dec and 7 Jan.
 - **Dates without a year** are the next time that date comes. "Tomorrow" is counted where you are, even if you type another time zone.
 - **Hours**: 1 to 7 without am or pm means afternoon. "3am", "07:00" and "15:00" are taken literally.
-- **Length** is 30 minutes unless you type one.
+- **Length** is 60 minutes unless you type one.
 - **Unclear words are left alone**, because a wrong guess emails real people: "3/15", "next week", "in 2 hours", "friday 3 people", "release 7.30".
-- **Guests are never read from the title**, for the same reason.
-- **The latest change wins** between the title and a field you set yourself. Reopening the form doesn't read the title again, so "tomorrow" keeps its day.
+- **Guests are never read from the sentence**, for the same reason. Names and addresses stay in the title.
+- **The title** is what remains without the words that filled in another field, and without joining words such as "at" beside them. Once you edit it, the sentence no longer changes it. If you clear it, the title from the sentence comes back when you leave the field.
+- **For the other fields, the latest change wins** between the sentence and what you set yourself. Reopening the form doesn't read the sentence again, so "tomorrow" keeps its day.
 
-`PhraseTests`, `DateResolverTests` and `RegexEventParserTests` have every case.
+`EventTitleTests`, `PhraseTests`, `DateResolverTests` and `RegexEventParserTests` cover sentence parsing and title extraction.
 
 ### Suggesting guests
 
@@ -125,13 +126,13 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `AccountService`, `AccountKeychain` | Keep saved accounts in step with their tokens |
 | `CalendarAPI`, `ProviderEvent` | Google Calendar's requests, and its events as Google sends them |
 | `CalendarSyncService` | Saves what Google returns, and removes what is gone |
-| `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a title, then turn them into values |
+| `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a sentence, then turn them into values. `EventParts` works out the title from the rest |
 | `EventDraft`, `NewMeetingViewModel` | The meeting being written, and creating it |
 | `AddressBook` | Reads Apple Contacts |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
 | `MeetingsViewModel` | Deletes meetings |
 
-- **The parser can be replaced.** Write another `EventParser` and pass it to `NewMeetingViewModel`. The date rules and the check that no words were invented still apply. Apple's on-device model was tried: it took about 0.8 seconds a title and sometimes invented a day.
+- **The parser can be replaced.** Write another `EventParser` and pass it to `NewMeetingViewModel`. The date rules and the check that no words were invented still apply. Apple's on-device model was tried: it took about 0.8 seconds a sentence and sometimes invented a day.
 - **`CalendarEvent`, not `Meeting`**, because to Google a meeting is an event with guests and a link. The screens say "meeting".
 - **SwiftUI can redraw a view after its model is deleted**, and reading that model crashes. Check `modelContext != nil` first.
 - **Never rename** the bundle ID, the Keychain service or the event tag `meeting-invite-app`. That would sign everyone out or hide existing meetings.

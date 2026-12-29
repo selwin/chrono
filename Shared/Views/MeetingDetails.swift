@@ -58,11 +58,12 @@ struct MeetingDetails: View {
 
     private var people: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Five guests and the organizer fit in 198 points.
-            if event.invitedGuests.count > 5 {
-                ScrollView { guestRows }.frame(height: 198)
-            } else {
+            // Scrolls only when the window is too short for everyone.
+            ViewThatFits(in: .vertical) {
                 guestRows
+                // macOS extends a scroll view this near the title bar to the top of the window, so without clipping
+                // the guests scroll out of the card.
+                ScrollView { guestRows }.clipped()
             }
             if let link = event.linkText {
                 DetailRow {

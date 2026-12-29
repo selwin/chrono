@@ -47,7 +47,7 @@ struct MeetingsScreen: View {
                 )
                 // Otherwise a long guest list stays scrolled when another meeting is selected.
                 .id(selected.key)
-                .padding(.top, 16)
+                .padding(.vertical, 16)
                 .padding(.trailing, 16)
             }
         }

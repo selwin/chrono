@@ -1,46 +1,53 @@
 import Foundation
 
-/// Finds the parts of an event in its title. A protocol because we expect to try other parsers.
+/// Finds the parts of an event in a typed sentence. A protocol because we expect to try other parsers.
 protocol EventParser: Sendable {
-    /// Call `findParts` instead, which prepares the title and checks the result.
-    func parse(_ title: String) async throws -> EventParts
+    /// Call `findParts` instead, which prepares the sentence and checks the result.
+    func parse(_ sentence: String) async throws -> EventParts
 }
 
 extension EventParser {
-    func findParts(in title: String) async throws -> EventParts {
-        // Without addresses, so "mon@example.com" doesn't mean Monday. The ending tells them from "friday@14.00".
-        let address = #"[^\s,;<>()@]+@[A-Za-z0-9.-]+\.[A-Za-z][A-Za-z0-9-]*"#
-        let text = title.replacingOccurrences(of: address, with: EventParts.removedAddress, options: .regularExpression)
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return try await parse(text).keepingTypedFields(in: text)
+    func findParts(in sentence: String) async throws -> EventParts {
+        let text = EventParts.withoutAddresses(sentence)
+        return try await parse(text).locatingFields(in: text)
     }
 }
 
-/// Words copied from the title, not yet interpreted.
+/// Words from the sentence, not yet interpreted. After `findParts` they are slices of `withoutAddresses`, so they also
+/// tell where they were found.
 struct EventParts: Equatable, Sendable {
     /// Unicode's object replacement character. Keeps the words around an address from becoming neighbors.
     static let removedAddress = "\u{FFFC}"
 
     /// Such as "next thursday" or "friday evening".
-    var day: String?
+    var day: Substring?
     /// Such as "14:00" or "15:00-16:00".
-    var time: String?
+    var time: Substring?
     /// Such as "45 min".
-    var duration: String?
+    var duration: Substring?
     /// Such as "pst" or "singapore time".
-    var timeZone: String?
+    var timeZone: Substring?
 }
 
 extension EventParts {
-    /// Drops whatever isn't in the title, so no parser can invent a date.
-    func keepingTypedFields(in title: String) -> EventParts {
-        func typed(_ words: String?) -> String? {
-            guard let words else { return nil }
+    /// The ending tells an address from "friday@14.00".
+    static var address: Regex<Substring> { /[^\s,;<>()@]+@[A-Za-z0-9.\-]+\.[A-Za-z][A-Za-z0-9\-]*/ }
+
+    /// On one line, with a marker for each address, so "mon@example.com" doesn't mean Monday.
+    static func withoutAddresses(_ sentence: String) -> String {
+        sentence.replacing(address, with: removedAddress).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Finds the words of a parser that doesn't return slices. Drops those that aren't in the sentence, so no parser can
+    /// invent a date.
+    func locatingFields(in sentence: String) -> EventParts {
+        func located(_ words: Substring?) -> Substring? {
+            guard let words, words.base != sentence else { return words }
             // Whole words, because "monthly" doesn't mention Monday.
-            let pattern = #"(?<!\w)\#(NSRegularExpression.escapedPattern(for: words))(?!\w)"#
-            return title.range(of: pattern, options: [.regularExpression, .caseInsensitive]) == nil ? nil : words
+            let pattern = #"(?<!\w)\#(NSRegularExpression.escapedPattern(for: String(words)))(?!\w)"#
+            return sentence.range(of: pattern, options: [.regularExpression, .caseInsensitive]).map { sentence[$0] }
         }
         return EventParts(
-            day: typed(day), time: typed(time), duration: typed(duration), timeZone: typed(timeZone))
+            day: located(day), time: located(time), duration: located(duration), timeZone: located(timeZone))
     }
 }

@@ -191,8 +191,8 @@ struct EventDraftTests {
 
     @Test mutating func theEndCanBeOnALaterDay() {
         draft.endDay = DateComponents(year: 2026, month: 12, day: 28)
-        #expect(draft.endTime == clock(14, 30))
-        #expect(draft.end == draft.start?.addingTimeInterval((48 * 60 + 30) * 60))
+        #expect(draft.endTime == clock(15))
+        #expect(draft.end == draft.start?.addingTimeInterval(49 * 60 * 60))
     }
 
     @Test mutating func anEndThatIsNotAfterTheStartIsRefusedUntilEitherMoves() {
@@ -212,12 +212,12 @@ struct EventDraftTests {
 
     @Test mutating func thereIsNoEndWithoutAStart() {
         draft.time = nil
-        draft.endTime = clock(15)
+        draft.endTime = clock(17)
         #expect(draft.endDay == nil)
         #expect(draft.endTime == nil)
 
         draft.time = clock(14)
-        #expect(draft.endTime == clock(14, 30))
+        #expect(draft.endTime == clock(15))
     }
 
     /// New York's clocks go from 02:00 to 03:00 on 14 March 2027.
@@ -225,8 +225,8 @@ struct EventDraftTests {
         draft.timeZone = try #require(TimeZone(identifier: "America/New_York"))
         draft.day = DateComponents(year: 2027, month: 3, day: 14)
         draft.time = clock(1, 30)
-        // Half an hour later the clock shows 03:00, which exists.
-        #expect(draft.endTime == clock(3))
+        // An hour later the clock shows 03:30, which exists.
+        #expect(draft.endTime == clock(3, 30))
         #expect(draft.errors(now: now).isEmpty)
 
         draft.endTime = clock(2, 30)

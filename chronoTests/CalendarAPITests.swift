@@ -33,7 +33,7 @@ extension GoogleTests {
                 "id": payload.id,
                 "summary": "Sync",
                 "start": ["dateTime": "2026-12-31T14:30:00+07:00", "timeZone": "Asia/Jakarta"],
-                "end": ["dateTime": "2026-12-31T15:00:00+07:00", "timeZone": "Asia/Jakarta"],
+                "end": ["dateTime": "2026-12-31T15:30:00+07:00", "timeZone": "Asia/Jakarta"],
                 "attendees": [["email": "ana@example.com"]],
                 "extendedProperties": ["private": ["createdBy": "meeting-invite-app"]],
                 "conferenceData": [
@@ -170,7 +170,7 @@ extension GoogleTests {
             let payload = try payload(
                 zone: "America/New_York", day: DateComponents(year: 2026, month: 11, day: 1), hour: 1)
             #expect(payload.start.dateTime == "2026-11-01T01:30:00-04:00")
-            #expect(payload.end.dateTime == "2026-11-01T01:00:00-05:00")
+            #expect(payload.end.dateTime == "2026-11-01T01:30:00-05:00")
         }
     }
 }

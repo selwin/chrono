@@ -53,7 +53,7 @@ struct NewMeetingView: View {
         // A new draft means this one was created or discarded, even if the form was reopened meanwhile.
         .onChange(of: viewModel.draft.id) { dismiss() }
         .task { people = await addressBook.loadPeople() }
-        .task(id: viewModel.draft.title) { await viewModel.fillFromTitle() }
+        .task(id: viewModel.draft.sentence) { await viewModel.fillFromSentence() }
     }
 
     private var createTitle: String { viewModel.state == .unconfirmed ? "Try Again" : "Create" }
@@ -66,6 +66,8 @@ private struct MeetingForm: View {
     let people: [AddressBook.Person]
     let errors: Set<EventDraft.Error>
     let errorMessage: String?
+    @FocusState private var isEditingSentence: Bool
+    @FocusState private var isEditingTitle: Bool
     @FocusState private var isEditingGuests: Bool
     @State private var removalFailed = false
 
@@ -81,7 +83,16 @@ private struct MeetingForm: View {
                             .tag(Optional(account.key))
                     }
                 }
-                TextField("Title", text: $draft.title, prompt: Text("Sync tomorrow at 14:00"))
+                // Grows with the text, but Return doesn't add a line.
+                TextField(
+                    "Describe the meeting", text: $draft.sentence, prompt: Text("Design sync tomorrow at 14"),
+                    axis: .vertical
+                )
+                .labelsHidden()
+                .focused($isEditingSentence)
+                TextField("Title", text: title, prompt: Text("Shown in the invitation"))
+                    .focused($isEditingTitle)
+                    .onChange(of: isEditingTitle) { if !isEditingTitle { draft.restoreTitleIfCleared() } }
                 GuestsField(
                     draft: $draft, accountKey: accountKey, people: people, isEditing: $isEditingGuests,
                     removalFailed: $removalFailed
@@ -119,9 +130,23 @@ private struct MeetingForm: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            // So the user can start typing at once.
+            isEditingSentence = true
+            // The form can be closed while the title is still being edited.
+            draft.restoreTitleIfCleared()
+        }
         // So the pickers show the meeting's day and time, not this device's.
         .environment(\.calendar, draft.calendar)
         .environment(\.timeZone, draft.timeZone)
+    }
+
+    private var title: Binding<String> {
+        Binding {
+            draft.title
+        } set: {
+            draft.setManualTitle($0)
+        }
     }
 
     // Not `LabeledContent`, which puts its label at the top of these taller rows.
