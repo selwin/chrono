@@ -7,7 +7,7 @@ struct NewMeetingView: View {
     let addressBook: AddressBook
     let close: () -> Void
     @Query(sort: \Account.email) private var accounts: [Account]
-    @State private var people: [AddressBook.Person] = []
+    @State private var people = AddressBook.People()
 
     var body: some View {
         let errors = viewModel.draft.errors()
@@ -33,7 +33,7 @@ struct NewMeetingView: View {
         // A new draft means this one was created or discarded, even if the form was reopened meanwhile.
         .onChange(of: viewModel.draft.id) { close() }
         .task { people = await addressBook.loadPeople() }
-        .task(id: viewModel.draft.sentence) { await viewModel.fillFromSentence() }
+        .task(id: viewModel.draft.prompt) { await viewModel.fillFromPrompt() }
     }
 
     private func notice(_ text: String) -> some View {
@@ -113,24 +113,20 @@ private struct MeetingForm: View {
     @Binding var draft: EventDraft
     @Binding var accountKey: String?
     let accounts: [Account]
-    let people: [AddressBook.Person]
+    let people: AddressBook.People
     let errors: Set<EventDraft.Error>
-    @FocusState private var isEditingSentence: Bool
+    @FocusState private var isEditingPrompt: Bool
     @FocusState private var isEditingTitle: Bool
-    @FocusState private var isEditingGuests: Bool
-    @State private var removalFailed = false
 
     /// The width of the time zone and the length, so that the fields beside them line up.
     private static let trailingWidth: CGFloat = 74
 
     var body: some View {
-        // While an address is being typed, the suggestions help more than an error.
-        let invalidGuests = isEditingGuests ? draft.invalidFinishedGuests : draft.invalidGuests
         VStack(alignment: .leading, spacing: 8) {
             senderRow
-            sentenceBox.padding(.bottom, 6)
+            promptBox.padding(.bottom, 6)
             FormRow("Title") {
-                TextField("Title", text: title, prompt: Text("Shown in the invitation").foregroundStyle(.secondaryInk))
+                TextField("Title", text: title, prompt: Text("Add a title").foregroundStyle(.secondaryInk))
                     .focused($isEditingTitle)
                     .onChange(of: isEditingTitle) { if !isEditingTitle { draft.restoreTitleIfCleared() } }
                     .fieldBackground(focus: $isEditingTitle)
@@ -138,26 +134,14 @@ private struct MeetingForm: View {
             startRow
             endRow
             if let text = draft.timeErrorText(errors) { ProblemText(text) }
-            FormRow("Guests") {
-                GuestsField(
-                    draft: $draft, accountKey: accountKey, people: people, isEditing: $isEditingGuests,
-                    removalFailed: $removalFailed
-                )
-                .onChange(of: draft.guestText) { removalFailed = false }
-                .fieldBackground(focus: $isEditingGuests)
-            }
-            if removalFailed {
-                ProblemText("Couldn't remove this suggestion.")
-            } else if !invalidGuests.isEmpty {
-                ProblemText("Not an email address: \(invalidGuests.joined(separator: ", "))")
-            }
+            GuestsField(draft: $draft, accountKey: accountKey, people: people)
         }
         .font(.body)
         .foregroundStyle(.ink)
         .textFieldStyle(.plain)
         .onAppear {
             // So the user can start typing at once.
-            isEditingSentence = true
+            isEditingPrompt = true
             // The form can be closed while the title is still being edited.
             draft.restoreTitleIfCleared()
         }
@@ -188,27 +172,27 @@ private struct MeetingForm: View {
         account.state == .needsReconnect ? "\(account.email) (needs reconnecting)" : account.email
     }
 
-    private var sentenceBox: some View {
+    private var promptBox: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         // Grows with the text, but Return doesn't add a line.
         return TextField(
-            "Describe the meeting", text: $draft.sentence,
-            prompt: Text("Design sync tomorrow at 14").foregroundStyle(.secondaryInk), axis: .vertical
+            "Describe the meeting", text: $draft.prompt,
+            prompt: Text("Try “Design sync tomorrow at 2pm”").foregroundStyle(.secondaryInk), axis: .vertical
         )
         // Longer text scrolls, so the buttons stay inside the smallest window.
         .lineLimit(1...5)
         .font(.title3)
-        .focused($isEditingSentence)
+        .focused($isEditingPrompt)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(minHeight: 46)
         .background {
             shape.fill(.white)
-                .stroke(.pine.opacity(isEditingSentence ? 0.62 : 0.24), lineWidth: isEditingSentence ? 2 : 1)
-                .shadow(color: .black.opacity(isEditingSentence ? 0.08 : 0), radius: 6, y: 3)
+                .stroke(.pine.opacity(isEditingPrompt ? 0.62 : 0.24), lineWidth: isEditingPrompt ? 2 : 1)
+                .shadow(color: .black.opacity(isEditingPrompt ? 0.08 : 0), radius: 6, y: 3)
         }
         .contentShape(shape)
-        .onTapGesture { isEditingSentence = true }
+        .onTapGesture { isEditingPrompt = true }
     }
 
     private var title: Binding<String> {
@@ -362,35 +346,44 @@ extension View {
     }
 }
 
+/// The field, and who to add: recent guests below it, or a dropdown of matches while something is typed.
 private struct GuestsField: View {
     @Binding var draft: EventDraft
     let accountKey: String?
-    let people: [AddressBook.Person]
-    let isEditing: FocusState<Bool>.Binding
-    @Binding var removalFailed: Bool
-    @Query private var matches: [Contact]
+    let people: AddressBook.People
+    // The key keeps guests of the same meeting in a steady order.
+    @Query(sort: [SortDescriptor(\Contact.lastInvitedAt, order: .reverse), SortDescriptor(\Contact.key)])
+    private var contacts: [Contact]
     @Environment(\.modelContext) private var modelContext
-
-    init(
-        draft: Binding<EventDraft>, accountKey: String?, people: [AddressBook.Person],
-        isEditing: FocusState<Bool>.Binding, removalFailed: Binding<Bool>
-    ) {
-        _draft = draft
-        self.accountKey = accountKey
-        self.people = people
-        self.isEditing = isEditing
-        _removalFailed = removalFailed
-        _matches = Query(Contact.descriptor(emailStartingWith: draft.wrappedValue.guestPrefix))
-    }
+    @FocusState private var isEditing: Bool
+    @State private var removalFailed = false
 
     var body: some View {
         // Query results can still contain deleted contacts, and reading one crashes.
-        let liveMatches = matches.filter { $0.modelContext != nil }
-        let suggestions = draft.guestSuggestions(
-            newestFirst: liveMatches, preferredAccountKey: accountKey, people: people)
+        let suggester = GuestSuggester(
+            contacts: contacts.filter { $0.modelContext != nil }, senderAccountKey: accountKey, people: people)
+        let suggestions = suggester.suggestions(for: draft)
+        let isTyping = !draft.guestPrefix.isEmpty
+        // While an address is being typed, the suggestions help more than an error.
+        let invalidGuests = isEditing ? draft.invalidFinishedGuests : draft.invalidGuests
+        VStack(alignment: .leading, spacing: 8) {
+            FormRow("Guests") {
+                textField(matches: isTyping ? suggestions : []).fieldBackground(focus: $isEditing)
+            }
+            if removalFailed {
+                ProblemText("Couldn't remove this suggestion.")
+            } else if !invalidGuests.isEmpty {
+                ProblemText("Not an email address: \(invalidGuests.joined(separator: ", "))")
+            }
+            if !isTyping, !suggestions.isEmpty { recentGuests(suggestions) }
+        }
+    }
+
+    private func textField(matches: [GuestSuggestion]) -> some View {
         TextField("Guests", text: $draft.guestText, prompt: Text("Name or email").foregroundStyle(.secondaryInk))
-            .focused(isEditing)
-            .textInputSuggestions(suggestions, id: \.email) { suggestion in
+            .focused($isEditing)
+            .onChange(of: draft.guestText) { removalFailed = false }
+            .textInputSuggestions(matches, id: \.email) { suggestion in
                 HStack {
                     // The list is narrow, so an address beside the name would be squeezed.
                     VStack(alignment: .leading) {
@@ -400,7 +393,7 @@ private struct GuestsField: View {
                     .multilineTextAlignment(.leading)
                     Spacer()
                     if suggestion.isPastGuest {
-                        Button("Forget \(suggestion.email)", systemImage: "xmark") { remove(suggestion.email) }
+                        Button("Forget \(suggestion.email)", systemImage: "xmark") { forget(suggestion.email) }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
                             .help("Forget this past guest")
@@ -410,14 +403,60 @@ private struct GuestsField: View {
             }
     }
 
-    private func remove(_ email: String) {
+    /// As many as the window has room for, so that Create never leaves the smallest one.
+    private func recentGuests(_ suggestions: [GuestSuggestion]) -> some View {
+        ViewThatFits(in: .vertical) {
+            ForEach((1...suggestions.count).reversed(), id: \.self) { count in
+                guestButtons(Array(suggestions.prefix(count)))
+            }
+        }
+    }
+
+    private func guestButtons(_ suggestions: [GuestSuggestion]) -> some View {
+        let labels = suggestions.map(\.label)
+        return FlowLayout(spacing: 14, lineSpacing: 2) {
+            ForEach(suggestions, id: \.email) { suggestion in
+                let hasDuplicateLabel = labels.count { $0 == suggestion.label } > 1
+                let nameAndEmail = [suggestion.name, suggestion.email].compactMap(\.self).joined(separator: ", ")
+                Button {
+                    draft.guestText = draft.guestText(completedWith: suggestion.email)
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                        Text(hasDuplicateLabel ? suggestion.email : suggestion.label).lineLimit(1).truncationMode(
+                            .middle)
+                    }
+                    .frame(height: 24)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.field)
+                .help(nameAndEmail)
+                .accessibilityLabel("Add \(nameAndEmail)")
+                .contextMenu { Button("Forget \(suggestion.email)") { forget(suggestion.email) } }
+                // The keyboard can't open the menu.
+                .onDeleteCommand { forget(suggestion.email) }
+                .accessibilityAction(named: "Forget") { forget(suggestion.email) }
+            }
+        }
+        .font(.callout.weight(.medium))
+        .foregroundStyle(.pine)
+        .padding(.leading, 58)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Suggested guests")
+    }
+
+    private func forget(_ email: String) {
         do {
-            try modelContext.deleteContacts(withEmail: email)
+            try modelContext.forgetGuest(email)
             removalFailed = false
         } catch {
             removalFailed = true
         }
     }
+}
+
+extension GuestSuggestion {
+    fileprivate var label: String { givenName ?? name ?? email }
 }
 
 private struct DateField: View {
@@ -429,7 +468,7 @@ private struct DateField: View {
     let calendar: Calendar
 
     var body: some View {
-        PickerField(label: label, prompt: "Date", text: text) { close in
+        PickerField(label: label, placeholder: "Date", text: text) { close in
             // The calendar edits a date, but the draft keeps only its day.
             let selection = Binding {
                 day.flatMap(calendar.date(from:)) ?? earliest
@@ -456,7 +495,7 @@ private struct TimeField: View {
     let choices: () -> [TimeChoices.Choice]
 
     var body: some View {
-        PickerField(label: label, prompt: "Time", text: text, width: 76) { close in
+        PickerField(label: label, placeholder: "Time", text: text, width: 76) { close in
             TimeChoices(choices: choices(), selected: time, calendar: calendar) {
                 time = $0
                 close()
@@ -465,10 +504,10 @@ private struct TimeField: View {
     }
 }
 
-/// Shows the value, or a prompt while there is none. Clicking opens the choices.
+/// Shows the value, or a placeholder while there is none. Clicking opens the choices.
 private struct PickerField<Choices: View>: View {
     let label: String
-    let prompt: String
+    let placeholder: String
     let text: String?
     /// Nil fills the space that is left.
     var width: CGFloat?
@@ -480,7 +519,7 @@ private struct PickerField<Choices: View>: View {
             isChoosing = true
         } label: {
             HStack(spacing: 3) {
-                Text(text ?? prompt)
+                Text(text ?? placeholder)
                     .monospacedDigit()
                     .foregroundStyle(text == nil ? .secondaryInk : .ink)
                 Spacer(minLength: 0)

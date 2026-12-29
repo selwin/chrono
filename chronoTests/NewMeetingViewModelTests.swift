@@ -51,9 +51,9 @@ extension GoogleTests {
             return viewModel.sender(from: accounts)
         }
 
-        /// Clicks Create, once the form has read the sentence.
+        /// Clicks Create, once the form has read the prompt.
         private func create() async throws {
-            await viewModel.fillFromSentence()
+            await viewModel.fillFromPrompt()
             await viewModel.create(from: try sender(of: viewModel)?.key)
         }
 
@@ -85,33 +85,52 @@ extension GoogleTests {
             try container.mainContext.fetch(FetchDescriptor(sortBy: [SortDescriptor(\.key)]))
         }
 
+        private func pastInvites() throws -> [PastInvite] {
+            try container.mainContext.fetch(FetchDescriptor())
+        }
+
         @Test func onlyACreatedMeetingSavesItsGuests() async throws {
             addAccount("1", "a@example.com")
+            viewModel.draft.title = " Design sync "
             viewModel.draft.guestText = "Ana@example.com, budi@example.com"
-            CalendarEndpoint.install(.error(429), .failure(.timedOut), .event())
-            try await create()
-            #expect(viewModel.state == .editing)
-            #expect(try contacts().isEmpty)
-            try await create()
-            #expect(viewModel.state == .unconfirmed)
-            #expect(try contacts().isEmpty)
+            let start = try #require(viewModel.draft.start)
+            CalendarEndpoint.install(.error(429), .failure(.timedOut), .event(title: "Edited in Google"))
+            // Refused, then unconfirmed.
+            for _ in 1...2 {
+                try await create()
+                #expect(try contacts().isEmpty)
+                #expect(try pastInvites().isEmpty)
+            }
 
             // Try again finds the meeting.
             try await create()
-            #expect(CalendarEndpoint.methods == ["POST", "POST", "GET"])
             #expect(try contacts().map(\.key) == ["google:1:ana@example.com", "google:1:budi@example.com"])
             #expect(try contacts().map(\.email) == ["ana@example.com", "budi@example.com"])
+            let invites = try pastInvites()
+            #expect(invites.count == 1)
+            let invite = try #require(invites.first)
+            #expect(invite.key == "google:1:event1")
+            #expect(invite.title == "Design sync")
+            #expect(invite.guestEmails == ["ana@example.com", "budi@example.com"])
+            #expect(invite.startsAt == start)
+        }
+
+        @Test func aMeetingWithoutGuestsIsNotAPastInvite() async throws {
+            addAccount("1", "a@example.com")
+            viewModel.draft.guestText = ""
+            CalendarEndpoint.install(.event())
+            try await create()
+            #expect(try events().count == 1)
+            #expect(try pastInvites().isEmpty)
         }
 
         @Test func invitingSomeoneFromAppleContactsMakesThemAPastGuest() async throws {
             addAccount("1", "a@example.com")
-            let people = [AddressBook.Person(name: "Budi Santoso", email: "budi@example.com")]
-            func suggestions(for typed: String) throws -> [EventDraft.GuestSuggestion] {
+            let people = AddressBook.People([AddressBook.Person(name: "Budi Santoso", email: "budi@example.com")])
+            func suggestions(for typed: String) throws -> [GuestSuggestion] {
                 viewModel.draft.guestText = typed
-                let matches = try container.mainContext.fetch(
-                    Contact.descriptor(emailStartingWith: viewModel.draft.guestPrefix))
-                return viewModel.draft.guestSuggestions(
-                    newestFirst: matches, preferredAccountKey: nil, people: people)
+                return GuestSuggester(contacts: try contacts(), senderAccountKey: nil, people: people)
+                    .suggestions(for: viewModel.draft)
             }
 
             let suggestion = try #require(try suggestions(for: "budi san").first)
@@ -122,7 +141,10 @@ extension GoogleTests {
             CalendarEndpoint.install(.event())
             try await create()
             #expect(try contacts().map(\.key) == ["google:1:budi@example.com"])
-            #expect(try suggestions(for: "budi") == [.init(email: "budi@example.com", isPastGuest: true)])
+            #expect(
+                try suggestions(for: "budi") == [
+                    .init(email: "budi@example.com", name: "Budi Santoso", isPastGuest: true)
+                ])
         }
 
         @Test func invitingSomeoneAgainKeepsOneContactPerAccount() async throws {
@@ -443,41 +465,41 @@ extension GoogleTests {
             #expect(try events().count == 1)
         }
 
-        @Test func theSentenceFillsInTheOtherFieldsAndStaysAsTyped() async {
+        @Test func thePromptFillsInTheOtherFieldsAndStaysAsTyped() async {
             viewModel.discardDraft()
-            viewModel.draft.sentence = "Retro  9am with budi@example.com"
-            await viewModel.fillFromSentence()
-            #expect(viewModel.draft.sentence == "Retro  9am with budi@example.com")
+            viewModel.draft.prompt = "Retro  9am with budi@example.com"
+            await viewModel.fillFromPrompt()
+            #expect(viewModel.draft.prompt == "Retro  9am with budi@example.com")
             #expect(viewModel.draft.title == "Retro with budi@example.com")
             #expect(viewModel.draft.guests.isEmpty)
             #expect(viewModel.draft.time == DateComponents(hour: 9, minute: 0))
             #expect(viewModel.draft.day == nil)
 
-            viewModel.draft.sentence = "Planning tomorrow"
-            await viewModel.fillFromSentence()
+            viewModel.draft.prompt = "Planning tomorrow"
+            await viewModel.fillFromPrompt()
             #expect(viewModel.draft.title == "Planning")
             #expect(viewModel.draft.day != nil)
             #expect(viewModel.draft.time == nil)
         }
 
-        private func type(_ sentence: String) async {
-            viewModel.draft.sentence = sentence
-            await viewModel.fillFromSentence()
+        private func type(_ prompt: String) async {
+            viewModel.draft.prompt = prompt
+            await viewModel.fillFromPrompt()
         }
 
-        @Test func aManualTitleSurvivesLaterSentences() async {
+        @Test func aManualTitleSurvivesLaterPrompts() async {
             viewModel.discardDraft()
             await type("Design sync tomorrow")
             viewModel.draft.setManualTitle("Design")
 
-            // Even after the sentence has given the same title.
+            // Even after the prompt has given the same title.
             await type("Design")
             await type("Design review at 14")
             viewModel.draft.restoreTitleIfCleared()
             #expect(viewModel.draft.title == "Design")
         }
 
-        @Test func aClearedTitleComesBackWithoutChangingTheSentence() async {
+        @Test func aClearedTitleComesBackWithoutChangingThePrompt() async {
             viewModel.discardDraft()
             await type("Design sync tomorrow")
             viewModel.draft.setManualTitle("Design")
@@ -490,25 +512,25 @@ extension GoogleTests {
             #expect(viewModel.draft.title == "Design review")
         }
 
-        @Test func aNewDraftReadsTheSameSentenceAgain() async {
+        @Test func aNewDraftReadsTheSamePromptAgain() async {
             for _ in 1...2 {
                 viewModel.discardDraft()
-                viewModel.draft.sentence = "standup 9am"
-                await viewModel.fillFromSentence()
+                viewModel.draft.prompt = "standup 9am"
+                await viewModel.fillFromPrompt()
                 #expect(viewModel.draft.time == DateComponents(hour: 9, minute: 0))
             }
         }
 
         /// Otherwise "tomorrow" would move when the form is opened again the next day.
-        @Test func anUnchangedSentenceIsNotReadAgain() async {
+        @Test func anUnchangedPromptIsNotReadAgain() async {
             let parser = PausedParser()
             viewModel = makeViewModel(parser: parser)
-            viewModel.draft.sentence = "sync"
-            let fill = Task { await viewModel.fillFromSentence() }
+            viewModel.draft.prompt = "sync"
+            let fill = Task { await viewModel.fillFromPrompt() }
             await parser.waitForRequests(1)
             parser.answer(0, EventParts())
             await fill.value
-            await viewModel.fillFromSentence()
+            await viewModel.fillFromPrompt()
             #expect(parser.requests.count == 1)
         }
 
@@ -518,8 +540,8 @@ extension GoogleTests {
                     EventParts(day: "tomorrow", time: "9AM", duration: "2h", timeZone: "pst")
                 })
             viewModel.discardDraft()
-            viewModel.draft.sentence = "standup 9am"
-            await viewModel.fillFromSentence()
+            viewModel.draft.prompt = "standup 9am"
+            await viewModel.fillFromPrompt()
             #expect(viewModel.draft.day == nil)
             #expect(viewModel.draft.time == DateComponents(hour: 9, minute: 0))
             #expect(viewModel.draft.minutes == 60)
@@ -529,8 +551,8 @@ extension GoogleTests {
         @Test func noParserCanReadWordsInsideAnAddress() async {
             viewModel = makeViewModel(parser: StubParser { _ in EventParts(day: "mon", time: "9am") })
             viewModel.discardDraft()
-            viewModel.draft.sentence = "sync mon.9am@example.com"
-            await viewModel.fillFromSentence()
+            viewModel.draft.prompt = "sync mon.9am@example.com"
+            await viewModel.fillFromPrompt()
             #expect(viewModel.draft.day == nil)
             #expect(viewModel.draft.time == nil)
         }
@@ -538,9 +560,9 @@ extension GoogleTests {
         @Test func aFailingParserChangesNothingAndAllowsCreating() async throws {
             addAccount("1", "a@example.com")
             viewModel = makeViewModel(parser: StubParser { _ in throw URLError(.unknown) })
-            viewModel.draft.sentence = "sync 9am"
+            viewModel.draft.prompt = "sync 9am"
             let draft = viewModel.draft
-            await viewModel.fillFromSentence()
+            await viewModel.fillFromPrompt()
             #expect(viewModel.draft == draft)
 
             CalendarEndpoint.install(.event())
@@ -548,15 +570,15 @@ extension GoogleTests {
             #expect(try events().count == 1)
         }
 
-        @Test func aLateAnswerForAnOlderSentenceIsIgnored() async {
+        @Test func aLateAnswerForAnOlderPromptIsIgnored() async {
             let parser = PausedParser()
             viewModel = makeViewModel(parser: parser)
             viewModel.discardDraft()
-            viewModel.draft.sentence = "sync 9am"
-            let old = Task { await viewModel.fillFromSentence() }
+            viewModel.draft.prompt = "sync 9am"
+            let old = Task { await viewModel.fillFromPrompt() }
             await parser.waitForRequests(1)
-            viewModel.draft.sentence = "sync 10am"
-            let new = Task { await viewModel.fillFromSentence() }
+            viewModel.draft.prompt = "sync 10am"
+            let new = Task { await viewModel.fillFromPrompt() }
             await parser.waitForRequests(2)
 
             parser.answer(1, EventParts(time: "10am"))
@@ -566,13 +588,13 @@ extension GoogleTests {
             #expect(viewModel.draft.time == DateComponents(hour: 10, minute: 0))
         }
 
-        /// The day and time can still be the previous sentence's.
-        @Test func nothingIsSentUntilTheSentenceIsRead() async throws {
+        /// The day and time can still be the previous prompt's.
+        @Test func nothingIsSentUntilThePromptIsRead() async throws {
             let account = addAccount("1", "a@example.com")
             let parser = PausedParser()
             viewModel = makeViewModel(parser: parser)
-            viewModel.draft.sentence = "sync 9am"
-            let fill = Task { await viewModel.fillFromSentence() }
+            viewModel.draft.prompt = "sync 9am"
+            let fill = Task { await viewModel.fillFromPrompt() }
             await parser.waitForRequests(1)
             CalendarEndpoint.install(.event())
             await viewModel.create(from: account.key)
@@ -590,7 +612,7 @@ extension GoogleTests {
 private struct StubParser: EventParser {
     let answer: @Sendable (String) async throws -> EventParts
 
-    func parse(_ sentence: String) async throws -> EventParts { try await answer(sentence) }
+    func parse(_ prompt: String) async throws -> EventParts { try await answer(prompt) }
 }
 
 /// Answers only when the test says so, in any order.
@@ -598,7 +620,7 @@ private struct StubParser: EventParser {
 private final class PausedParser: EventParser {
     private(set) var requests: [CheckedContinuation<EventParts, Never>] = []
 
-    func parse(_ sentence: String) async throws -> EventParts {
+    func parse(_ prompt: String) async throws -> EventParts {
         await withCheckedContinuation { requests.append($0) }
     }
 

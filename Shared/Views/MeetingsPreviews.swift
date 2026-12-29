@@ -38,6 +38,9 @@
             events = state == .empty ? [] : Self.events(selwin: selwin, studio: studio, in: state)
             for event in events { container.mainContext.insert(event) }
             if state == .signedOut { studio.state = .needsReconnect }
+            for email in ["budi@example.com", "dina@example.com", "rani@example.com", "maya@example.com"] {
+                container.mainContext.insert(Contact(account: selwin, email: email, invitedAt: Self.now))
+            }
             newMeeting = draft.map { [container] draft in
                 // Without a token, nothing is sent to Google.
                 let viewModel = NewMeetingViewModel(container: container) { _, _ in throw CancellationError() }
@@ -162,13 +165,13 @@
     #Preview("New meeting") { MeetingsPreview(.normal, draft: EventDraft()) }
     #Preview("New meeting, filled in") {
         var draft = EventDraft()
-        draft.sentence = "Design sync tomorrow at 14"
+        draft.prompt = "Design sync tomorrow at 14"
         draft.guestText = "budi@example.com, rani@example.com, "
         return MeetingsPreview(.normal, draft: draft)
     }
     #Preview("New meeting, problems") {
         var draft = EventDraft()
-        draft.sentence = "Design sync 1 jan 2020 at 14"
+        draft.prompt = "Design sync 1 jan 2020 at 14"
         draft.guestText = "budi@example, "
         return MeetingsPreview(.normal, draft: draft)
     }

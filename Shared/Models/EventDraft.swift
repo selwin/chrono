@@ -11,14 +11,15 @@ struct EventDraft: Equatable, Sendable {
     }
 
     let id = UUID()
-    /// Fills in the title, day, time, length and time zone. Never sent to Google.
-    var sentence = ""
-    /// What guests see. Change it with `setManualTitle` or `setSentenceTitle`, which decide who wins.
+    /// What the user typed to describe the meeting. Fills in the title, day, time, length and time zone. Never sent to
+    /// Google.
+    var prompt = ""
+    /// What guests see. Change it with `setManualTitle` or `setPromptTitle`, which decide who wins.
     var title = ""
-    /// Whether the title is the user's own, so the sentence must not change it. A blank one isn't.
+    /// Whether the title is the user's own, so the prompt must not change it. A blank one isn't.
     private(set) var hasManualTitle = false
     /// Kept while there is a manual title, in case the user clears that.
-    private var sentenceTitle = ""
+    private var promptTitle = ""
     /// As typed, so an unfinished address isn't lost.
     var guestText = ""
     /// Year, month and day. Use `moveStart` to keep the event's length.
@@ -26,7 +27,7 @@ struct EventDraft: Equatable, Sendable {
     /// Hour and minute. Use `moveStart` to keep the event's length.
     var time: DateComponents?
     var length = Length.minutes(60)
-    /// Whether the user picked the end, so the sentence no longer decides the length until it says a new one.
+    /// Whether the user picked the end, so the prompt no longer decides the length until it says a new one.
     var isEndPicked = false
     var timeZone = TimeZone.current
 
@@ -40,19 +41,22 @@ struct EventDraft: Equatable, Sendable {
         hasManualTitle = !Self.isBlank(title)
     }
 
-    mutating func setSentenceTitle(_ title: String) {
-        sentenceTitle = title
+    mutating func setPromptTitle(_ title: String) {
+        promptTitle = title
         restoreTitleIfCleared()
     }
 
     /// Call this when the user leaves the title, not as they clear it, or they couldn't type another one.
     mutating func restoreTitleIfCleared() {
-        if !hasManualTitle { title = sentenceTitle }
+        if !hasManualTitle { title = promptTitle }
     }
 
-    private static func isBlank(_ text: String) -> Bool {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
+    /// As sent to Google.
+    var trimmedTitle: String { Self.trimmed(title) }
+
+    private static func isBlank(_ text: String) -> Bool { trimmed(text).isEmpty }
+
+    private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Each address once, even if it was typed twice.
     var guests: [String] { Self.guests(in: guestText[...]) }
@@ -209,31 +213,6 @@ extension Calendar {
 }
 
 extension EventDraft {
-    struct GuestSuggestion: Equatable {
-        let email: String
-        /// Nil for a past guest, because chrono saves only their email.
-        var name: String?
-        /// Only these can be removed from chrono.
-        let isPastGuest: Bool
-    }
-
-    /// Up to five guests to offer. Past guests, already matched to `guestPrefix`, come before `people`, who are
-    /// matched here. The preferred account's past guests come first, and each group keeps the order it is given.
-    func guestSuggestions(
-        newestFirst: [Contact], preferredAccountKey: String?, people: [AddressBook.Person]
-    ) -> [GuestSuggestion] {
-        let preferred = newestFirst.filter { $0.account?.key == preferredAccountKey }
-        let others = newestFirst.filter { $0.account?.key != preferredAccountKey }
-        let pastGuests = (preferred + others).map { GuestSuggestion(email: $0.email, isPastGuest: true) }
-        let typed = guestPrefix
-        let matchingPeople = people.filter { $0.matches(typed) }.map {
-            GuestSuggestion(email: $0.email, name: $0.name.isEmpty ? nil : $0.name, isPastGuest: false)
-        }
-        // Includes `guestPrefix`, so an address typed in full isn't suggested.
-        var seen = Set(guests.map { $0.lowercased() })
-        return Array((pastGuests + matchingPeople).filter { seen.insert($0.email).inserted }.prefix(5))
-    }
-
     /// The guest text once `email` replaces `guestPrefix`, ready for another one.
     func guestText(completedWith email: String) -> String {
         "\(guestText[..<guestPrefixStart])\(email), "

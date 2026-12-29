@@ -1,6 +1,6 @@
 # chrono
 
-A small Mac app for creating Google Calendar meetings with a Meet link and joining the ones you're invited to. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited before or, if you allow it, have in Apple Contacts, and lists the online meetings in your primary calendars when Google supplies the link; `IMPLEMENTATION_PLAN.md` has what comes next. chrono doesn't edit meetings or create repeating ones; each meeting has an **Open in Google Calendar** link for that.
+A small Mac app for creating Google Calendar meetings with a Meet link and joining the ones you're invited to. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited recently and, as you type, anyone you've invited before or, if you allow it, have in Apple Contacts, and lists the online meetings in your primary calendars when Google supplies the link; `IMPLEMENTATION_PLAN.md` has what comes next. chrono doesn't edit meetings or create repeating ones; each meeting has an **Open in Google Calendar** link for that.
 
 ## Setup
 
@@ -63,9 +63,9 @@ chrono talks to Google directly, with no server in between. Google Calendar is t
 - Google makes the Meet link after it replies, so chrono asks again after 1, 2, 4 and 8 seconds. Later refreshes pick up a slower one.
 - Closing the form keeps the draft, until chrono quits.
 
-### Typing a sentence
+### Typing a prompt
 
-Typing "Design sync tomorrow at 14" in the first field fills in the title, start and end. A sentence can also set the time zone when it names one. English only.
+Typing "Design sync tomorrow at 14" in the first field fills in the title, start and end. A prompt can also set the time zone when it names one. English only.
 
 | Part | Examples |
 |---|---|
@@ -79,19 +79,27 @@ Typing "Design sync tomorrow at 14" in the first field fills in the title, start
 - **Hours**: 1 to 7 without am or pm means afternoon. "3am", "07:00" and "15:00" are taken literally.
 - **Length** is 60 minutes unless you type one.
 - **Unclear words are left alone**, because a wrong guess emails real people: "3/15", "next week", "in 2 hours", "friday 3 people", "release 7.30".
-- **Guests are never read from the sentence**, for the same reason. Names and addresses stay in the title.
-- **The title** is what remains without the words that filled in another field, and without joining words such as "at" beside them. Once you edit it, the sentence no longer changes it. If you clear it, the title from the sentence comes back when you leave the field.
-- **For the other fields, the latest change wins** between the sentence and what you set yourself. Reopening the form doesn't read the sentence again, so "tomorrow" keeps its day.
+- **Guests are never read from the prompt**, for the same reason. Names and addresses stay in the title.
+- **The title** is what remains without the words that filled in another field, and without joining words such as "at" beside them. Once you edit it, the prompt no longer changes it. If you clear it, the title from the prompt comes back when you leave the field.
+- **For the other fields, the latest change wins** between the prompt and what you set yourself. Reopening the form doesn't read the prompt again, so "tomorrow" keeps its day.
 
-`EventTitleTests`, `PhraseTests`, `DateResolverTests` and `RegexEventParserTests` cover sentence parsing and title extraction.
+`EventTitleTests`, `PhraseTests`, `DateResolverTests` and `RegexEventParserTests` cover prompt parsing and title extraction.
 
 ### Suggesting guests
 
-Up to five people are offered as you type, past guests first.
+Up to five people are offered, below the Guests field before you type and in a dropdown as you type. Below the field, long addresses in a small window can leave room for fewer.
 
-- **People you've invited before** are matched by the start of their address, from every account. Those invited by the sending account come first, and the most recent lead each group. chrono remembers a guest only when it creates a meeting with them.
-- **The ×** forgets an address in every account. Inviting it again brings it back. Someone who is also in Apple Contacts is still suggested from there.
-- **People in Apple Contacts** are matched by name or address, and fill the places that are left. chrono reads Contacts only if you allow it in Settings, and saves only the addresses you invite.
+| Guests field | Who is offered |
+|---|---|
+| Blank, or ends with a separator after a finished address | The people you invited most recently |
+| Part of a name or address | Matching past guests, then matching people in Apple Contacts |
+| A full address with no separator yet | Only longer addresses that start with it, because you may still be typing: `ana@example.co` offers `ana@example.com` |
+
+- **The sending account's guests come first**, and the most recent lead each group. Each address is offered once, and never if it is already in the field.
+- **People you've invited before** are matched by the start of their address or, if Apple Contacts has it, by name. chrono remembers a guest only when it creates a meeting with them.
+- **People in Apple Contacts** fill the places that are left, but only as you type, because they have no invite date. chrono reads Contacts only if you allow it in Settings, and saves only the addresses you invite.
+- **Labels**: a button below the field shows the first name if Apple Contacts has it, and the address if it doesn't or if two buttons would look the same. Its tooltip always has the address. The dropdown always shows the address, so you see it before you pick.
+- **Forgetting**: the × in the dropdown, or **Forget** in a button's right-click menu (Delete on the keyboard), removes an address from the contacts and saved guest lists of every account. Inviting it again brings it back. Someone who is also in Apple Contacts can still be offered as you type, and a saved title can still contain the address.
 
 ### Listing meetings
 
@@ -109,9 +117,11 @@ Up to five people are offered as you type, past guests first.
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, meetings, and the addresses each account has invited. Those addresses exist only on this Mac |
+| `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, meetings, the addresses each account has invited, and an invite history. The addresses and the history exist only on this Mac |
 | Keychain | Each account's sign-in tokens. Never in the file above, because it isn't encrypted |
 | App preferences | The last account used to create a meeting, and the app chosen for joining video calls |
+
+**The invite history** has the title, guests, start time and confirmation time of each meeting chrono created with guests. The confirmation time is when chrono first knew the meeting exists, which can be later than Google created it. Nothing uses it yet; it is for ranking suggestions later. It is kept for a year, even if the meeting is deleted, and goes when its account is removed. Older entries are deleted when chrono opens and after it saves a new meeting. The limit covers only this history, so someone you last invited longer ago can still be suggested.
 
 ## Code
 
@@ -121,19 +131,20 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 
 | Type | What it does |
 |---|---|
-| `Account`, `CalendarEvent`, `Contact` | The saved data: accounts, their meetings, and the people they have invited |
+| `Account`, `CalendarEvent`, `Contact`, `PastInvite` | The saved data: accounts, their meetings, the people they have invited, and who was invited to each meeting |
 | `GoogleAuth`, `BrowserSignIn` | Connect, check and reconnect accounts, and supply access tokens |
 | `AccountService`, `AccountKeychain` | Keep saved accounts in step with their tokens |
 | `CalendarAPI`, `ProviderEvent` | Google Calendar's requests, and its events as Google sends them |
 | `CalendarSyncService` | Saves what Google returns, and removes what is gone |
-| `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a sentence, then turn them into values. `EventParts` works out the title from the rest |
+| `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a prompt, then turn them into values. `EventParts` works out the title from the rest |
 | `EventDraft`, `NewMeetingViewModel` | The meeting being written, and creating it |
 | `AddressBook` | Reads Apple Contacts |
+| `GuestSuggester` | Decides who to offer as a guest, and in which order |
 | `MeetingLinkOpener` | Opens Join links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
 | `MeetingsViewModel` | Deletes meetings |
 
-- **The parser can be replaced.** Write another `EventParser` and pass it to `NewMeetingViewModel`. The date rules and the check that no words were invented still apply. Apple's on-device model was tried: it took about 0.8 seconds a sentence and sometimes invented a day.
+- **The parser can be replaced.** Write another `EventParser` and pass it to `NewMeetingViewModel`. The date rules and the check that no words were invented still apply. Apple's on-device model was tried: it took about 0.8 seconds a prompt and sometimes invented a day.
 - **`CalendarEvent`, not `Meeting`**, because to Google a meeting is an event with guests and a link. The screens say "meeting".
 - **SwiftUI can redraw a view after its model is deleted**, and reading that model crashes. Check `modelContext != nil` first.
 - **Never rename** the bundle ID, the Keychain service or the event tag `meeting-invite-app`. That would sign everyone out or hide existing meetings.

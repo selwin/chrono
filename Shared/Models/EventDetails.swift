@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a sentence says about when its event is. Nil means it doesn't say.
+/// What a prompt says about when its event is. Nil means it doesn't say.
 struct EventDetails: Equatable, Sendable {
     /// Year, month and day.
     var day: DateComponents?

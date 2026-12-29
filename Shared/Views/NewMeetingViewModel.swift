@@ -34,7 +34,7 @@ final class NewMeetingViewModel {
     private let linkDelays: [Duration]
     private let onCreate: @MainActor (_ accountKey: String) -> Void
     private let getAccessToken: GetAccessToken
-    private var lastParsed = ParsedSentence()
+    private var lastParsed = ParsedPrompt()
 
     private static let lastSenderKey = "lastSenderKey"
 
@@ -54,23 +54,23 @@ final class NewMeetingViewModel {
         self.getAccessToken = getAccessToken
     }
 
-    /// Fills in the title and what the sentence says, such as the day in "Sync tomorrow".
-    /// Cancel this when the sentence changes, so a slow parser doesn't keep working on an old one.
-    func fillFromSentence() async {
-        let sentence = draft.sentence
+    /// Fills in the title and what the prompt says, such as the day in "Sync tomorrow".
+    /// Cancel this when the prompt changes, so a slow parser doesn't keep working on an old one.
+    func fillFromPrompt() async {
+        let prompt = draft.prompt
         // Opening the form again must not move "tomorrow" to another day.
-        guard sentence != lastParsed.sentence else { return }
-        let parts = try? await parser.findParts(in: sentence)
-        guard !Task.isCancelled, sentence == draft.sentence else { return }
+        guard prompt != lastParsed.prompt else { return }
+        let parts = try? await parser.findParts(in: prompt)
+        guard !Task.isCancelled, prompt == draft.prompt else { return }
         // If the parser failed, the fields stay and the user can still fill them in.
         guard let parts else {
-            lastParsed.sentence = sentence
+            lastParsed.prompt = prompt
             return
         }
         let details = DateResolver(now: .now, localTimeZone: .current).resolve(parts)
         draft.apply(details, replacing: lastParsed.details)
-        draft.setSentenceTitle(parts.title(from: sentence, filling: details))
-        lastParsed = ParsedSentence(sentence: sentence, details: details)
+        draft.setPromptTitle(parts.title(from: prompt, filling: details))
+        lastParsed = ParsedPrompt(prompt: prompt, details: details)
     }
 
     /// The picked account, or else the last one used, or else the first that works.
@@ -86,8 +86,8 @@ final class NewMeetingViewModel {
     /// Emails the guests. Keeps the draft and sets `errorMessage` if it fails.
     /// Takes the key of the `sender` on screen, so the meeting never comes from another account.
     func create(from accountKey: String?) async {
-        // Until the sentence is read, the other fields can still be the previous sentence's.
-        guard state != .creating, draft.sentence == lastParsed.sentence else { return }
+        // Until the prompt is read, the other fields can still be the previous prompt's.
+        guard state != .creating, draft.prompt == lastParsed.prompt else { return }
         errorMessage = nil
         guard let accountKey, let sender = try? account(accountKey) else {
             errorMessage =
@@ -132,6 +132,8 @@ final class NewMeetingViewModel {
     private func finish(_ event: ProviderEvent, from accountKey: String) {
         do {
             let meeting = try save(event, from: accountKey)
+            // Saved separately, so that a failure here can't make the meeting look unsaved.
+            try? container.mainContext.deletePastInvites(before: PastInvite.oldestKept())
             if meeting.meetingState == .pending {
                 let meetingKey = meeting.key
                 Task {
@@ -170,7 +172,7 @@ final class NewMeetingViewModel {
         state = .editing
         pickedAccountKey = nil
         draft = EventDraft()
-        lastParsed = ParsedSentence()
+        lastParsed = ParsedPrompt()
     }
 
     /// Checked right before sending, because the start can pass or the account can go while the form is open.
@@ -229,20 +231,33 @@ final class NewMeetingViewModel {
         }
     }
 
-    /// Saves the draft's guests as contacts too, so they can be suggested next time.
+    /// Saves the draft's guests too, so they can be suggested next time.
     private func save(_ event: ProviderEvent, from accountKey: String) throws -> CalendarEvent {
+        let context = container.mainContext
         guard let account = try account(accountKey) else { throw NewMeetingError.accountRemoved }
+        let guests = draft.guests
+        // Fetched before anything changes, because a failed fetch wouldn't undo the changes before it.
+        let contacts = try guests.map { try context.contact(Contact.key(account, $0)) }
+
+        let confirmedAt = Date.now
         let meeting = event.makeCalendarEvent(for: account, meetingURL: event.meetingURL)
-        container.mainContext.insert(meeting)
-        for email in draft.guests {
+        context.insert(meeting)
+        for (email, contact) in zip(guests, contacts) {
             // Inserting another with the same key would reset `createdAt`.
-            if let contact = try container.mainContext.contact(Contact.key(account, email)) {
-                contact.lastInvitedAt = .now
+            if let contact {
+                contact.lastInvitedAt = confirmedAt
             } else {
-                container.mainContext.insert(Contact(account: account, email: email))
+                context.insert(Contact(account: account, email: email, invitedAt: confirmedAt))
             }
         }
-        try container.mainContext.saveOrRollBack()
+        // A draft without a start is never sent, so this skips only meetings without guests.
+        if !guests.isEmpty, let startsAt = draft.start {
+            context.insert(
+                PastInvite(
+                    account: account, meetingKey: meeting.key, title: draft.trimmedTitle, guestEmails: guests,
+                    startsAt: startsAt, confirmedAt: confirmedAt))
+        }
+        try context.saveOrRollBack()
         return meeting
     }
 
@@ -255,9 +270,9 @@ final class NewMeetingViewModel {
     }
 }
 
-/// A sentence and what it said. After a failed parse, the details are still the previous sentence's.
-private struct ParsedSentence {
-    var sentence = ""
+/// A prompt and what it said. After a failed parse, the details are still the previous prompt's.
+private struct ParsedPrompt {
+    var prompt = ""
     var details = EventDetails()
 }
 

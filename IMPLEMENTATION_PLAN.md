@@ -17,8 +17,8 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 **For each session**, attach `2-new-meeting.md` and the pictures its stage lists. They are in `screens/2-new-meeting/`, unless another folder is given. Don't attach `18-naming-a-guest-in-the-sentence.jpg`, because that state isn't built.
 
 **Different from the design**
-- **The parser doesn't change.** `EventParser`, `RegexEventParser` and `DateResolver` keep the [typed sentence rules](README.md#typing-a-sentence), even where the design differs: "next friday" is in the following week, "in 20 minutes" isn't understood, and "Look at 14 designs" still means 14:00.
-- **Guests are never read from the sentence.** Ignore the highlighted name in the pictures. "Design sync with Budi tomorrow at 14" gives the title "Design sync with Budi", and an email address stays in the title too. The placeholder is "Design sync tomorrow at 14".
+- **The parser doesn't change.** `EventParser`, `RegexEventParser` and `DateResolver` keep the [typed prompt rules](README.md#typing-a-prompt), even where the design differs: "next friday" is in the following week, "in 20 minutes" isn't understood, and "Look at 14 designs" still means 14:00.
+- **Guests are never read from the prompt.** Ignore the highlighted name in the pictures. "Design sync with Budi tomorrow at 14" gives the title "Design sync with Budi", and an email address stays in the title too. The placeholder is "Try “Design sync tomorrow at 2pm”", so it doesn't look like text already filled in.
 - **Meetings last 60 minutes** when no length is given, not 30.
 - **The × on a past guest stays**, because it already works. It looks like the one in `5-forget-a-guest.md`.
 - **Cancel, not Close**, while the draft can be edited. It still keeps the draft. Once the meeting is sent, the button says Close, because it can't stop the request.
@@ -45,25 +45,25 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 | 9.1 End in the draft | `EventDraft` can set its end day and time, and reports an end that isn't after the start. `Length` stays, because the parser fills it in | Through step 9.2 |
 | 9.2 Fields | Starts and Ends rows in the current form, with the length beside the end. The end is disabled until there is a start. Past days, and end days before the start, can't be picked. End times are listed with their lengths | Type "Sync tomorrow 14:00-15:00": it ends at 15:00. Move the start to 16:00: it ends at 17:00. Type 13:00 as the end: the form says the end must be after the start, and Create is disabled. |
 
-## Stage 10: Card and sentence box
-**Goal**: The form is a card over the lake, and a sentence fills in its fields.
+## Stage 10: Card and prompt box
+**Goal**: The form is a card over the lake, and a prompt fills in its fields.
 **Success Criteria**: "Design sync tomorrow at 14" gives the title "Design sync", tomorrow, 14:00 - 15:00. Closing and reopening keeps the draft.
-**Tests**: The title left after removing what was found, including "Phase 3 review at 3" and a sentence with no day or time; fields edited by hand survive later changes to the sentence, and a cleared title is filled again; the footer note for every situation.
+**Tests**: The title left after removing what was found, including "Phase 3 review at 3" and a prompt with no day or time; fields edited by hand survive later changes to the prompt, and a cleared title is filled again; the footer note for every situation.
 **Pictures**:
 - `01-just-opened.jpg`
 - `02-filled-in.jpg`
 - `11-time-already-passed.jpg`, for where errors go
 - `17-no-account.jpg`
 
-**Status**: In Progress (the card, sentence, title and footer are built, and not yet smoke tested)
+**Status**: In Progress (the card, prompt, title and footer are built, and not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 10.1 Card | Built: the card replaces the sheet, in the place of the details card, with its colors and rows. The current pickers and guest field moved in unchanged. Left: the no-account card | Press ⌘N, type, close and reopen: the draft is still there. Click a meeting while the form is open: its details show, and the draft is kept. |
-| 10.2 Sentence and title | Built: a sentence box, and a separate Title field that guests see and that keeps an edit made by hand. Left: the same rule for the other fields, which replaces "the latest change wins" | Type "Design sync tomorrow at 14", then change the title by hand and keep typing in the sentence: your title stays. |
+| 10.2 Prompt and title | Built: a prompt box, and a separate Title field that guests see and that keeps an edit made by hand. Left: the same rule for the other fields, which replaces "the latest change wins" | Type "Design sync tomorrow at 14", then change the title by hand and keep typing in the prompt: your title stays. |
 | 10.3 Footer | Built: the note about what Create will do or what to fix, and ⌘↩ from any field | Fill in every field: the note says how many guests get an email. Choose a time that has passed: it says to choose another. |
 
-- **The title is worked out outside the parser**, by taking the words it returned out of the sentence, at the places where it found them. So "Phase 3 review at 3" keeps its first 3. Joining words go too, but only beside a removed part, so "On call handover" keeps its first word.
+- **The title is worked out outside the parser**, by taking the words it returned out of the prompt, at the places where it found them. So "Phase 3 review at 3" keeps its first 3. Joining words go too, but only beside a removed part, so "On call handover" keeps its first word.
 - **The no-account card** also shows when every account is signed out. Its button opens Settings, where sign-in shows its progress. An unconfirmed draft always keeps the form.
 
 ## Stage 11: Pickers
@@ -87,7 +87,7 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 ## Stage 12: Guests
 **Goal**: Add a guest from a suggestion with one click, and remove one with one click.
 **Success Criteria**: Suggestions are visible as soon as the form opens. Pasted addresses become guests, with wrong ones marked.
-**Tests**: Pasting commas, semicolons, line breaks and `Name <address>`, with duplicates and one wrong address; matching by name and address; which quick suggestions are offered, with and without guests; a forgotten address isn't suggested.
+**Tests**: Pasting commas, semicolons, line breaks and `Name <address>`, with duplicates and one wrong address; matching by name and address; a forgotten address isn't suggested.
 **Pictures**:
 - `01-just-opened.jpg`
 - `02-filled-in.jpg`
@@ -102,10 +102,10 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 |---|---|---|
 | 12.1 Guest list | The draft holds a list of guests, plus the text still being typed. First check that Backspace, Tab and pasting several lines work in a SwiftUI field. If not, use a small AppKit one | Paste three addresses on separate lines, one of them wrong: all are listed, and Edit puts the wrong one back in the field. Press Backspace in the empty field: the last guest goes. |
 | 12.2 Matches | Up to five under the field, with the arrow keys, Return, Tab and × | Type part of a surname: the person is offered. Click ×: the list stays open without them. |
-| 12.3 Quick suggestions | Up to four first names below the field | Open the form and click one: the guest is added and another name takes its place. |
+| 12.3 Quick suggestions | Built in Stage 14, with up to five. Left: work with the guest list from 12.1 | Open the form and click one: the guest is added and another name takes its place. |
 
-- **Names come from Apple Contacts**, looked up by address and not saved. Without access, a past guest shows only an address, and a quick suggestion shows the part before the @.
-- **"Often invited with"** is counted from the saved meetings you organize, because chrono keeps no longer history. Only past guests are offered, most recently invited first when the counts are equal.
+- **Names come from Apple Contacts**, looked up by address and not saved. Without access, a past guest and a quick suggestion show only an address.
+- **"Often invited with"** is Stage 16, which counts from the invite history.
 
 ## Stage 13: Sending
 **Goal**: Creating, failing and an unconfirmed meeting look as designed, and the new meeting opens afterwards.
@@ -128,6 +128,26 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 - **Retrying needs no networking change.** A draft keeps one event ID, and Try again looks for the event before sending it.
 - **Keep a specific message** when the account was removed or chrono couldn't save the meeting. "Google didn't answer in time" would be wrong there.
 
+## Stage 14: Suggest before typing
+**Goal**: New Meeting shows up to five recent guests below the Guests field, and one click adds one.
+**Success Criteria**: Recent guests show as soon as the form opens, the sending account's first. Each meeting created with guests is saved in an invite history, which Stages 15 and 16 need.
+**Tests**: Who is offered for a blank field, after a separator, for part of a name and for a full address; only a confirmed meeting is saved, from the draft and not Google's reply; forgetting a guest, removing an account and the one-year limit.
+**Status**: In Progress (built, not yet smoke tested)
+
+| Step | Build | Smoke test |
+|---|---|---|
+| 14.1 Invite history | `PastInvite`, saved together with the meeting and its contacts | Through the tests |
+| 14.2 Ranking | `GuestSuggester` decides who is offered, for the row and the dropdown | Type the first name of a past guest whose address doesn't start with it: they are offered first. |
+| 14.3 Row | The recent guests below the field, hidden while something is typed | Create a meeting with your own second address, then open the form: it is offered first. Right-click it and choose Forget, then reopen: it is gone. |
+
+## Stage 15: Frecency
+**Goal**: Rank past guests by how often and how recently they were invited. Each past invite counts for half as much every 30 days, and a person's invites are added up.
+**Status**: Not Started
+
+## Stage 16: Context
+**Goal**: Rank past guests for the meeting being written. The sum is the same, but a past invite counts more if it shares guests or title words with the draft.
+**Status**: Not Started
+
 ## Stage 5: Menu bar window
 **Goal**: See, join and create meetings from the menu bar.
 **Success Criteria**: A meeting can be created start to finish from the menu bar, and at least 18 of 20 of **your own** real phrases need no correction.
@@ -142,7 +162,7 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 |---|---|---|
 | 5.3 Phrase check | Replace the stand-in phrases in `PhraseTests` with 20 you really typed, and fix the misses | Type them yourself and count how many need a correction. |
 | 5.4 Menu bar window | A menu bar icon whose window shows the same meeting list | Change a meeting in Google Calendar, then open the menu: the change shows up. Do this three times, because every opening must refresh. |
-| 5.5 Create from the menu bar | The same form inside the menu bar window, sharing `NewMeetingViewModel` so both windows show one draft | Type a sentence, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
+| 5.5 Create from the menu bar | The same form inside the menu bar window, sharing `NewMeetingViewModel` so both windows show one draft | Type a prompt, click another app, open the menu again: the draft is still there. Create it: the meeting appears in both windows. |
 
 - **Not yet proven**: whether SwiftUI reports every opening of a menu bar window. An automated test couldn't open one.
 - **Keep the Dock icon.** Menu bar apps without one are reported to have trouble opening other windows.
