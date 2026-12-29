@@ -8,7 +8,7 @@ struct EventDraftTests {
     /// Starts valid: an hour from `now`.
     init() throws {
         draft.title = "Sync"
-        draft.guestText = "budi@example.com"
+        draft.addGuest("budi@example.com")
         draft.day = DateComponents(year: 2026, month: 12, day: 26)
         draft.time = DateComponents(hour: 14, minute: 0)
         draft.timeZone = try #require(TimeZone(identifier: "Asia/Shanghai"))
@@ -17,7 +17,7 @@ struct EventDraftTests {
     @Test mutating func onlyGuestsAreOptional() {
         #expect(draft.errors(now: now).isEmpty)
 
-        draft.guestText = ""
+        draft.removeGuest("budi@example.com")
         #expect(draft.errors(now: now).isEmpty)
 
         draft.title = "  "
@@ -26,46 +26,56 @@ struct EventDraftTests {
         #expect(draft.errors(now: now) == [.missingTitle, .missingDay, .missingTime])
     }
 
-    @Test mutating func guestsMustBeEmailAddresses() {
-        draft.guestText = "budi@example.com, budi, ana@example, <dina@example.com>, ana..lee@example.com"
-        #expect(draft.errors(now: now) == [.invalidGuests])
-        #expect(draft.invalidGuests == ["budi", "ana@example", "<dina@example.com>", "ana..lee@example.com"])
+    @Test(arguments: [
+        (
+            "ana@example.com, dina@example.com;rani@example.com\nmaya@example.com",
+            ["ana@example.com", "dina@example.com", "rani@example.com", "maya@example.com"], ""
+        ),
+        ("ana@example.com dina@example.com", ["ana@example.com", "dina@example.com"], ""),
+        ("Ana Lee <ana@example.com>, <dina@example.com>", ["ana@example.com", "dina@example.com"], ""),
+        ("\"Lee, Ana\" <ana@example.com>", ["ana@example.com"], ""),
+        ("ana@example.com, Budi@Example.com, ANA@example.com,", ["ana@example.com"], ""),
+        ("dina@example, ana@example.com, rani putri", ["ana@example.com"], "dina@example, rani putri"),
+        ("Ana <ana..lee@example.com>", [], "Ana <ana..lee@example.com>"),
+        // Without brackets, "ana" may be a mistake instead of a name.
+        ("ana dina@example.com", ["dina@example.com"], "ana"),
+        (" , ", [], ""),
+    ])
+    mutating func onlyAddressesAreAddedAndTheRestStays(text: String, added: [String], left: String) {
+        draft.guestText = text
+        draft.addTypedGuests()
+        #expect(draft.guests == ["budi@example.com"] + added)
+        #expect(draft.guestText == left)
+        #expect(draft.errors(now: now) == (left.isEmpty ? [] : [.invalidGuests]))
     }
 
-    /// Create stays disabled either way, because `errors` counts the unfinished one.
-    @Test(arguments: [("an", []), ("budi, an", ["budi"]), ("an, an", ["an"]), ("an,", ["an"]), ("budi san", [])])
-    mutating func anUnfinishedGuestIsNotCalledInvalidYet(typed: String, invalid: [String]) {
-        draft.guestText = typed
-        #expect(draft.invalidFinishedGuests == invalid)
-        #expect(draft.errors(now: now) == [.invalidGuests])
-    }
+    @Test mutating func aRefusedGuestIsUnfinishedAgainOnceItChanges() {
+        draft.addGuest("ana@example")
+        #expect(draft.guests == ["budi@example.com"])
 
-    @Test mutating func guestsAreSplitAndListedOnce() {
-        draft.guestText = "budi@example.com, ana@example.com;dina@example.com\nBudi@Example.com,"
-        #expect(draft.guests == ["budi@example.com", "ana@example.com", "dina@example.com"])
+        draft.guestText = "ana@example"
+        #expect(draft.errors(now: now) == [.unfinishedGuest])
+        draft.addTypedGuests()
+        #expect(draft.errors(now: now) == [.invalidGuests])
+        // Even once it is back to what was refused.
+        for edited in ["ana@exampl", "ana@example"] {
+            draft.guestText = edited
+            #expect(draft.errors(now: now) == [.unfinishedGuest])
+        }
     }
 
     @Test(arguments: [
-        ("an", "ana@example.com, "),
-        ("budi@example.com,an", "budi@example.com,ana@example.com, "),
-        ("budi@example.com; an", "budi@example.com; ana@example.com, "),
-        ("budi@example.com an", "budi@example.com ana@example.com, "),
-        ("budi@example.com, ana le", "budi@example.com, ana@example.com, "),
-        ("budi@example.com ana le", "budi@example.com ana@example.com, "),
+        ("", "ana", false), ("ana lee", "ana lee ", false), ("ana@example.co", "ana@example.com", false),
+        ("ana@example.com", "ana@example.com ", true), ("ana@example.com", "ana@example.com,", true),
+        ("", "ana@example.com\n", true), ("", "Ana Lee <ana@example.com> ", true),
+        // Two refused guests, while the first is being corrected.
+        ("ana@example, dina", "ana@example.c, dina", false),
     ])
-    mutating func pickingAGuestReplacesOnlyWhatIsBeingTyped(typed: String, completed: String) {
-        draft.guestText = typed
-        #expect(draft.guestText(completedWith: "ana@example.com") == completed)
-    }
-
-    @Test(arguments: [
-        ("", ""), ("An", "An"), ("budi@example.com, an", "an"), ("budi@example.com, ", ""),
-        ("budi san", "budi san"), ("budi ", "budi"), ("budi@example.com ana le", "ana le"), ("budi@example.com ", ""),
-        ("ana budi@example.com", "ana budi@example.com"),
-    ])
-    mutating func onlyTheTextAfterTheLastFinishedGuestIsMatched(typed: String, prefix: String) {
-        draft.guestText = typed
-        #expect(draft.guestPrefix == prefix)
+    mutating func goingOnAfterAGuestAddsIt(old: String, new: String, isAdded: Bool) {
+        draft.guestText = new
+        draft.addFinishedGuests(since: old)
+        #expect(draft.guests.count == (isAdded ? 2 : 1))
+        #expect(draft.guestText == (isAdded ? "" : new))
     }
 
     @Test mutating func theTimeZoneDecidesWhetherTheStartHasPassed() throws {
@@ -183,13 +193,14 @@ struct EventDraftTests {
     @Test mutating func theFooterSaysWhatToFixOrWhatCreateDoes() {
         func note() -> String? { draft.footerNote(draft.errors(now: now)) }
         #expect(note() == "Emails 1 guest")
-        draft.guestText = "budi@example.com, ana@example.com"
+        draft.addGuest("ana@example.com")
         #expect(note() == "Emails 2 guests")
-        draft.guestText = "budi@example.com, an"
+        draft.guestText = "an"
         #expect(note() == "Finish adding the guest")
-        draft.guestText = "budi, "
+        draft.addTypedGuests()
         #expect(note() == "Fix the guest's address")
         draft.guestText = ""
+        for guest in draft.guests { draft.removeGuest(guest) }
         #expect(note() == "Sends no emails")
 
         draft.endTime = clock(13)

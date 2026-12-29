@@ -2,7 +2,7 @@ import Foundation
 import SwiftData
 
 /// A meeting chrono created, and who it invited. Kept after the meeting itself is gone.
-/// Nothing reads it yet: later stages will rank suggestions with it.
+/// `GuestSuggester` uses it to offer people who are often invited together.
 @Model
 final class PastInvite {
     /// The same as the meeting's `CalendarEvent`.

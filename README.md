@@ -1,6 +1,6 @@
 # chrono
 
-A small Mac app for creating Google Calendar meetings with a Meet link and joining the ones you're invited to. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited recently and, as you type, anyone you've invited before or, if you allow it, have in Apple Contacts, and lists the online meetings in your primary calendars when Google supplies the link; `IMPLEMENTATION_PLAN.md` has what comes next. chrono doesn't edit meetings or create repeating ones; each meeting has an **Open in Google Calendar** link for that.
+A small Mac app for creating Google Calendar meetings with a Meet link and joining the ones you're invited to. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited recently or often together and, as you type, anyone you've invited before or, if you allow it, have in Apple Contacts, and lists the online meetings in your primary calendars when Google supplies the link; `IMPLEMENTATION_PLAN.md` has what comes next. chrono doesn't edit meetings or create repeating ones; each meeting has an **Open in Google Calendar** link for that.
 
 ## Setup
 
@@ -85,21 +85,27 @@ Typing "Design sync tomorrow at 14" in the first field fills in the title, start
 
 `EventTitleTests`, `PhraseTests`, `DateResolverTests` and `RegexEventParserTests` cover prompt parsing and title extraction.
 
-### Suggesting guests
+### Adding guests
 
-Up to five people are offered, below the Guests field before you type and in a dropdown as you type. Below the field, long addresses in a small window can leave room for fewer.
+Guests are listed below the Guests field, with their name if Apple Contacts has it. The × removes one, and so does Backspace in the empty field for the last one.
+
+- **To add someone**, click a suggestion, or press Return or Tab on a match. A typed address is added by Return, a comma, a semicolon, a space, or leaving the field.
+- **Several can be pasted at once**, separated by commas, semicolons, spaces or line breaks. `Name <address>` works too, but only the address is kept.
+- **Only email addresses are added.** Anything else stays in the field with an error, and Create is disabled until the field is empty.
+
+### Suggesting guests
 
 | Guests field | Who is offered |
 |---|---|
-| Blank, or ends with a separator after a finished address | The people you invited most recently |
-| Part of a name or address | Matching past guests, then matching people in Apple Contacts |
-| A full address with no separator yet | Only longer addresses that start with it, because you may still be typing: `ana@example.co` offers `ana@example.com` |
+| Blank | Up to four past guests, below the field: the ones most often invited together with the guests already added |
+| Part of a name or address | Up to five matches, in a list over the guests: past guests, then people in Apple Contacts |
 
-- **The sending account's guests come first**, and the most recent lead each group. Each address is offered once, and never if it is already in the field.
+- **The sending account's guests come first.** Within each group, matches are ordered by most recent invite. Suggestions below the field are ordered by how many past invites they share with the guests already added, and the most recent invite breaks ties. Each address is offered once, and never if it is already a guest.
+- **Return and Tab add the highlighted match**, which is the first one until you use the arrow keys. A full address stands for itself: `ana@example.co` never becomes `ana@example.com` unless you pick it.
 - **People you've invited before** are matched by the start of their address or, if Apple Contacts has it, by name. chrono remembers a guest only when it creates a meeting with them.
 - **People in Apple Contacts** fill the places that are left, but only as you type, because they have no invite date. chrono reads Contacts only if you allow it in Settings, and saves only the addresses you invite.
-- **Labels**: a button below the field shows the first name if Apple Contacts has it, and the address if it doesn't or if two buttons would look the same. Its tooltip always has the address. The dropdown always shows the address, so you see it before you pick.
-- **Forgetting**: the × in the dropdown, or **Forget** in a button's right-click menu (Delete on the keyboard), removes an address from the contacts and saved guest lists of every account. Inviting it again brings it back. Someone who is also in Apple Contacts can still be offered as you type, and a saved title can still contain the address.
+- **Labels**: a button below the field shows the first name if Apple Contacts has it, and the address if it doesn't or if two buttons would look the same. Its tooltip always has the address. Long addresses in a small window can leave room for fewer buttons.
+- **Forgetting**: the × on a match, or **Forget** in a button's right-click menu (Delete on the keyboard), removes an address from the contacts and saved guest lists of every account. Inviting it again brings it back. Someone who is also in Apple Contacts can still be offered as you type, and a saved title can still contain the address.
 
 ### Listing meetings
 
@@ -121,7 +127,7 @@ Up to five people are offered, below the Guests field before you type and in a d
 | Keychain | Each account's sign-in tokens. Never in the file above, because it isn't encrypted |
 | App preferences | The last account used to create a meeting, and the app chosen for joining video calls |
 
-**The invite history** has the title, guests, start time and confirmation time of each meeting chrono created with guests. The confirmation time is when chrono first knew the meeting exists, which can be later than Google created it. Nothing uses it yet; it is for ranking suggestions later. It is kept for a year, even if the meeting is deleted, and goes when its account is removed. Older entries are deleted when chrono opens and after it saves a new meeting. The limit covers only this history, so someone you last invited longer ago can still be suggested.
+**The invite history** has the title, guests, start time and confirmation time of each meeting chrono created with guests. The confirmation time is when chrono first knew the meeting exists, which can be later than Google created it. It shows who is often invited together. It is kept for a year, even if the meeting is deleted, and goes when its account is removed. Older entries are deleted when chrono opens and after it saves a new meeting. The limit covers only this history, so someone you last invited longer ago can still be suggested.
 
 ## Code
 

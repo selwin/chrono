@@ -20,6 +20,8 @@ struct NewMeetingView: View {
             )
             .disabled(viewModel.state != .editing)
             .opacity(viewModel.state == .editing ? 1 : 0.55)
+            // The guest matches can reach over the footer.
+            .zIndex(1)
             if let errorMessage = viewModel.errorMessage { notice(errorMessage) }
             footer(accountKey: accountKey, errors: errors)
         }
@@ -279,7 +281,7 @@ private struct MeetingForm: View {
 }
 
 /// A label, and fields that start at the same position in every row.
-private struct FormRow<Content: View>: View {
+struct FormRow<Content: View>: View {
     private let label: String
     private let content: Content
 
@@ -300,14 +302,14 @@ private struct FormRow<Content: View>: View {
 }
 
 /// Unlike `.plain`, doesn't fade a disabled button, because a locked form already fades as a whole.
-private struct FieldButtonStyle: ButtonStyle {
+struct FieldButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
     }
 }
 
 extension ButtonStyle where Self == FieldButtonStyle {
-    fileprivate static var field: FieldButtonStyle { FieldButtonStyle() }
+    static var field: FieldButtonStyle { FieldButtonStyle() }
 }
 
 /// Plain text and a chevron. Clicking opens the choices.
@@ -336,7 +338,7 @@ private struct ChoiceMenu<Choices: View>: View {
 
 extension View {
     /// The gray box of a text field. Clicking its padding also starts editing.
-    fileprivate func fieldBackground(focus: FocusState<Bool>.Binding) -> some View {
+    func fieldBackground(focus: FocusState<Bool>.Binding) -> some View {
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return padding(.horizontal, 11)
             .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34)
@@ -344,119 +346,6 @@ extension View {
             .contentShape(shape)
             .onTapGesture { focus.wrappedValue = true }
     }
-}
-
-/// The field, and who to add: recent guests below it, or a dropdown of matches while something is typed.
-private struct GuestsField: View {
-    @Binding var draft: EventDraft
-    let accountKey: String?
-    let people: AddressBook.People
-    // The key keeps guests of the same meeting in a steady order.
-    @Query(sort: [SortDescriptor(\Contact.lastInvitedAt, order: .reverse), SortDescriptor(\Contact.key)])
-    private var contacts: [Contact]
-    @Environment(\.modelContext) private var modelContext
-    @FocusState private var isEditing: Bool
-    @State private var removalFailed = false
-
-    var body: some View {
-        // Query results can still contain deleted contacts, and reading one crashes.
-        let suggester = GuestSuggester(
-            contacts: contacts.filter { $0.modelContext != nil }, senderAccountKey: accountKey, people: people)
-        let suggestions = suggester.suggestions(for: draft)
-        let isTyping = !draft.guestPrefix.isEmpty
-        // While an address is being typed, the suggestions help more than an error.
-        let invalidGuests = isEditing ? draft.invalidFinishedGuests : draft.invalidGuests
-        VStack(alignment: .leading, spacing: 8) {
-            FormRow("Guests") {
-                textField(matches: isTyping ? suggestions : []).fieldBackground(focus: $isEditing)
-            }
-            if removalFailed {
-                ProblemText("Couldn't remove this suggestion.")
-            } else if !invalidGuests.isEmpty {
-                ProblemText("Not an email address: \(invalidGuests.joined(separator: ", "))")
-            }
-            if !isTyping, !suggestions.isEmpty { recentGuests(suggestions) }
-        }
-    }
-
-    private func textField(matches: [GuestSuggestion]) -> some View {
-        TextField("Guests", text: $draft.guestText, prompt: Text("Name or email").foregroundStyle(.secondaryInk))
-            .focused($isEditing)
-            .onChange(of: draft.guestText) { removalFailed = false }
-            .textInputSuggestions(matches, id: \.email) { suggestion in
-                HStack {
-                    // The list is narrow, so an address beside the name would be squeezed.
-                    VStack(alignment: .leading) {
-                        if let name = suggestion.name { Text(name) }
-                        Text(suggestion.email).foregroundStyle(suggestion.name == nil ? .primary : .secondary)
-                    }
-                    .multilineTextAlignment(.leading)
-                    Spacer()
-                    if suggestion.isPastGuest {
-                        Button("Forget \(suggestion.email)", systemImage: "xmark") { forget(suggestion.email) }
-                            .labelStyle(.iconOnly)
-                            .buttonStyle(.borderless)
-                            .help("Forget this past guest")
-                    }
-                }
-                .textInputCompletion(draft.guestText(completedWith: suggestion.email))
-            }
-    }
-
-    /// As many as the window has room for, so that Create never leaves the smallest one.
-    private func recentGuests(_ suggestions: [GuestSuggestion]) -> some View {
-        ViewThatFits(in: .vertical) {
-            ForEach((1...suggestions.count).reversed(), id: \.self) { count in
-                guestButtons(Array(suggestions.prefix(count)))
-            }
-        }
-    }
-
-    private func guestButtons(_ suggestions: [GuestSuggestion]) -> some View {
-        let labels = suggestions.map(\.label)
-        return FlowLayout(spacing: 14, lineSpacing: 2) {
-            ForEach(suggestions, id: \.email) { suggestion in
-                let hasDuplicateLabel = labels.count { $0 == suggestion.label } > 1
-                let nameAndEmail = [suggestion.name, suggestion.email].compactMap(\.self).joined(separator: ", ")
-                Button {
-                    draft.guestText = draft.guestText(completedWith: suggestion.email)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "plus")
-                        Text(hasDuplicateLabel ? suggestion.email : suggestion.label).lineLimit(1).truncationMode(
-                            .middle)
-                    }
-                    .frame(height: 24)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.field)
-                .help(nameAndEmail)
-                .accessibilityLabel("Add \(nameAndEmail)")
-                .contextMenu { Button("Forget \(suggestion.email)") { forget(suggestion.email) } }
-                // The keyboard can't open the menu.
-                .onDeleteCommand { forget(suggestion.email) }
-                .accessibilityAction(named: "Forget") { forget(suggestion.email) }
-            }
-        }
-        .font(.callout.weight(.medium))
-        .foregroundStyle(.pine)
-        .padding(.leading, 58)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Suggested guests")
-    }
-
-    private func forget(_ email: String) {
-        do {
-            try modelContext.forgetGuest(email)
-            removalFailed = false
-        } catch {
-            removalFailed = true
-        }
-    }
-}
-
-extension GuestSuggestion {
-    fileprivate var label: String { givenName ?? name ?? email }
 }
 
 private struct DateField: View {
@@ -623,7 +512,7 @@ private struct TimeChoices: View {
 }
 
 /// What is wrong with the field above, lined up with it.
-private struct ProblemText: View {
+struct ProblemText: View {
     private let text: String
 
     init(_ text: String) {

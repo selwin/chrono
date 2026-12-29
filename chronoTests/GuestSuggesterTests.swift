@@ -6,19 +6,27 @@ struct GuestSuggesterTests {
         return emails.map { Contact(account: account, email: $0) }
     }
 
+    /// Quick suggestions for a blank field, and matches for anything else.
     private func suggestions(
-        for guestText: String, contacts: [Contact], sender: String? = nil, people: [AddressBook.Person] = []
+        for guestText: String, guests: [String] = [], contacts: [Contact], sender: String? = nil,
+        people: [AddressBook.Person] = [], pastInvites: [PastInvite] = []
     ) -> [GuestSuggestion] {
         var draft = EventDraft()
+        for guest in guests { draft.addGuest(guest) }
         draft.guestText = guestText
-        return GuestSuggester(contacts: contacts, senderAccountKey: sender, people: .init(people))
-            .suggestions(for: draft)
+        let suggester = GuestSuggester(contacts: contacts, senderAccountKey: sender, people: .init(people))
+        return guestText.isEmpty
+            ? suggester.quickSuggestions(invitedWith: guests, pastInvites: pastInvites) : suggester.matches(for: draft)
     }
 
     private func emails(
-        for guestText: String, contacts: [Contact], sender: String? = nil, people: [AddressBook.Person] = []
+        for guestText: String, guests: [String] = [], contacts: [Contact], sender: String? = nil,
+        people: [AddressBook.Person] = [], pastInvites: [PastInvite] = []
     ) -> [String] {
-        suggestions(for: guestText, contacts: contacts, sender: sender, people: people).map(\.email)
+        suggestions(
+            for: guestText, guests: guests, contacts: contacts, sender: sender, people: people,
+            pastInvites: pastInvites
+        ).map(\.email)
     }
 
     @Test(arguments: ["", "a"])
@@ -32,15 +40,14 @@ struct GuestSuggesterTests {
     }
 
     /// The repeated address doesn't use up a place, and the sender's oldest contact still gets one.
-    @Test(arguments: ["", "a"])
-    func onlyFiveAreSuggested(typed: String) {
+    @Test(arguments: [("", 4), ("a", 5)])
+    func onlyAFewAreSuggested(typed: String, limit: Int) {
         let contacts =
             contacts(
                 from: "1", "a1@example.com", "a2@example.com", "a3@example.com", "a4@example.com", "a5@example.com")
             + contacts(from: "2", "a1@example.com", "a6@example.com")
-        #expect(
-            emails(for: typed, contacts: contacts, sender: "google:2")
-                == ["a1@example.com", "a6@example.com", "a2@example.com", "a3@example.com", "a4@example.com"])
+        let expected = ["a1@example.com", "a6@example.com", "a2@example.com", "a3@example.com", "a4@example.com"]
+        #expect(emails(for: typed, contacts: contacts, sender: "google:2") == Array(expected.prefix(limit)))
     }
 
     @Test func aBlankFieldOffersOnlyPastGuests() {
@@ -50,23 +57,46 @@ struct GuestSuggesterTests {
         ]
         let contacts = contacts(from: "1", "budi@example.com", "ana@example.com")
         #expect(
-            suggestions(for: " ", contacts: contacts, people: people) == [
+            suggestions(for: "", contacts: contacts, people: people) == [
                 .init(email: "budi@example.com", name: "Budi Santoso", givenName: "Budi", isPastGuest: true),
                 .init(email: "ana@example.com", isPastGuest: true),
             ])
     }
 
-    @Test func guestsAlreadyInTheFieldAreNotSuggested() {
-        let contacts = contacts(from: "1", "ana@example.com", "andi@example.com", "budi@example.com")
+    @Test func peopleInvitedWithTheGuestsComeFirst() {
+        let account = Account(provider: .google, externalID: "1", email: "1@example.com")
+        let emails = [
+            "ana@example.com", "budi@example.com", "dina@example.com", "maya@example.com", "rani@example.com",
+        ]
+        let contacts = emails.map { Contact(account: account, email: $0) }
+        let invites = [
+            ["budi@example.com", "rani@example.com", "maya@example.com"], ["budi@example.com", "rani@example.com"],
+            ["dina@example.com", "ana@example.com"],
+        ].enumerated().map { index, guests in
+            PastInvite(
+                account: account, meetingKey: "\(index)", title: "Sync", guestEmails: guests, startsAt: .now,
+                confirmedAt: .now)
+        }
         #expect(
-            emails(for: "Ana@example.com, ", contacts: contacts) == ["andi@example.com", "budi@example.com"])
-        #expect(emails(for: "Ana@example.com, an", contacts: contacts) == ["andi@example.com"])
+            self.emails(
+                for: "", guests: ["Budi@example.com"], contacts: contacts, sender: account.key, pastInvites: invites)
+                == ["rani@example.com", "maya@example.com", "ana@example.com", "dina@example.com"])
     }
 
-    /// Without a separator it may be unfinished, so it counts as typing.
-    @Test func aFullAddressOffersOnlyLongerOnes() {
-        let contacts = contacts(from: "1", "ana@example.com", "ana@example.com.au", "budi@example.com")
-        #expect(emails(for: "ana@example.com", contacts: contacts) == ["ana@example.com.au"])
+    @Test(arguments: [("", ["andi@example.com", "budi@example.com"]), ("an", ["andi@example.com"])])
+    func invitedGuestsAreNotSuggested(typed: String, expected: [String]) {
+        let contacts = contacts(from: "1", "ana@example.com", "andi@example.com", "budi@example.com")
+        #expect(emails(for: typed, guests: ["Ana@example.com"], contacts: contacts) == expected)
+    }
+
+    /// Return must not turn a full address into a longer one that someone else has.
+    @Test(arguments: [
+        ("an", "ana@example.com.au"), ("Ana@example.com", "ana@example.com"), ("ana@example.co", nil),
+    ])
+    func aFullAddressPreselectsOnlyItself(typed: String, preselected: String?) {
+        let matches = suggestions(for: typed, contacts: contacts(from: "1", "ana@example.com.au", "ana@example.com"))
+        #expect(matches.count == 2)
+        #expect(GuestSuggester.preselected(from: matches, for: typed)?.email == preselected)
     }
 
     @Test func aPastGuestIsFoundByNameBeforeOtherPeople() {
