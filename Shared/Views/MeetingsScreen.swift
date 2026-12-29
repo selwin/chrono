@@ -55,7 +55,7 @@ struct MeetingsScreen: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background { lake }
         .ignoresSafeArea()
-        .tint(.lakeTeal)
+        .tint(.pine)
         // `preferredColorScheme` applies after the first draw, which leaves spinners white in dark mode.
         .environment(\.colorScheme, .light)
         // Kept, or the selection would move on by itself when Up next changes.
