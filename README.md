@@ -111,13 +111,13 @@ Up to five people are offered as you type, past guests first.
 |---|---|
 | `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, meetings, and the addresses each account has invited. Those addresses exist only on this Mac |
 | Keychain | Each account's sign-in tokens. Never in the file above, because it isn't encrypted |
-| App preferences | The last account used to create a meeting |
+| App preferences | The last account used to create a meeting, and the app chosen for joining video calls |
 
 ## Code
 
 One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth, which handles sign-in, is the only dependency. `AGENTS.md` has the architecture rules.
 
-`Shared` holds nearly everything. `Mac` holds the app's entry point, browser sign-in and the clipboard, and only it may import AppKit, so an iPhone app stays possible.
+`Shared` holds nearly everything. `Mac` holds the app's entry point, browser sign-in, the clipboard and `MeetingLinkOpener`, and only it may import AppKit, so an iPhone app stays possible. Views call `Clipboard` and `MeetingLinkOpener` directly, so an iPhone app would need its own version of each.
 
 | Type | What it does |
 |---|---|
@@ -129,6 +129,7 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a sentence, then turn them into values. `EventParts` works out the title from the rest |
 | `EventDraft`, `NewMeetingViewModel` | The meeting being written, and creating it |
 | `AddressBook` | Reads Apple Contacts |
+| `MeetingLinkOpener` | Opens Join links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
 | `MeetingsViewModel` | Deletes meetings |
 

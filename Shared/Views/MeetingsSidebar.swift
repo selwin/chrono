@@ -9,6 +9,7 @@ struct MeetingsSidebar: View {
     let copiedKey: String?
     let isSample: Bool
     @Binding var selectedKey: String?
+    let copy: (CalendarEvent) -> Void
     let actions: MeetingsScreen.Actions
     /// Changes when Up next is clicked or an arrow key is pressed, to bring the selected row into view.
     @State private var revealCount = 0
@@ -18,12 +19,13 @@ struct MeetingsSidebar: View {
         VStack(spacing: 0) {
             titleRow
             if let event = list.upNext {
-                UpNextCard(event: event, now: now, isCopied: copiedKey == event.key) {
-                    actions.copy(event)
-                } select: {
-                    select(event)
-                    revealCount += 1
-                }
+                UpNextCard(
+                    event: event, now: now, isCopied: copiedKey == event.key, copy: { copy(event) },
+                    select: {
+                        select(event)
+                        revealCount += 1
+                    }
+                )
                 .padding(.horizontal, 14)
                 .padding(.top, 19)
             }
@@ -76,7 +78,7 @@ struct MeetingsSidebar: View {
     private var meetings: some View {
         DayList(
             list: list, deletingKeys: deletingKeys, copiedKey: copiedKey, selectedKey: selectedKey,
-            revealCount: revealCount, copy: actions.copy, select: select
+            revealCount: revealCount, copy: copy, select: select
         )
         .background {
             // Takes the arrow keys. The selected row shows where they are, so this needs no focus ring.
@@ -162,7 +164,8 @@ private struct UpNextCard: View {
             }
             .buttonStyle(.plain)
             if let url = event.joinURL {
-                LinkIcons(title: event.title, url: url, isCopied: isCopied, iconSize: 16, width: 39, copy: copy)
+                LinkIcons(
+                    title: event.title, url: url, isCopied: isCopied, iconSize: 16, width: 39, copy: copy)
             }
         }
         .padding(.trailing, 10)

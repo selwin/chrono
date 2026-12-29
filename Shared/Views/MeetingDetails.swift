@@ -113,7 +113,7 @@ struct MeetingDetails: View {
         HStack(spacing: 8) {
             Group {
                 Button {
-                    if let url = event.joinURL { openURL(url) }
+                    if let url = event.joinURL { Task { await MeetingLinkOpener().open(url) } }
                 } label: {
                     Label("Join", systemImage: "video")
                 }

@@ -94,8 +94,41 @@ struct AccountsView: View {
             } footer: {
                 Button("Connect Another Google Account", action: connect).padding(.top, 8)
             }
+            Section("Video calls") { JoinAppPicker() }
             Section("Guest suggestions") { ContactsAccess(addressBook: addressBook) }
         }
+    }
+}
+
+private struct JoinAppPicker: View {
+    /// Nil means the default browser.
+    @AppStorage(JoinApp.preferredBundleIDKey) private var preferredBundleID: String?
+    @State private var choices = JoinApp.Choices()
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Picker("Open video calls in", selection: $preferredBundleID) {
+                Text(choices.defaultBrowserName.map { "Default Browser (\($0))" } ?? "Default Browser")
+                    .tag(String?.none)
+                Divider()
+                ForEach(choices.apps, id: \.bundleID) { Text($0.displayName).tag(Optional($0.bundleID)) }
+                // Kept as a row, so choosing the default browser instead clears it.
+                if let unavailableBundleID { Text("Unavailable App").tag(Optional(unavailableBundleID)) }
+            }
+            if unavailableBundleID != nil {
+                Text("Join uses the default browser until this app is available.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        // Apps may have been installed or removed meanwhile, and a closed Settings window keeps its state.
+        .onAppear { choices = MeetingLinkOpener.choices() }
+        .onChange(of: scenePhase) { if scenePhase == .active { choices = MeetingLinkOpener.choices() } }
+    }
+
+    private var unavailableBundleID: String? {
+        choices.apps.contains { $0.bundleID == preferredBundleID } ? nil : preferredBundleID
     }
 }
 
