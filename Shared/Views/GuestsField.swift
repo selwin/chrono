@@ -10,6 +10,7 @@ struct GuestsField: View {
     @Query(sort: [SortDescriptor(\Contact.lastInvitedAt, order: .reverse), SortDescriptor(\Contact.key)])
     private var contacts: [Contact]
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isEditing: Bool
     /// The match picked with the arrow keys.
     @State private var highlightedMatchEmail: String?
@@ -26,7 +27,8 @@ struct GuestsField: View {
                 field
                     .overlay(alignment: .top) {
                         if !matches.isEmpty {
-                            matchList(matches).offset(y: 39)
+                            // Closes at once, because the suggestions reappear under it.
+                            matchList(matches).offset(y: 39).transition(.identity)
                         }
                     }
             }
@@ -46,7 +48,7 @@ struct GuestsField: View {
                 .disabled(isTyping)
                 .accessibilityHidden(isTyping)
             }
-            if !draft.guests.isEmpty { guestList.padding(.top, -3) }
+            if !draft.guests.isEmpty { guestList.padding(.top, -3).transition(.guestRow) }
         }
         // The keyboard stays in the field, so VoiceOver wouldn't notice the highlight.
         .onChange(of: highlighted(in: matches)) { _, highlighted in
@@ -146,7 +148,7 @@ struct GuestsField: View {
 
     private func forget(_ email: String) {
         do {
-            try modelContext.forgetGuest(email)
+            try withAnimation(reduceMotion ? nil : .guestChange) { try modelContext.forgetGuest(email) }
             removalFailed = false
         } catch {
             removalFailed = true
@@ -163,20 +165,48 @@ struct GuestsField: View {
                     ForEach(draft.guests, id: \.self) { guest in
                         GuestRow(
                             email: guest, name: people.person(withEmail: guest.lowercased())?.name ?? "",
-                            remove: { draft.removeGuest(guest) })
+                            remove: { draft.removeGuest(guest) }
+                        )
+                        .transition(.guestRow)
                     }
                 }
             }
             .frame(minHeight: GuestRow.height, maxHeight: min(CGFloat(draft.guests.count) * GuestRow.height, 204))
-            // Otherwise a guest added below the visible ones seems to be missing.
-            .onChange(of: draft.guests) { old, new in
-                // Unwrapped, because an optional never equals a row's ID.
-                if new.count > old.count, let newest = new.last { proxy.scrollTo(newest) }
+            // The list grows more slowly than a new row slides in, so up to five may reach into the gap below it.
+            .scrollClipDisabled()
+            .mask { Rectangle().padding(.bottom, draft.guests.count > 5 ? 0 : -18) }
+            // Otherwise a guest added below the visible ones seems to be missing. The height still animates after the
+            // scroll, and the anchor follows it to the end, which only works while something observes the geometry.
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .onScrollGeometryChange(for: CGFloat.self) {
+                $0.contentSize.height
+            } action: { oldHeight, height in
+                if oldHeight > 0, height > oldHeight, let newest = draft.guests.last { proxy.scrollTo(newest) }
             }
         }
         .padding(.leading, 67)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Invited guests")
+    }
+}
+
+extension Animation {
+    /// Moves the guests, the suggestions and the rest of the form together.
+    static let guestChange = Animation.smooth(duration: 0.3)
+}
+
+extension AnyTransition {
+    /// Slides down into place, and back up. Leaves faster, so the row that takes its place doesn't cover it.
+    fileprivate static var guestRow: AnyTransition {
+        let slideDown = offset(y: -10).combined(with: .opacity)
+        return asymmetric(insertion: slideDown, removal: slideDown.animation(.easeOut(duration: 0.12)))
+    }
+
+    /// Appears once the other buttons have made room.
+    fileprivate static var suggestionButton: AnyTransition {
+        asymmetric(
+            insertion: opacity.animation(.easeOut(duration: 0.2).delay(0.1)),
+            removal: opacity.animation(.easeOut(duration: 0.12)))
     }
 }
 
@@ -208,14 +238,15 @@ private struct QuickSuggestions: View, Equatable {
             contacts: contacts.filter { $0.modelContext != nil }, senderAccountKey: accountKey, people: people)
         let suggestions = suggester.quickSuggestions(
             invitedWith: guests, pastInvites: pastInvites.filter { $0.modelContext != nil })
-        if !suggestions.isEmpty { buttons(suggestions) }
+        if !suggestions.isEmpty { buttons(suggestions).transition(.guestRow) }
     }
 
     /// As many as the window has room for, so that Create never leaves the smallest one.
     private func buttons(_ suggestions: [GuestSuggestion]) -> some View {
         ViewThatFits(in: .vertical) {
-            ForEach((1...suggestions.count).reversed(), id: \.self) { count in
-                buttonRows(Array(suggestions.prefix(count)))
+            // By how many are left out, so the buttons stay the same views, and can move, when there are fewer people.
+            ForEach(0..<suggestions.count, id: \.self) { hiddenCount in
+                buttonRows(suggestions.dropLast(hiddenCount))
             }
         }
     }
@@ -243,6 +274,7 @@ private struct QuickSuggestions: View, Equatable {
                 // The keyboard can't open the menu.
                 .onDeleteCommand { forget(suggestion.email) }
                 .accessibilityAction(named: "Forget") { forget(suggestion.email) }
+                .transition(.suggestionButton)
             }
         }
         .font(.callout.weight(.medium))

@@ -8,6 +8,7 @@ struct NewMeetingView: View {
     let close: () -> Void
     @Query(sort: \Account.email) private var accounts: [Account]
     @State private var people = AddressBook.People()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let errors = viewModel.draft.errors()
@@ -30,6 +31,8 @@ struct NewMeetingView: View {
         .padding(.bottom, 18)
         .frame(width: 400)
         .panel(cornerRadius: 20, whiteOpacity: (0.93, 0.86))
+        // Here rather than on the guests, so the footer and the card's edge move with them.
+        .animation(reduceMotion ? nil : .guestChange, value: viewModel.draft.guests)
         // Otherwise Tab goes from the title to the list of meetings, which is beside it.
         .focusSection()
         // A new draft means this one was created or discarded, even if the form was reopened meanwhile.
@@ -58,6 +61,8 @@ struct NewMeetingView: View {
                     .font(.callout)
                     .foregroundStyle(.heading)
                     .fixedSize(horizontal: false, vertical: true)
+                    // Otherwise the old and new text fade at different heights while the form resizes.
+                    .contentTransition(.identity)
             }
             Spacer(minLength: 0)
             Group {
@@ -74,6 +79,7 @@ struct NewMeetingView: View {
             .font(.body.weight(.medium))
             .fixedSize()
         }
+        .geometryGroup()
         .padding(.top, 20)
     }
 
