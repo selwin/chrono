@@ -63,11 +63,11 @@ struct NewMeetingView: View {
             Group {
                 // Once it is sent, this only hides the form, so "Cancel" would promise too much.
                 Button(viewModel.state == .editing ? "Cancel" : "Close", action: close)
-                    .buttonStyle(.formSecondary())
+                    .buttonStyle(.gray())
                     .keyboardShortcut(.cancelAction)
                 if viewModel.state == .unconfirmed {
                     Button("Discard draft", role: .destructive) { viewModel.discardDraft() }
-                        .buttonStyle(.formSecondary(.destructive))
+                        .buttonStyle(.gray(.destructive))
                 }
                 createButton(accountKey: accountKey, errors: errors)
             }
@@ -95,7 +95,7 @@ struct NewMeetingView: View {
                 }
             }
         }
-        .buttonStyle(.formPrimary)
+        .buttonStyle(.tinted)
         .accessibilityLabel(createLabel)
         // Plain Return in a text field would send the invite by accident.
         .keyboardShortcut(.return, modifiers: .command)
@@ -298,7 +298,7 @@ struct FormRow<Content: View>: View {
                 .frame(width: 50, alignment: .leading)
             content
         }
-        .frame(height: 34)
+        .frame(height: 28)
     }
 }
 
@@ -340,9 +340,9 @@ private struct ChoiceMenu<Choices: View>: View {
 extension View {
     /// The gray box of a text field. Clicking its padding also starts editing.
     func fieldBackground(focus: FocusState<Bool>.Binding) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         return padding(.horizontal, 11)
-            .frame(maxWidth: .infinity, minHeight: 34, maxHeight: 34)
+            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28)
             .background { shape.fill(.grayFill).stroke(.pine.opacity(focus.wrappedValue ? 0.62 : 0), lineWidth: 2) }
             .contentShape(shape)
             .onTapGesture { focus.wrappedValue = true }
@@ -419,8 +419,8 @@ private struct PickerField<Choices: View>: View {
             .padding(.leading, 10)
             .padding(.trailing, 6)
             .frame(maxWidth: width ?? .infinity)
-            .frame(height: 34)
-            .background(.grayFill, in: .rect(cornerRadius: 9, style: .continuous))
+            .frame(height: 28)
+            .background(.grayFill, in: .rect(cornerRadius: 8, style: .continuous))
             .contentShape(.rect)
         }
         .buttonStyle(.field)

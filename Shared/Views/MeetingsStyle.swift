@@ -45,8 +45,6 @@ extension View {
 
 /// By default pine text on a pale pine tint, as wide as its label plus equal padding.
 struct TintedButtonStyle: ButtonStyle {
-    var height: CGFloat = 30
-    var cornerRadius: CGFloat = 9
     var padding: CGFloat = 12
     var color = Color.pine
     var fill = Color.pineTint
@@ -56,21 +54,18 @@ struct TintedButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(color)
             .padding(.horizontal, padding)
-            .frame(height: height)
-            .background(fill, in: .rect(cornerRadius: cornerRadius, style: .continuous))
+            .frame(height: 28)
+            .background(fill, in: .rect(cornerRadius: 8, style: .continuous))
             .contentShape(.rect)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
     }
 }
 
 extension ButtonStyle where Self == TintedButtonStyle {
-    /// The buttons in the details card.
-    static var tintedLarge: TintedButtonStyle { TintedButtonStyle(height: 38, cornerRadius: 10, padding: 16) }
     static var tinted: TintedButtonStyle { TintedButtonStyle() }
-    /// The buttons at the bottom of the new meeting form.
-    static var formPrimary: TintedButtonStyle { TintedButtonStyle(height: 36, cornerRadius: 10, padding: 16) }
-    static func formSecondary(_ color: Color = .ink) -> TintedButtonStyle {
-        TintedButtonStyle(height: 36, cornerRadius: 10, padding: 16, color: color, fill: .grayFill)
+    /// For the less important action, such as Cancel.
+    static func gray(_ color: Color = .ink) -> TintedButtonStyle {
+        TintedButtonStyle(color: color, fill: .grayFill)
     }
 }
 
@@ -95,7 +90,7 @@ struct LinkIcons: View {
 
     private func icon(_ symbol: String, _ label: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).frame(width: width, height: 42).contentShape(.rect)
+            Image(systemName: symbol).frame(width: width, height: 34).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)

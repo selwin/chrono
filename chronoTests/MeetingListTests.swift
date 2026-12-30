@@ -36,7 +36,8 @@ struct MeetingListTests {
         let list = try list(events, at: "2026-12-31 00:05")
         #expect(list.pastDays.map(\.heading) == ["Yesterday"])
         #expect(list.pastDays.map { $0.events.map(\.title) } == [["a"]])
-        #expect(list.currentDays.map(\.heading) == ["Today", "Tomorrow", "Thursday, 7 Jan"])
+        let laterDay = try date("2027-01-07 14:00").dayText(in: Self.jakarta)
+        #expect(list.currentDays.map(\.heading) == ["Today", "Tomorrow", laterDay])
         #expect(list.currentDays.map { $0.events.map(\.title) } == [["b", "c"], ["d"], ["e"]])
 
         // Meetings leave the list a day after they end.
@@ -116,7 +117,8 @@ struct MeetingListTests {
         studio.state = .needsReconnect
         let signedOut = try #require(problem([account.key]))
         #expect(signedOut.title == "studio@example.org is signed out")
-        #expect(signedOut.lastLoadedText == "Last loaded Sunday, 27 Dec, 21:15")
+        let sunday = try date("2026-12-27 21:15").dayText(in: Self.jakarta)
+        #expect(signedOut.lastLoadedText == "Last loaded \(sunday), 21:15")
         #expect(signedOut.signedOutAccount?.key == studio.key)
     }
 }

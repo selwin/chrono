@@ -23,10 +23,19 @@ struct CalendarEventTextTests {
     @Test(arguments: [
         (-10, "now"), (0, "now"), (0.5, "in 1 min"), (39.5, "in 40 min"), (60, "in 1 h"), (120, "in 2 h"),
         (340, "in 5 h 40 min"), (939, "in 15 h 39 min"), (940, "tomorrow"), (2379, "tomorrow"),
-        (2380, "Wednesday, 30 Dec"), (14740, "Thursday, 7 Jan"),
     ])
     func countsDownToTheMeeting(minutes: Double, text: String) {
         #expect(event(startsIn: minutes).upNextText(at: now, in: timeZone) == "Up next, \(text)")
+    }
+
+    @Test func namesTheDayOfALaterMeeting() {
+        let day = now.addingTimeInterval(2380 * 60).dayText(in: timeZone)
+        #expect(event(startsIn: 2380).upNextText(at: now, in: timeZone) == "Up next, \(day)")
+    }
+
+    @Test(arguments: [("en_ID", "Monday, 28 Dec"), ("en_US", "Monday, Dec 28"), ("en_GB", "Monday 28 Dec")])
+    func writesTheDayAsTheRegionDoes(region: String, text: String) {
+        #expect(now.dayText(in: timeZone, locale: Locale(identifier: region)) == text)
     }
 
     @Test func showsWhenTheMeetingStartsAndEnds() {
@@ -34,10 +43,11 @@ struct CalendarEventTextTests {
     }
 
     @Test func namesTheLastDayOnlyWhenTheMeetingRunsPastMidnight() {
-        #expect(event().dayText(in: timeZone) == "Monday, 28 Dec")
-        #expect(event(startsIn: 900, lasts: 40).dayText(in: timeZone) == "Monday, 28 Dec")
-        #expect(
-            event(startsIn: 900, lasts: 90).dayText(in: timeZone) == "Monday, 28 Dec - Tuesday, 29 Dec")
+        let monday = now.dayText(in: timeZone)
+        let tuesday = now.addingTimeInterval(24 * 60 * 60).dayText(in: timeZone)
+        #expect(event().dayText(in: timeZone) == monday)
+        #expect(event(startsIn: 900, lasts: 40).dayText(in: timeZone) == monday)
+        #expect(event(startsIn: 900, lasts: 90).dayText(in: timeZone) == "\(monday) - \(tuesday)")
     }
 
     @Test func countsAcceptedGuestsOnceSomeoneReplies() throws {

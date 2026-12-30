@@ -37,7 +37,7 @@ struct SettingsScreen: View {
             // Outside the scroll view, so it is always in reach.
             Button("Done", action: actions.close)
                 .font(.body.weight(.medium))
-                .buttonStyle(.formSecondary())
+                .buttonStyle(.gray())
                 .keyboardShortcut(.cancelAction)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 24)
@@ -132,7 +132,7 @@ struct SettingsScreen: View {
             }
             Button("Connect another Google account") { actions.connect(nil) }
                 .font(.body.weight(.medium))
-                .buttonStyle(.formPrimary)
+                .buttonStyle(.tinted)
                 .padding(.top, 12)
         }
     }
@@ -143,7 +143,7 @@ struct SettingsScreen: View {
             Text(text).fixedSize(horizontal: false, vertical: true)
             Button("Connect") { actions.connect(nil) }
                 .font(.body.weight(.medium))
-                .buttonStyle(.formPrimary)
+                .buttonStyle(.tinted)
                 .padding(.top, 16)
         }
         .padding(.top, 4)
@@ -156,7 +156,7 @@ private struct SettingsHeading: View {
     init(_ text: String) { self.text = text }
 
     var body: some View {
-        Text(text).font(.callout).foregroundStyle(.heading).accessibilityAddTraits(.isHeader)
+        Text(text).font(.callout.weight(.semibold)).foregroundStyle(.heading).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -343,7 +343,7 @@ private struct WaitingForSignIn: View {
                 Spacer(minLength: 0)
                 Button("Cancel", action: cancel)
                     .font(.callout.weight(.medium))
-                    .buttonStyle(TintedButtonStyle(color: .ink, fill: .grayFill))
+                    .buttonStyle(.gray())
             }
             .frame(minHeight: 44)
             // Google shows this block only in the browser, so chrono can't detect it.
@@ -384,7 +384,7 @@ private struct WaitingForSignIn: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(isCopied ? "Copied" : "Copy ID", action: copy)
                     .font(.callout.weight(.medium))
-                    .buttonStyle(TintedButtonStyle(cornerRadius: 8))
+                    .buttonStyle(.tinted)
                     .fixedSize()
             }
             .padding(6)
