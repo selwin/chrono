@@ -2,7 +2,11 @@ import AppKit
 
 enum Clipboard {
     static func copy(_ url: URL) {
+        copy(url.absoluteString)
+    }
+
+    static func copy(_ text: String) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }

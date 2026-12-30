@@ -22,7 +22,7 @@ chrono uses lightweight MVVM: SwiftUI views, a few `@Observable` view models, an
 - **Whatever must outlive a view can't be owned by it.** `ChronoApp` owns `NewMeetingViewModel`, so closing the form loses neither the draft nor a request in progress.
 - **Views read saved data with `@Query`**, not through a view model.
 - **Services don't know about views or view models.** `CalendarAPI` returns plain structs, never SwiftData models.
-- **Pass dependencies through initializers.** Use `@Environment` only for what SwiftUI provides, such as `dismiss`. `MeetingLinkOpener` and `Clipboard` are exceptions: views call them directly, so the views above don't have to pass them down.
+- **Pass dependencies through initializers.** Use `@Environment` only for what SwiftUI provides, such as `dismiss`. `MeetingLinkOpener`, `Clipboard` and `Image.contactsApp` are exceptions: views call them directly, so the views above don't have to pass them down.
 - **Use async/await**, not Combine.
 
 `GoogleAuth` is an exception: it is a service that also holds the accounts screen's state, which is shown in Settings. `CalendarSyncService` also keeps which accounts failed to sync, which the meetings screen shows.

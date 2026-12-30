@@ -43,13 +43,8 @@ struct NewMeetingView: View {
 
     private func notice(_ text: String) -> some View {
         Text(text)
-            .font(.callout)
-            .foregroundStyle(.noticeText)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.noticeBackground, in: .rect(cornerRadius: 11, style: .continuous))
+            .noticeBox()
             .padding(.top, 18)
     }
 

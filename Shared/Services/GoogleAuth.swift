@@ -8,8 +8,14 @@ final class GoogleAuth {
     /// Each platform supplies its own.
     typealias SignIn = @MainActor (_ client: GoogleClient, _ email: String?) async throws -> OIDAuthState
 
+    struct ErrorMessage: Equatable {
+        let text: String
+        /// The reason Google or macOS gave, if `text` doesn't say it.
+        var detail: String?
+    }
+
     let client: GoogleClient?
-    private(set) var errorMessage: String?
+    private(set) var errorMessage: ErrorMessage?
     var isSigningIn: Bool { signInTask != nil }
 
     /// In seconds. Access tokens with less time left are replaced before they are used.
@@ -58,7 +64,7 @@ final class GoogleAuth {
         do {
             try accountService.remove(account)
         } catch {
-            errorMessage = "Couldn't remove \(email). \(error.localizedDescription)"
+            errorMessage = ErrorMessage(text: "Couldn’t remove \(email).", detail: error.localizedDescription)
         }
     }
 
@@ -69,7 +75,8 @@ final class GoogleAuth {
             }
             for check in checks { await check.value }
         } catch {
-            errorMessage = "Couldn't read your saved accounts. \(error.localizedDescription)"
+            errorMessage = ErrorMessage(
+                text: "Couldn’t read your saved accounts.", detail: error.localizedDescription)
         }
     }
 
@@ -151,7 +158,8 @@ final class GoogleAuth {
             try accountService.setState(
                 problem.state, errorCode: problem.code, errorDescription: problem.description, for: account)
         } catch {
-            errorMessage = "Couldn't save the status of \(account.email). \(error.localizedDescription)"
+            errorMessage = ErrorMessage(
+                text: "Couldn’t save the status of \(account.email).", detail: error.localizedDescription)
         }
     }
 
@@ -200,15 +208,18 @@ final class GoogleAuth {
         try NSKeyedArchiver.archivedData(withRootObject: authState, requiringSecureCoding: true)
     }
 
-    private static func describe(_ error: any Error) -> String {
-        if let error = error as? GoogleAuthError { return error.localizedDescription }
+    private static func describe(_ error: any Error) -> ErrorMessage {
+        // These already say what to do.
+        if let error = error as? GoogleAuthError { return ErrorMessage(text: error.localizedDescription) }
         let nsError = error as NSError
         if nsError.domain == OIDOAuthAuthorizationErrorDomain,
             nsError.code == OIDErrorCodeOAuth.accessDenied.rawValue
         {
-            return "Google didn't connect the account because access was declined."
+            return ErrorMessage(text: "Google didn’t connect the account because access was declined.")
         }
-        return "Couldn't connect the account. \(error.localizedDescription)"
+        return ErrorMessage(
+            text: "Google didn’t finish signing you in. Try connecting the account again.",
+            detail: error.localizedDescription)
     }
 }
 

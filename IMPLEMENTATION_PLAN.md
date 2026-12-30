@@ -192,7 +192,9 @@ Delete each line once you have tried it.
 - **Offline**: quit, turn off Wi-Fi and reopen. The meetings are still listed.
 - **Other people's meetings**: an invite from someone else has no Delete, a weekly meeting appears once per occurrence, and declining one removes it.
 - **Suggestions after a restart**: a past guest is still offered, and a forgotten one isn't.
-- **Contacts refused**: Settings says how to allow it, and past guests are still offered.
+- **Contacts question**: Allow access in Settings shows the macOS question, with chrono's reason. Allowing it changes the row to "Allowed".
+- **Contacts refused**: Settings has a button that opens the Contacts page of System Settings, and past guests are still offered. Allow it there: the row changes to "Allowed".
+- **Settings with VoiceOver**: each account is read with its status, and a sign-in that finishes or fails is announced.
 
 ## Later, if needed
 

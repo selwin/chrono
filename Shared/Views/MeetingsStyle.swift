@@ -32,6 +32,15 @@ extension View {
     func panel(cornerRadius: CGFloat, whiteOpacity: (from: Double, to: Double)) -> some View {
         modifier(Panel(cornerRadius: cornerRadius, whiteOpacity: whiteOpacity))
     }
+
+    func noticeBox() -> some View {
+        font(.callout)
+            .foregroundStyle(.noticeText)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.noticeBackground, in: .rect(cornerRadius: 11, style: .continuous))
+    }
 }
 
 /// By default pine text on a pale pine tint, as wide as its label plus equal padding.
