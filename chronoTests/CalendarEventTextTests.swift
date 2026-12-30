@@ -23,7 +23,7 @@ struct CalendarEventTextTests {
     @Test(arguments: [
         (-10, "now"), (0, "now"), (0.5, "in 1 min"), (39.5, "in 40 min"), (60, "in 1 h"), (120, "in 2 h"),
         (340, "in 5 h 40 min"), (939, "in 15 h 39 min"), (940, "tomorrow"), (2379, "tomorrow"),
-        (2380, "Wednesday, 30 December"), (14740, "Thursday, 7 January"),
+        (2380, "Wednesday, 30 Dec"), (14740, "Thursday, 7 Jan"),
     ])
     func countsDownToTheMeeting(minutes: Double, text: String) {
         #expect(event(startsIn: minutes).upNextText(at: now, in: timeZone) == "Up next, \(text)")
@@ -34,10 +34,10 @@ struct CalendarEventTextTests {
     }
 
     @Test func namesTheLastDayOnlyWhenTheMeetingRunsPastMidnight() {
-        #expect(event().dayText(in: timeZone) == "Monday, 28 December")
-        #expect(event(startsIn: 900, lasts: 40).dayText(in: timeZone) == "Monday, 28 December")
+        #expect(event().dayText(in: timeZone) == "Monday, 28 Dec")
+        #expect(event(startsIn: 900, lasts: 40).dayText(in: timeZone) == "Monday, 28 Dec")
         #expect(
-            event(startsIn: 900, lasts: 90).dayText(in: timeZone) == "Monday, 28 December - Tuesday, 29 December")
+            event(startsIn: 900, lasts: 90).dayText(in: timeZone) == "Monday, 28 Dec - Tuesday, 29 Dec")
     }
 
     @Test func countsAcceptedGuestsOnceSomeoneReplies() throws {

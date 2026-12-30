@@ -11,6 +11,14 @@ struct MeetingsScreen: View {
         var dismissFailedDelete: () -> Void = {}
     }
 
+    /// The copy icon that was just pressed. The same meeting can have one in each place.
+    struct CopiedLink: Equatable {
+        enum Place { case upNext, list, details }
+
+        let key: String
+        let place: Place
+    }
+
     /// Soonest first.
     let events: [CalendarEvent]
     let accounts: [Account]
@@ -25,7 +33,7 @@ struct MeetingsScreen: View {
     var newMeetingForm: NewMeetingView?
     @State var selectedKey: String?
     @State var confirmingDelete: CalendarEvent?
-    @State var copiedKey: String?
+    @State var copied: CopiedLink?
     /// Restarts the wait when the same link is copied again.
     @State private var copyCount = 0
     @Environment(\.timeZone) private var timeZone
@@ -37,7 +45,7 @@ struct MeetingsScreen: View {
             MeetingsSidebar(
                 list: list,
                 problem: SyncProblem(accounts: accounts, failedKeys: failedSyncKeys, now: now, timeZone: timeZone),
-                now: now, deletingKeys: deletingKeys, copiedKey: copiedKey, isSample: isSample,
+                now: now, deletingKeys: deletingKeys, copied: copied, isSample: isSample,
                 isFormShown: newMeetingForm != nil, selectedKey: $selectedKey, copy: copy, actions: actions
             )
             .frame(width: 400)
@@ -47,7 +55,8 @@ struct MeetingsScreen: View {
             } else if let selected {
                 MeetingDetails(
                     event: selected, isDeleting: deletingKeys.contains(selected.key),
-                    isCopied: copiedKey == selected.key, copy: { copy(selected) },
+                    isCopied: copied == CopiedLink(key: selected.key, place: .details),
+                    copy: { copy(selected, from: .details) },
                     delete: { confirmingDelete = selected }
                 )
                 // Otherwise a long guest list stays scrolled when another meeting is selected.
@@ -67,7 +76,7 @@ struct MeetingsScreen: View {
         .onChange(of: selected?.key, initial: true) { selectedKey = selected?.key }
         .task(id: copyCount) {
             guard copyCount > 0, (try? await Task.sleep(for: .seconds(1.6))) != nil else { return }
-            copiedKey = nil
+            copied = nil
         }
         .alert(
             "Delete “\(deleting?.title ?? "")”?",
@@ -120,10 +129,10 @@ struct MeetingsScreen: View {
         .accessibilityHidden(true)
     }
 
-    private func copy(_ event: CalendarEvent) {
+    private func copy(_ event: CalendarEvent, from place: CopiedLink.Place) {
         guard let url = event.joinURL else { return }
         Clipboard.copy(url)
-        copiedKey = event.key
+        copied = CopiedLink(key: event.key, place: place)
         copyCount += 1
         AccessibilityNotification.Announcement("Copied").post()
     }

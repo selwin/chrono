@@ -10,7 +10,7 @@ extension CalendarEvent {
         return "\(start.timeText(in: timeZone)) - \(end.timeText(in: timeZone))"
     }
 
-    /// Such as "Monday, 28 December". Names the last day too if the meeting runs past midnight.
+    /// Such as "Monday, 28 Dec". Names the last day too if the meeting runs past midnight.
     func dayText(in timeZone: TimeZone) -> String? {
         guard let start else { return nil }
         let startDay = start.dayText(in: timeZone)
@@ -82,13 +82,21 @@ extension CalendarEvent {
 }
 
 extension CalendarEvent.Guest.Response {
-    /// Nil for a guest who hasn't replied.
-    var text: String? {
+    var statusLabel: String {
         switch self {
-        case .needsAction: nil
+        case .needsAction: "No reply yet"
         case .accepted: "Accepted"
         case .declined: "Declined"
         case .tentative: "Maybe"
+        }
+    }
+
+    var systemImageName: String {
+        switch self {
+        case .needsAction: "circle"
+        case .accepted: "checkmark.circle.fill"
+        case .declined: "xmark.circle"
+        case .tentative: "questionmark.circle"
         }
     }
 }
@@ -102,11 +110,11 @@ extension Calendar {
 }
 
 extension Date {
-    /// Always such as "Thursday, 7 January", whatever the region.
+    /// Always such as "Thursday, 7 Jan", whatever the region.
     func dayText(in timeZone: TimeZone) -> String {
         formatted(
             Date.VerbatimFormatStyle(
-                format: "\(weekday: .wide), \(day: .defaultDigits) \(month: .wide)",
+                format: "\(weekday: .wide), \(day: .defaultDigits) \(month: .abbreviated)",
                 locale: Locale(identifier: "en_US_POSIX"), timeZone: timeZone,
                 calendar: Calendar(identifier: .gregorian)))
     }

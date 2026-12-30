@@ -6,11 +6,11 @@ struct MeetingsSidebar: View {
     let problem: SyncProblem?
     let now: Date
     let deletingKeys: Set<String>
-    let copiedKey: String?
+    let copied: MeetingsScreen.CopiedLink?
     let isSample: Bool
     let isFormShown: Bool
     @Binding var selectedKey: String?
-    let copy: (CalendarEvent) -> Void
+    let copy: (CalendarEvent, MeetingsScreen.CopiedLink.Place) -> Void
     let actions: MeetingsScreen.Actions
     /// Changes when Up next is clicked or an arrow key is pressed, to bring the selected row into view.
     @State private var revealCount = 0
@@ -21,7 +21,8 @@ struct MeetingsSidebar: View {
             titleRow
             if let event = list.upNext {
                 UpNextCard(
-                    event: event, now: now, isCopied: copiedKey == event.key, copy: { copy(event) },
+                    event: event, now: now, isCopied: copied == .init(key: event.key, place: .upNext),
+                    copy: { copy(event, .upNext) },
                     select: {
                         select(event)
                         revealCount += 1
@@ -78,10 +79,10 @@ struct MeetingsSidebar: View {
 
     private var meetings: some View {
         DayList(
-            list: list, deletingKeys: deletingKeys, copiedKey: copiedKey,
+            list: list, deletingKeys: deletingKeys, copiedKey: copied?.place == .list ? copied?.key : nil,
             // The form is shown instead of the selected meeting.
             selectedKey: isFormShown ? nil : selectedKey,
-            revealCount: revealCount, copy: copy, select: select
+            revealCount: revealCount, copy: { copy($0, .list) }, select: select
         )
         .background {
             // Takes the arrow keys. The selected row shows where they are, so this needs no focus ring.
@@ -155,7 +156,7 @@ private struct UpNextCard: View {
         HStack(spacing: 0) {
             Button(action: select) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(event.upNextText(at: now, in: timeZone)).font(.callout.weight(.medium))
+                    Text(event.upNextText(at: now, in: timeZone)).font(.callout).foregroundStyle(.secondaryInk)
                     Text(event.title).font(.title2.bold())
                     Text(event.timeRangeText(in: timeZone) ?? "").font(.body.weight(.semibold))
                 }
@@ -174,7 +175,7 @@ private struct UpNextCard: View {
             }
         }
         .padding(.trailing, 10)
-        .frame(height: 96)
+        .frame(height: 90)
         .background {
             RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.78))
                 .shadow(color: .black.opacity(0.1), radius: 8, y: 3)

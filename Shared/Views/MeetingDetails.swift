@@ -16,27 +16,27 @@ struct MeetingDetails: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .top, spacing: 20) {
+        let invitedGuests = event.invitedGuests
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 14) {
                 summary.frame(maxWidth: .infinity, alignment: .leading)
-                people.frame(width: 268)
+                if !event.isCancelled { moreMenu.disabled(isDeleting) }
             }
-            if event.isCancelled {
-                cancelledRow
-            } else {
-                buttons.disabled(isDeleting)
-            }
+            organizerAndLink.padding(.top, 16)
+            if !invitedGuests.isEmpty { guests(invitedGuests).padding(.top, 12) }
+            if event.isCancelled { cancelledRow.padding(.top, 18) }
             if isDeleting {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
                     Text("Deleting…").font(.body).foregroundStyle(.heading)
                 }
                 .accessibilityElement(children: .combine)
+                .padding(.top, 18)
             }
         }
         .padding(.horizontal, 24)
         .padding(.top, 24)
-        .padding(.bottom, 20)
+        .padding(.bottom, 18)
         .panel(cornerRadius: 20, whiteOpacity: (0.93, 0.86))
     }
 
@@ -45,110 +45,128 @@ struct MeetingDetails: View {
             Text(event.title).font(.title.bold()).strikethrough(event.isCancelled)
                 .foregroundStyle(event.isCancelled ? .secondaryInk : .ink)
                 .accessibilityAddTraits(.isHeader)
-            if let times = event.timeRangeText(in: timeZone) {
-                Text(times).font(.title3.weight(.semibold))
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                if let times = event.timeRangeText(in: timeZone) {
+                    Text(times).monospacedDigit().fixedSize()
+                }
+                if let day = event.dayText(in: timeZone) {
+                    Text(day)
+                }
             }
-            if let day = event.dayText(in: timeZone) {
-                Text(day).font(.body)
-            }
+            .font(.title2)
         }
         .foregroundStyle(.ink)
         .textSelection(.enabled)
     }
 
-    private var people: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Scrolls only when the window is too short for everyone.
-            ViewThatFits(in: .vertical) {
-                guestRows
-                // macOS extends a scroll view this near the title bar to the top of the window, so without clipping
-                // the guests scroll out of the card.
-                ScrollView { guestRows }.clipped()
-            }
-            if let link = event.linkText {
-                DetailRow {
-                    if event.isCreatingLink {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Image(systemName: "video")
-                    }
-                } text: {
-                    Text(link)
-                }
-            }
-        }
-        .font(.body)
-        .foregroundStyle(.ink)
-    }
-
-    private var guestRows: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if let email = event.organizer {
-                DetailRow {
-                    Image(systemName: "person.crop.circle.fill")
-                } text: {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(email).help(email)
-                        Text("Organizer").font(.subheadline).foregroundStyle(.secondaryInk)
-                    }
-                }
-                .padding(.bottom, 6)
-            }
-            ForEach(event.invitedGuests, id: \.email) { guest in
-                DetailRow {
-                    Image(systemName: "person.crop.circle")
-                } text: {
-                    Text(guest.email).help(guest.email)
-                    if let response = guest.response.text {
-                        Spacer(minLength: 0)
-                        Text(response).foregroundStyle(.secondaryInk).fixedSize()
-                    }
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var buttons: some View {
-        HStack(spacing: 8) {
+    private var moreMenu: some View {
+        Menu {
             Group {
-                Button {
-                    if let url = event.joinURL { Task { await MeetingLinkOpener().open(url) } }
-                } label: {
-                    Label("Join", systemImage: "video")
+                if let calendarURL = event.calendarURL {
+                    Button("Open in Google Calendar", systemImage: "arrow.up.right") { openURL(calendarURL) }
                 }
-                Button(action: copy) {
-                    // Both are laid out, so the button keeps its width.
-                    ZStack {
-                        Label("Copy link", systemImage: "link").opacity(isCopied ? 0 : 1)
-                        Label("Copied", systemImage: "checkmark").opacity(isCopied ? 1 : 0)
-                    }
+                if event.canDelete {
+                    Button("Delete…", systemImage: "trash", role: .destructive, action: delete)
                 }
-                .accessibilityLabel(isCopied ? "Copied" : "Copy link")
             }
-            .disabled(event.joinURL == nil)
-            Menu {
-                Group {
-                    if let calendarURL = event.calendarURL {
-                        Button("Open in Google Calendar", systemImage: "arrow.up.right") { openURL(calendarURL) }
-                    }
-                    if event.canDelete {
-                        Button("Delete…", systemImage: "trash", role: .destructive, action: delete)
-                    }
-                }
-                // Mac menus hide icons by default.
-                .labelStyle(.titleAndIcon)
-            } label: {
-                Image(systemName: "ellipsis").frame(width: 46)
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(TintedButtonStyle(height: 38, cornerRadius: 10, padding: 0))
-            .fixedSize()
-            .accessibilityLabel("More for \(event.title)")
+            // Mac menus hide icons by default.
+            .labelStyle(.titleAndIcon)
+        } label: {
+            Image(systemName: "ellipsis").font(.title3.weight(.medium)).frame(width: 42)
         }
-        .font(.body.weight(.medium))
-        .buttonStyle(.tintedLarge)
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(TintedButtonStyle(height: 38, cornerRadius: 10, padding: 0))
+        .fixedSize()
+        .accessibilityLabel("More for \(event.title)")
+        .help("More")
+    }
+
+    @ViewBuilder private var organizerAndLink: some View {
+        if let link = event.linkText {
+            // The link goes below the organizer when they don't fit side by side.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) {
+                    organizer
+                    linkAndJoin(link)
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    organizer
+                    linkAndJoin(link)
+                }
+            }
+        } else {
+            organizer
+        }
+    }
+
+    @ViewBuilder private var organizer: some View {
+        if let email = event.organizer {
+            Captioned("Organizer") { Text(email) }.accessibilityElement(children: .combine)
+        }
+    }
+
+    private func linkAndJoin(_ link: String) -> some View {
+        HStack(spacing: 8) {
+            Captioned("Meeting link") {
+                HStack(spacing: 1) {
+                    if event.isCreatingLink {
+                        ProgressView().controlSize(.small).padding(.trailing, 7)
+                    }
+                    // Links from other services can be longer than the card.
+                    Text(link).lineLimit(1).truncationMode(.middle).help(link)
+                    if event.joinURL != nil {
+                        // Disabled rather than removed, or the link could change lines while deleting.
+                        copyButton.disabled(isDeleting)
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+            Button("Join") {
+                if let url = event.joinURL { Task { await MeetingLinkOpener().open(url) } }
+            }
+            .font(.body.weight(.medium))
+            .buttonStyle(.tintedLarge)
+            .fixedSize()
+            .disabled(event.joinURL == nil || isDeleting)
+            .accessibilityLabel("Join \(event.title)")
+        }
+    }
+
+    private var copyButton: some View {
+        let label = "\(isCopied ? "Copied" : "Copy") link for \(event.title)"
+        return Button(action: copy) {
+            Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
+                .foregroundStyle(.pine)
+                .frame(width: 28, height: 28)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        // Keeps the click area without making the line taller than the organizer's.
+        .padding(.vertical, -4)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+
+    private func guests(_ guests: [CalendarEvent.Guest]) -> some View {
+        Captioned("Guests") {
+            ScrollView {
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .leading), count: 2),
+                    spacing: 0
+                ) {
+                    ForEach(guests, id: \.email) { GuestRow(guest: $0) }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            // Six and a half rows, so a cut-off row shows that there are more.
+            .frame(maxHeight: 195)
+            // As short as its guests.
+            .fixedSize(horizontal: false, vertical: true)
+            // macOS extends a scroll view this near the title bar to the top of the window, so without clipping
+            // the guests scroll out of the card.
+            .clipped()
+        }
     }
 
     private var cancelledRow: some View {
@@ -166,17 +184,42 @@ struct MeetingDetails: View {
     }
 }
 
-/// An icon and its text, on a line at least 32 points high.
-private struct DetailRow<Icon: View, Content: View>: View {
-    @ViewBuilder let icon: Icon
-    @ViewBuilder let text: Content
+/// A small caption above its value.
+private struct Captioned<Content: View>: View {
+    let caption: String
+    let content: Content
+
+    init(_ caption: String, @ViewBuilder content: () -> Content) {
+        self.caption = caption
+        self.content = content()
+    }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 13) {
-            icon.foregroundStyle(.secondaryInk).frame(width: 18).accessibilityHidden(true)
-            text.lineLimit(1).truncationMode(.middle)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(caption).font(.subheadline).foregroundStyle(.secondaryInk)
+            content.font(.body).foregroundStyle(.ink).frame(minHeight: 20)
         }
-        .frame(minHeight: 32)
+    }
+}
+
+/// A guest's reply as an icon, then their address.
+private struct GuestRow: View {
+    let guest: CalendarEvent.Guest
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: guest.response.systemImageName)
+                .font(.system(size: 14))
+                // Only a yes stands out.
+                .foregroundStyle(guest.response == .accepted ? .pine : .secondaryInk)
+                .frame(width: 16)
+                .accessibilityLabel(guest.response.statusLabel)
+                .help(guest.response.statusLabel)
+            Text(guest.email).lineLimit(1).truncationMode(.middle).help(guest.email)
+                // Centered on the icon, the text looks too low.
+                .offset(y: -1)
+        }
+        .frame(minHeight: 30)
         .accessibilityElement(children: .combine)
     }
 }

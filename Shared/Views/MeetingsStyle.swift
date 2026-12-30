@@ -55,8 +55,8 @@ struct TintedButtonStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == TintedButtonStyle {
-    /// The buttons at the bottom of the details card.
-    static var tintedLarge: TintedButtonStyle { TintedButtonStyle(height: 38, cornerRadius: 10, padding: 20) }
+    /// The buttons in the details card.
+    static var tintedLarge: TintedButtonStyle { TintedButtonStyle(height: 38, cornerRadius: 10, padding: 16) }
     static var tinted: TintedButtonStyle { TintedButtonStyle() }
     /// The buttons at the bottom of the new meeting form.
     static var formPrimary: TintedButtonStyle { TintedButtonStyle(height: 36, cornerRadius: 10, padding: 16) }
