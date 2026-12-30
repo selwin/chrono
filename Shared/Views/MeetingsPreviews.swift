@@ -5,7 +5,7 @@
     /// The meetings screen on Monday, 28 December 2026 at 08:20, in each of its states.
     struct MeetingsPreview: View {
         enum State: CaseIterable {
-            case normal, mixedReplies, pastMeetings, manyGuests
+            case normal, mixedReplies, pastMeetings, manyGuests, longOrganizer
             case creatingLink, linkFailed, noLink, cancelled
             case confirmDelete, deleting, deleteFailed
             case signedOut, refreshFailed, empty, copied
@@ -76,7 +76,7 @@
                 },
                 selectedKey: selected?.key,
                 confirmingDelete: state == .confirmDelete ? selected : nil,
-                copiedKey: state == .copied ? selected?.key : nil
+                copied: state == .copied ? selected.map { .init(key: $0.key, place: .list) } : nil
             )
             .modelContainer(container)
             .environment(\.timeZone, Self.timeZone)
@@ -90,6 +90,7 @@
             case .mixedReplies, .confirmDelete, .deleting, .deleteFailed: "Project sync"
             case .creatingLink, .linkFailed, .noLink: "Year-end review"
             case .cancelled: "Vendor catch-up"
+            case .longOrganizer: "Call with Lisbon"
             case .normal, .pastMeetings, .signedOut, .refreshFailed, .empty, .copied: "Design crit"
             }
         }
@@ -125,7 +126,7 @@
                 "Project sync", from: selwin, date(day: 28, hour: 14), code: "kmn-pqrs-tuv",
                 guests: [
                     guest("budi@example.com", .accepted), guest("rani@example.com", .tentative),
-                    guest("maya@example.com", .declined),
+                    guest("maya@example.com", .declined), guest("bulan@example.com"),
                 ])
             let vendor = event(
                 "Vendor catch-up", from: studio, date(day: 28, hour: 16, minute: 30), minutes: 45,
@@ -147,6 +148,7 @@
             case .manyGuests:
                 sync.title = "Quarterly planning with every regional team"
                 sync.guests += (1...27).map { guest("a.rather.long.address\($0)@example.com", .accepted) }
+            case .longOrganizer: lisbon.organizerEmail = "partnerships.and.events@lisbon.example.org"
             case .creatingLink: (review.meetingState, review.meetingURL) = (.pending, nil)
             case .linkFailed: (review.meetingState, review.meetingURL) = (.failed, nil)
             case .noLink: (review.meetingState, review.meetingURL) = (nil, nil)
@@ -161,6 +163,7 @@
     #Preview("Mixed replies") { MeetingsPreview(.mixedReplies) }
     #Preview("Past meetings") { MeetingsPreview(.pastMeetings) }
     #Preview("Many guests") { MeetingsPreview(.manyGuests) }
+    #Preview("Long organizer address") { MeetingsPreview(.longOrganizer) }
     #Preview("Creating the link") { MeetingsPreview(.creatingLink) }
     #Preview("Link failed") { MeetingsPreview(.linkFailed) }
     #Preview("No Meet link") { MeetingsPreview(.noLink) }
