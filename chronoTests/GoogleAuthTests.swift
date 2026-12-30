@@ -80,7 +80,16 @@ extension GoogleTests {
             let accountService = try openAccountService()
             let auth = await connect("1", "budi@example.com", to: accountService, scope: "openid email")
             #expect(try accountService.accounts(of: .google).isEmpty)
-            #expect(auth.errorMessage?.contains("tick the Calendar box") == true)
+            #expect(auth.errorMessage?.text.contains("tick the Calendar box") == true)
+        }
+
+        @Test func anUnexpectedSignInErrorKeepsItsReasonAsDetail() async throws {
+            let auth = GoogleAuth(client: GoogleStub.client, accountService: try openAccountService()) { _, _ in
+                throw URLError(.timedOut)
+            }
+            await auth.connect()
+            #expect(auth.errorMessage?.text.contains("Try connecting the account again") == true)
+            #expect(auth.errorMessage?.detail == URLError(.timedOut).localizedDescription)
         }
 
         @Test func cancellingReportsNothingAndAllowsAnotherTry() async throws {
@@ -174,7 +183,7 @@ extension GoogleTests {
             #expect(budi.state == .needsReconnect)
             #expect(try accountService.account("google:2") == nil)
             #expect(try keychain.tokens(for: "google:2") == nil)
-            #expect(auth.errorMessage?.contains("choose budi@example.com") == true)
+            #expect(auth.errorMessage?.text.contains("choose budi@example.com") == true)
 
             await connect("1", "budi@example.com", to: accountService, reconnecting: budi)
             #expect(budi.state == .connected)

@@ -12,5 +12,10 @@ struct JoinApp {
         var defaultBrowserName: String?
         /// Sorted by name. Includes the default browser.
         var apps: [JoinApp] = []
+
+        /// Nil means the default browser, which also replaces an app that is no longer installed.
+        func availableApp(for bundleID: String?) -> JoinApp? {
+            apps.first { $0.bundleID == bundleID }
+        }
     }
 }

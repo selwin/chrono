@@ -54,7 +54,7 @@ chrono talks to Google directly, with no server in between. Google Calendar is t
 - Sign-in runs in your default browser and returns to chrono through a local port. chrono asks to manage events only on calendars you own.
 - Google lets you untick the calendar permission. chrono then refuses the account and says why.
 - If a Workspace blocks chrono, Google may say so only in the browser. The waiting screen has the client ID to give an admin.
-- Accounts are checked when Settings opens and whenever a request needs a new token. **Reconnect** appears once Google refuses a sign-in. Being offline changes nothing.
+- Accounts are checked when Settings opens and whenever a request needs a new token. **Reconnect** appears once Google refuses a sign-in, and the info icon beside a problem shows the reason. Being offline changes nothing.
 
 ### Creating a meeting
 
@@ -133,7 +133,7 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 
 One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth, which handles sign-in, is the only dependency. `AGENTS.md` has the architecture rules.
 
-`Shared` holds nearly everything. `Mac` holds the app's entry point, browser sign-in, the clipboard and `MeetingLinkOpener`, and only it may import AppKit, so an iPhone app stays possible. Views call `Clipboard` and `MeetingLinkOpener` directly, so an iPhone app would need its own version of each.
+`Shared` holds nearly everything. `Mac` holds the app's entry point, browser sign-in, the clipboard, the Contacts icon and `MeetingLinkOpener`, and only it may import AppKit, so an iPhone app stays possible. Views call `Clipboard`, `Image.contactsApp` and `MeetingLinkOpener` directly, so an iPhone app would need its own version of each.
 
 | Type | What it does |
 |---|---|
@@ -149,6 +149,7 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `MeetingLinkOpener` | Opens Join links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
 | `MeetingsViewModel` | Deletes meetings |
+| `SettingsView`, `SettingsScreen` | `SettingsView` loads data and handles actions. `SettingsScreen` draws the window |
 
 - **The parser can be replaced.** Write another `EventParser` and pass it to `NewMeetingViewModel`. The date rules and the check that no words were invented still apply. Apple's on-device model was tried: it took about 0.8 seconds a prompt and sometimes invented a day.
 - **`CalendarEvent`, not `Meeting`**, because to Google a meeting is an event with guests and a link. The screens say "meeting".
