@@ -33,6 +33,16 @@ extension View {
         modifier(Panel(cornerRadius: cornerRadius, whiteOpacity: whiteOpacity))
     }
 
+    /// For a list that opens over the form.
+    func popupBackground() -> some View {
+        background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(.popupBackground)
+                .stroke(.black.opacity(0.14), lineWidth: 0.5)
+                .shadow(color: .black.opacity(0.2), radius: 18, y: 12)
+        }
+    }
+
     func noticeBox() -> some View {
         font(.callout)
             .foregroundStyle(.noticeText)

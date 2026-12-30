@@ -182,6 +182,15 @@
         for guest in ["budi@example.com", "rani@example.com", "new.client@example.net"] { draft.addGuest(guest) }
         return MeetingsPreview(.normal, draft: draft)
     }
+    #Preview("Time zones") {
+        let jakarta = TimeZone(identifier: "Asia/Jakarta")!
+        TimeZoneChoices(
+            list: TimeZoneList(local: jakarta, selected: jakarta, recent: [], date: .now), selected: jakarta,
+            offsetText: { EventDraft().timeZoneText(in: $0) }, pick: { _ in }, close: {}
+        )
+        .textFieldStyle(.plain)
+        .padding(40)
+    }
     #Preview("New meeting, problems") {
         var draft = EventDraft()
         draft.prompt = "Design sync 1 jan 2020 at 14"

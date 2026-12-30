@@ -41,11 +41,20 @@ extension EventDraft {
         }
     }
 
-    /// Such as "GMT+7", on the chosen day because clock changes move it.
+    /// When to look up offsets, because clock changes move them.
+    func offsetDate(now: Date = .now) -> Date { start ?? day.flatMap(calendar.date(from:)) ?? now }
+
+    /// Such as "GMT+7", on the chosen day.
     func timeZoneText(now: Date = .now) -> String {
-        let date = start ?? day.flatMap(calendar.date(from:)) ?? now
-        return date.formatted(
+        offsetDate(now: now).formatted(
             Date.FormatStyle(locale: Locale(identifier: "en_US"), timeZone: timeZone).timeZone(.localizedGMT(.short)))
+    }
+
+    /// The offset if the meeting were in another time zone.
+    func timeZoneText(in timeZone: TimeZone, now: Date = .now) -> String {
+        var draft = self
+        draft.timeZone = timeZone
+        return draft.timeZoneText(now: now)
     }
 
     private func skippedText(_ time: String) -> String {
