@@ -127,8 +127,7 @@ struct GuestsField: View {
     // MARK: Matches
 
     private func matchList(_ matches: [GuestSuggestion]) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        return VStack(spacing: 0) {
+        VStack(spacing: 0) {
             ForEach(matches, id: \.email) { match in
                 MatchRow(
                     match: match, isHighlighted: match == highlighted(in: matches),
@@ -137,11 +136,7 @@ struct GuestsField: View {
             }
         }
         .padding(6)
-        .background {
-            shape.fill(.popupBackground)
-                .stroke(.black.opacity(0.14), lineWidth: 0.5)
-                .shadow(color: .black.opacity(0.2), radius: 18, y: 12)
-        }
+        .popupBackground()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Matching people")
     }

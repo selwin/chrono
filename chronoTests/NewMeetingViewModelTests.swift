@@ -298,6 +298,15 @@ extension GoogleTests {
             #expect(viewModel.errorMessage == nil)
         }
 
+        @Test func pickedTimeZonesAreRemembered() {
+            for city in ["Asia/Tokyo", "Asia/Seoul", "Europe/London", "Europe/Paris", "Asia/Seoul", "Asia/Dubai"] {
+                viewModel.pickTimeZone(TimeZone(identifier: city)!)
+            }
+            #expect(viewModel.draft.timeZone.identifier == "Asia/Dubai")
+            // After opening chrono again.
+            #expect(makeViewModel().recentTimeZones.map(\.cityName) == ["Dubai", "Seoul", "Paris", "London"])
+        }
+
         @Test func choosingAnotherSenderClearsTheError() async throws {
             addAccount("1", "a@example.com")
             let other = addAccount("2", "b@example.com")

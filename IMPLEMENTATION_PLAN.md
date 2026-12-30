@@ -78,12 +78,12 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 - `08-choosing-the-end-time.jpg`
 - `09-changing-the-time-zone.jpg`
 
-**Status**: Not Started
+**Status**: In Progress (the time zone list is built, and not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 11.1 Date and time | One dropdown that every picker shares, because a Mac popover has an arrow the design doesn't. The month calendar, and the time lists with Exact | Open each one, choose with the arrow keys and Return, and close it with Escape: the form stays open. |
-| 11.2 Sender and time zone | Only signed-in accounts. The Mac's time zone first, then recently used ones, then the rest, with type-to-select | Pick London: both times are in London, and the offset is right for that date. Reopen the list: London is near the top. |
+| 11.2 Sender and time zone | Built: the time zone list, with the Mac's first, then recent ones, then the other common offsets from west to east, one row each with up to two cities, and a search for the rest. Left: the sender, with only signed-in accounts | Pick London: both times are in London, and the offset is right for that date. Reopen the list: London is near the top. |
 
 ## Stage 12: Guests
 **Goal**: Add a guest from a suggestion with one click, and remove one with one click.

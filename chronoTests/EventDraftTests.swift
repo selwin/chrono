@@ -220,6 +220,9 @@ struct EventDraftTests {
         #expect(draft.timeZoneText(now: now) == "GMT+0")
         draft.day = DateComponents(year: 2027, month: 7, day: 1)
         #expect(draft.timeZoneText(now: now) == "GMT+1")
+        // The list shows each city's offset on that day too, including half hours.
+        #expect(draft.timeZoneText(in: try #require(TimeZone(identifier: "Asia/Kolkata")), now: now) == "GMT+5:30")
+        #expect(draft.timeZoneText(in: try #require(TimeZone(identifier: "America/New_York")), now: now) == "GMT-4")
     }
 
     @Test mutating func onlyAnotherYearIsShown() throws {

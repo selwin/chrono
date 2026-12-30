@@ -17,11 +17,12 @@ struct NewMeetingView: View {
             MeetingForm(
                 draft: $viewModel.draft,
                 accountKey: Binding(get: { accountKey }, set: { viewModel.pickedAccountKey = $0 }),
-                accounts: accounts, people: people, errors: errors
+                accounts: accounts, people: people, recentTimeZones: viewModel.recentTimeZones, errors: errors,
+                pickTimeZone: viewModel.pickTimeZone
             )
             .disabled(viewModel.state != .editing)
             .opacity(viewModel.state == .editing ? 1 : 0.55)
-            // The guest matches can reach over the footer.
+            // The guest matches and time zones can reach over the footer.
             .zIndex(1)
             if let errorMessage = viewModel.errorMessage { notice(errorMessage) }
             footer(accountKey: accountKey, errors: errors)
@@ -117,7 +118,9 @@ private struct MeetingForm: View {
     @Binding var accountKey: String?
     let accounts: [Account]
     let people: AddressBook.People
+    let recentTimeZones: [TimeZone]
     let errors: Set<EventDraft.Error>
+    let pickTimeZone: (TimeZone) -> Void
     @FocusState private var isEditingPrompt: Bool
     @FocusState private var isEditingTitle: Bool
 
@@ -134,7 +137,8 @@ private struct MeetingForm: View {
                     .onChange(of: isEditingTitle) { if !isEditingTitle { draft.restoreTitleIfCleared() } }
                     .fieldBackground(focus: $isEditingTitle)
             }
-            startRow
+            // The time zones cover the rows below.
+            startRow.zIndex(1)
             endRow
             if let text = draft.timeErrorText(errors) { ProblemText(text) }
             GuestsField(draft: $draft, accountKey: accountKey, people: people)
@@ -217,15 +221,10 @@ private struct MeetingForm: View {
             ) {
                 DateComponents.quarterHours.map { ($0, nil) }
             }
-            ChoiceMenu(label: "Time zone", text: draft.timeZoneText()) {
-                Picker("Time zone", selection: $draft.timeZone) {
-                    ForEach(timeZones, id: \.self) { Text($0.displayIdentifier).tag($0) }
-                }
-            }
-            .font(.subheadline)
-            .foregroundStyle(.heading)
-            .help(draft.timeZone.displayIdentifier)
-            .frame(width: Self.trailingWidth, alignment: .leading)
+            TimeZonePicker(draft: draft, recent: recentTimeZones, pick: pickTimeZone)
+                .font(.subheadline)
+                .foregroundStyle(.heading)
+                .frame(width: Self.trailingWidth)
         }
     }
 
@@ -274,11 +273,6 @@ private struct MeetingForm: View {
         }
         return EventDraft.durationText(draft.minutes)
     }
-
-    private var timeZones: [TimeZone] {
-        Set(TimeZone.knownTimeZoneIdentifiers + [draft.timeZone.identifier]).sorted()
-            .compactMap(TimeZone.init(identifier:))
-    }
 }
 
 /// A label, and fields that start at the same position in every row.
@@ -313,7 +307,20 @@ extension ButtonStyle where Self == FieldButtonStyle {
     static var field: FieldButtonStyle { FieldButtonStyle() }
 }
 
-/// Plain text and a chevron. Clicking opens the choices.
+/// Plain text and a chevron, for a button that opens choices.
+struct ChoiceLabel: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Text(text).monospacedDigit().lineLimit(1).truncationMode(.middle)
+            Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(.secondaryInk)
+        }
+        .contentShape(.rect)
+    }
+}
+
+/// Clicking opens the choices.
 private struct ChoiceMenu<Choices: View>: View {
     let label: String
     let text: String
@@ -323,11 +330,7 @@ private struct ChoiceMenu<Choices: View>: View {
         Menu {
             choices.pickerStyle(.inline).labelsHidden()
         } label: {
-            HStack(spacing: 3) {
-                Text(text).monospacedDigit().lineLimit(1).truncationMode(.middle)
-                Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(.secondaryInk)
-            }
-            .contentShape(.rect)
+            ChoiceLabel(text: text)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)

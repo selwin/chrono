@@ -24,6 +24,8 @@ final class NewMeetingViewModel {
         didSet { if pickedAccountKey != oldValue { errorMessage = nil } }
     }
     private(set) var state = State.editing
+    /// Picked in the form, the latest first.
+    private(set) var recentTimeZones: [TimeZone]
     /// Set by the Debug menu: the next meeting is created, but its reply is dropped like a timeout.
     var losesNextResponse = false
     private(set) var errorMessage: String?
@@ -37,6 +39,7 @@ final class NewMeetingViewModel {
     private var lastParsed = ParsedPrompt()
 
     private static let lastSenderKey = "lastSenderKey"
+    private static let recentTimeZonesKey = "recentTimeZones"
 
     init(
         container: ModelContainer, api: CalendarAPI = CalendarAPI(), parser: any EventParser = RegexEventParser(),
@@ -52,6 +55,15 @@ final class NewMeetingViewModel {
         self.linkDelays = linkDelays
         self.onCreate = onCreate
         self.getAccessToken = getAccessToken
+        recentTimeZones = (defaults.stringArray(forKey: Self.recentTimeZonesKey) ?? [])
+            .compactMap(TimeZone.init(identifier:))
+    }
+
+    /// Remembers the last four, so they are near the top of the list next time.
+    func pickTimeZone(_ timeZone: TimeZone) {
+        draft.timeZone = timeZone
+        recentTimeZones = Array(([timeZone] + recentTimeZones.filter { $0 != timeZone }).prefix(4))
+        defaults.set(recentTimeZones.map(\.identifier), forKey: Self.recentTimeZonesKey)
     }
 
     /// Fills in the title and what the prompt says, such as the day in "Sync tomorrow".

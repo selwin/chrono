@@ -85,6 +85,15 @@ Typing "Design sync tomorrow at 14" in the first field fills in the title, start
 
 `EventTitleTests`, `PhraseTests`, `DateResolverTests` and `RegexEventParserTests` cover prompt parsing and title extraction.
 
+### Choosing a time zone
+
+Each offset has one row with up to two cities, such as "Berlin/Paris +1". Picking it picks the first city. The Mac's offset comes first, then the selected one and those of the last four time zones picked. The other common offsets follow, from west to east, with their best-known cities. The rarest, such as Eucla's +8:45, are found only by typing.
+
+Offsets are those on the meeting's day, so clock changes can change which cities share a row.
+
+- **Any city in macOS's time zone list is found by typing** its name, a country or region that has its own time, such as "Germany" or "Pacific", or an abbreviation, such as "PST". A country with several time zones, such as the United States, has no single match.
+- **The keyboard works throughout**: the arrow keys move, Return picks, and Escape closes only the list.
+
 ### Adding guests
 
 Guests are listed below the Guests field, with their name if Apple Contacts has it. The × removes one, and so does Backspace in the empty field for the last one.
@@ -125,7 +134,7 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 |---|---|
 | `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, meetings, the addresses each account has invited, and an invite history. The addresses and the history exist only on this Mac |
 | Keychain | Each account's sign-in tokens. Never in the file above, because it isn't encrypted |
-| App preferences | The last account used to create a meeting, and the app chosen for joining video calls |
+| App preferences | The last account used to create a meeting, the last four time zones picked, and the app chosen for joining video calls |
 
 **The invite history** has the title, guests, start time and confirmation time of each meeting chrono created with guests. The confirmation time is when chrono first knew the meeting exists, which can be later than Google created it. It shows who is often invited together. It is kept for a year, even if the meeting is deleted, and goes when its account is removed. Older entries are deleted when chrono opens and after it saves a new meeting. The limit covers only this history, so someone you last invited longer ago can still be suggested.
 
@@ -144,6 +153,7 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `CalendarSyncService` | Saves what Google returns, and removes what is gone |
 | `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a prompt, then turn them into values. `EventParts` works out the title from the rest |
 | `EventDraft`, `NewMeetingViewModel` | The meeting being written, and creating it |
+| `TimeZoneList` | Decides which time zones are listed, and finds the others |
 | `AddressBook` | Reads Apple Contacts |
 | `GuestSuggester` | Decides who to offer as a guest, and in which order |
 | `MeetingLinkOpener` | Opens Join links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
