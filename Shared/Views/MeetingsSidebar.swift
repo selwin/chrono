@@ -46,7 +46,7 @@ struct MeetingsSidebar: View {
 
     private var titleRow: some View {
         HStack {
-            Text("Meetings").font(.title.bold()).foregroundStyle(.ink)
+            Text("Meetings").font(.title2.bold()).foregroundStyle(.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button(action: actions.create) {
@@ -223,7 +223,7 @@ private struct DayList: View {
 
     private func section(_ day: MeetingList.Day) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(day.heading).font(.callout).foregroundStyle(.heading)
+            Text(day.heading).font(.callout.weight(.semibold)).foregroundStyle(.heading)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.leading, 10)
                 .padding(.top, 22)
@@ -275,8 +275,8 @@ private struct MeetingRow: View {
             .accessibilityAddTraits(isSelected ? .isSelected : [])
             if hasTrailingIcons { trailingIcons }
         }
-        .frame(height: 42)
-        .background(isSelected ? .selectedRow : .clear, in: .rect(cornerRadius: 10, style: .continuous))
+        .frame(height: 34)
+        .background(isSelected ? .selectedRow : .clear, in: .rect(cornerRadius: 8, style: .continuous))
     }
 
     private var hasTrailingIcons: Bool { !isDeleting && (event.isCreatingLink || event.joinURL != nil) }

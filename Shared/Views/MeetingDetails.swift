@@ -53,7 +53,7 @@ struct MeetingDetails: View {
                     Text(day)
                 }
             }
-            .font(.title2)
+            .font(.title3)
         }
         .foregroundStyle(.ink)
         .textSelection(.enabled)
@@ -72,11 +72,11 @@ struct MeetingDetails: View {
             // Mac menus hide icons by default.
             .labelStyle(.titleAndIcon)
         } label: {
-            Image(systemName: "ellipsis").font(.title3.weight(.medium)).frame(width: 42)
+            Image(systemName: "ellipsis").font(.title3.weight(.medium)).frame(width: 36)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(TintedButtonStyle(height: 38, cornerRadius: 10, padding: 0))
+        .buttonStyle(TintedButtonStyle(padding: 0))
         .fixedSize()
         .accessibilityLabel("More for \(event.title)")
         .help("More")
@@ -126,7 +126,7 @@ struct MeetingDetails: View {
                 if let url = event.joinURL { Task { await MeetingLinkOpener().open(url) } }
             }
             .font(.body.weight(.medium))
-            .buttonStyle(.tintedLarge)
+            .buttonStyle(.tinted)
             .fixedSize()
             .disabled(event.joinURL == nil || isDeleting)
             .accessibilityLabel("Join \(event.title)")
@@ -175,12 +175,12 @@ struct MeetingDetails: View {
             Spacer()
             if let calendarURL = event.calendarURL {
                 Button("Google Calendar", systemImage: "arrow.up.right") { openURL(calendarURL) }
-                    .buttonStyle(.tintedLarge)
+                    .buttonStyle(.tinted)
                     .accessibilityLabel("Open in Google Calendar")
             }
         }
         .font(.body.weight(.medium))
-        .frame(height: 38)
+        .frame(height: 28)
     }
 }
 

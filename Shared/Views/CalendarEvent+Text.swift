@@ -110,13 +110,11 @@ extension Calendar {
 }
 
 extension Date {
-    /// Always such as "Thursday, 7 Jan", whatever the region.
-    func dayText(in timeZone: TimeZone) -> String {
+    /// In the region's order, such as "Thursday, 7 Jan" or "Thursday, Jan 7".
+    func dayText(in timeZone: TimeZone, locale: Locale = .current) -> String {
         formatted(
-            Date.VerbatimFormatStyle(
-                format: "\(weekday: .wide), \(day: .defaultDigits) \(month: .abbreviated)",
-                locale: Locale(identifier: "en_US_POSIX"), timeZone: timeZone,
-                calendar: Calendar(identifier: .gregorian)))
+            Date.FormatStyle(locale: locale, calendar: Calendar(identifier: .gregorian), timeZone: timeZone)
+                .weekday(.wide).day().month(.abbreviated))
     }
 
     /// "Yesterday", "Today" or "Tomorrow", or else the day itself.

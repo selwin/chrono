@@ -28,7 +28,7 @@ struct GuestsField: View {
                     .overlay(alignment: .top) {
                         if !matches.isEmpty {
                             // Closes at once, because the suggestions reappear under it.
-                            matchList(matches).offset(y: 39).transition(.identity)
+                            matchList(matches).offset(y: 33).transition(.identity)
                         }
                     }
             }
