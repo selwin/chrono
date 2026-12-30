@@ -12,7 +12,7 @@ struct AddressBook: Sendable {
         let email: String
     }
 
-    struct People: Sendable {
+    struct People: Equatable, Sendable {
         /// In Apple Contacts order.
         let list: [Person]
         /// Everyone with a name, by address, because several cards can share one.
@@ -31,6 +31,9 @@ struct AddressBook: Sendable {
             return cards.first(where: search.matches)
         }
     }
+
+    /// Offered instead of Apple Contacts, so previews never show real people.
+    var samplePeople: People?
 
     enum Access {
         case notAsked
@@ -55,6 +58,7 @@ struct AddressBook: Sendable {
     /// Everyone with an email address. Empty without access, or if Contacts can't be read.
     /// Concurrent, because reading waits for the whole list.
     @concurrent func loadPeople() async -> People {
+        if let samplePeople { return samplePeople }
         // Reading without having asked could make macOS ask.
         guard access == .allowed else { return People() }
         let request = CNContactFetchRequest(keysToFetch: [

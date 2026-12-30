@@ -18,6 +18,15 @@
         private let newMeeting: NewMeetingViewModel?
         private static let timeZone = TimeZone(identifier: "Asia/Jakarta")!
         private static let now = date(day: 28, hour: 8, minute: 20)
+        /// All of them are past guests, the most recent first.
+        private static let people = AddressBook.People([
+            AddressBook.Person(name: "Budi Hartono", givenName: "Budi", email: "budi@example.com"),
+            AddressBook.Person(name: "Rani Putri", givenName: "Rani", email: "rani@example.com"),
+            AddressBook.Person(name: "Dina Wijaya", givenName: "Dina", email: "dina@example.com"),
+            AddressBook.Person(name: "Maya Santoso", givenName: "Maya", email: "maya@example.com"),
+            AddressBook.Person(name: "Tomas Novak", givenName: "Tomas", email: "tomas@example.org"),
+            AddressBook.Person(name: "Inês Duarte", givenName: "Inês", email: "ines@example.org"),
+        ])
 
         /// Shows the new meeting form when there is a draft. Its days count from the real today.
         init(_ state: State, draft: EventDraft? = nil) {
@@ -38,8 +47,9 @@
             events = state == .empty ? [] : Self.events(selwin: selwin, studio: studio, in: state)
             for event in events { container.mainContext.insert(event) }
             if state == .signedOut { studio.state = .needsReconnect }
-            for email in ["budi@example.com", "dina@example.com", "rani@example.com", "maya@example.com"] {
-                container.mainContext.insert(Contact(account: selwin, email: email, invitedAt: Self.now))
+            for (index, person) in Self.people.list.enumerated() {
+                let invitedAt = Self.now.addingTimeInterval(TimeInterval(-index))
+                container.mainContext.insert(Contact(account: selwin, email: person.email, invitedAt: invitedAt))
             }
             newMeeting = draft.map { [container] draft in
                 // Without a token, nothing is sent to Google.
@@ -62,7 +72,7 @@
                             reason: "Google Calendar didn’t respond. Check your connection and try again.")
                     } : nil,
                 newMeetingForm: newMeeting.map {
-                    NewMeetingView(viewModel: $0, addressBook: AddressBook()) {}
+                    NewMeetingView(viewModel: $0, addressBook: AddressBook(samplePeople: Self.people)) {}
                 },
                 selectedKey: selected?.key,
                 confirmingDelete: state == .confirmDelete ? selected : nil,
@@ -166,13 +176,14 @@
     #Preview("New meeting, filled in") {
         var draft = EventDraft()
         draft.prompt = "Design sync tomorrow at 14"
-        draft.guestText = "budi@example.com, rani@example.com, "
+        for guest in ["budi@example.com", "rani@example.com", "new.client@example.net"] { draft.addGuest(guest) }
         return MeetingsPreview(.normal, draft: draft)
     }
     #Preview("New meeting, problems") {
         var draft = EventDraft()
         draft.prompt = "Design sync 1 jan 2020 at 14"
-        draft.guestText = "budi@example, "
+        draft.guestText = "budi@example.com, maya@example"
+        draft.addTypedGuests()
         return MeetingsPreview(.normal, draft: draft)
     }
 #endif

@@ -22,7 +22,8 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 - **Meetings last 60 minutes** when no length is given, not 30.
 - **The × on a past guest stays**, because it already works. It looks like the one in `5-forget-a-guest.md`.
 - **Cancel, not Close**, while the draft can be edited. It still keeps the draft. Once the meeting is sent, the button says Close, because it can't stop the request.
-- **The guest field has no plus icon.**
+- **The guest field has no plus icon.** The suggestions below it keep theirs.
+- **A wrong address is never added.** It stays in the guest field with "Not an email address" below it, so the list has no Edit button. Ignore `10-address-to-fix.jpg`.
 - **The footer doesn't list missing fields**, such as "Add a title, date and time". Its other notes stay.
 - **Buttons are 36 points high**, as in the pictures and HTML. The text says 38.
 
@@ -86,26 +87,25 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 
 ## Stage 12: Guests
 **Goal**: Add a guest from a suggestion with one click, and remove one with one click.
-**Success Criteria**: Suggestions are visible as soon as the form opens. Pasted addresses become guests, with wrong ones marked.
+**Success Criteria**: Suggestions are visible as soon as the form opens. Pasted addresses become guests, and wrong ones stay in the field with an error.
 **Tests**: Pasting commas, semicolons, line breaks and `Name <address>`, with duplicates and one wrong address; matching by name and address; a forgotten address isn't suggested.
 **Pictures**:
 - `01-just-opened.jpg`
 - `02-filled-in.jpg`
 - `03-adding-a-guest.jpg`
 - `04-suggestions-from-contacts.jpg`
-- `10-address-to-fix.jpg`
 - `screens/5-forget-a-guest/01-forget-a-suggestion.jpg`, for the ×
 
-**Status**: Not Started
+**Status**: In Progress (built, not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 12.1 Guest list | The draft holds a list of guests, plus the text still being typed. First check that Backspace, Tab and pasting several lines work in a SwiftUI field. If not, use a small AppKit one | Paste three addresses on separate lines, one of them wrong: all are listed, and Edit puts the wrong one back in the field. Press Backspace in the empty field: the last guest goes. |
-| 12.2 Matches | Up to five under the field, with the arrow keys, Return, Tab and × | Type part of a surname: the person is offered. Click ×: the list stays open without them. |
-| 12.3 Quick suggestions | Built in Stage 14, with up to five. Left: work with the guest list from 12.1 | Open the form and click one: the guest is added and another name takes its place. |
+| 12.1 Guest list | The draft holds a list of guests, plus the text still being typed | Paste three addresses on separate lines, one of them wrong: two are listed, and the wrong one stays in the field with an error. Clear it and press Backspace: the last guest goes. |
+| 12.2 Matches | Up to five under the field, with the arrow keys, Return, Tab and × | Type part of a surname: the person is offered. Click ×: the list stays open without them. Press Escape: only the list closes. |
+| 12.3 Quick suggestions | Up to four, with people often invited together with the current guests first | Open the form and click one: the guest is added and another name takes its place. |
 
-- **Names come from Apple Contacts**, looked up by address and not saved. Without access, a past guest and a quick suggestion show only an address.
-- **"Often invited with"** is Stage 16, which counts from the invite history.
+- **Names come from Apple Contacts**, looked up by address and not saved. Without access, guests and suggestions show only an address.
+- **"Often invited with"** counts the past invites that share a guest with the draft. Stage 16 refines it.
 
 ## Stage 13: Sending
 **Goal**: Creating, failing and an unconfirmed meeting look as designed, and the new meeting opens afterwards.
@@ -129,7 +129,7 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 - **Keep a specific message** when the account was removed or chrono couldn't save the meeting. "Google didn't answer in time" would be wrong there.
 
 ## Stage 14: Suggest before typing
-**Goal**: New Meeting shows up to five recent guests below the Guests field, and one click adds one.
+**Goal**: New Meeting shows up to five recent guests below the Guests field, and one click adds one. Stage 12 has since made it four.
 **Success Criteria**: Recent guests show as soon as the form opens, the sending account's first. Each meeting created with guests is saved in an invite history, which Stages 15 and 16 need.
 **Tests**: Who is offered for a blank field, after a separator, for part of a name and for a full address; only a confirmed meeting is saved, from the draft and not Google's reply; forgetting a guest, removing an account and the one-year limit.
 **Status**: In Progress (built, not yet smoke tested)
@@ -145,7 +145,7 @@ The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside
 **Status**: Not Started
 
 ## Stage 16: Context
-**Goal**: Rank past guests for the meeting being written. The sum is the same, but a past invite counts more if it shares guests or title words with the draft.
+**Goal**: Rank past guests for the meeting being written. The sum is the same, but a past invite counts more if it shares guests or title words with the draft. This replaces the simple count from Stage 12.
 **Status**: Not Started
 
 ## Stage 5: Menu bar window
@@ -198,4 +198,4 @@ Delete each line once you have tried it.
 
 An iPhone app, editing, repeating meetings, secondary calendars, guest suggestions from Google contacts, a global shortcut, hiding the Dock icon, typed input in Indonesian, a license file, signed public builds and Google verification.
 
-**For an iPhone app**: it needs its own target, its own Google client (type "iOS", with no secret) and another sign-in redirect, because Google has deprecated the local port there. `textInputSuggestions` and `openSettings` exist only on the Mac.
+**For an iPhone app**: it needs its own target, its own Google client (type "iOS", with no secret) and another sign-in redirect, because Google has deprecated the local port there. `openSettings` exists only on the Mac.

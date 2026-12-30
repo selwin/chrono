@@ -8,7 +8,7 @@ extension GoogleTests {
         private func payload(zone: String, day: DateComponents, hour: Int) throws -> CalendarAPI.EventPayload {
             var draft = EventDraft()
             draft.title = " Sync "
-            draft.guestText = "ana@example.com"
+            draft.addGuest("ana@example.com")
             draft.day = day
             draft.time = DateComponents(hour: hour, minute: 30)
             draft.timeZone = try #require(TimeZone(identifier: zone))

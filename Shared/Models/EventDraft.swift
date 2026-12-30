@@ -20,8 +20,15 @@ struct EventDraft: Equatable, Sendable {
     private(set) var hasManualTitle = false
     /// Kept while there is a manual title, in case the user clears that.
     private var promptTitle = ""
-    /// As typed, so an unfinished address isn't lost.
-    var guestText = ""
+    /// The addresses to invite, each once, in the order they were added.
+    private(set) var guests: [String] = []
+    /// What is typed in the guest field and not added yet.
+    var guestText = "" {
+        // Text fields also write back unchanged text, which isn't an edit.
+        didSet { if guestText != oldValue { hasRejectedGuest = false } }
+    }
+    /// Whether the text in the guest field was refused. Any edit makes it a new attempt.
+    private(set) var hasRejectedGuest = false
     /// Year, month and day. Use `moveStart` to keep the event's length.
     var day: DateComponents?
     /// Hour and minute. Use `moveStart` to keep the event's length.
@@ -57,37 +64,6 @@ struct EventDraft: Equatable, Sendable {
     private static func isBlank(_ text: String) -> Bool { trimmed(text).isEmpty }
 
     private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-    /// Each address once, even if it was typed twice.
-    var guests: [String] { Self.guests(in: guestText[...]) }
-
-    private static func guests(in text: Substring) -> [String] {
-        var seen: Set<String> = []
-        return text.split(whereSeparator: separatesGuests)
-            .map(String.init)
-            .filter { seen.insert($0.lowercased()).inserted }
-    }
-
-    /// The name or address being typed, to match against possible guests. Can be a full address.
-    var guestPrefix: String {
-        guestText[guestPrefixStart...].trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    /// Follows the last comma, semicolon or finished address. Other spaces can be part of a name.
-    private var guestPrefixStart: String.Index {
-        var start = guestText.startIndex
-        var wordStart = start
-        for index in guestText.indices where Self.separatesGuests(guestText[index]) {
-            let next = guestText.index(after: index)
-            if !guestText[index].isWhitespace || Self.isEmail(String(guestText[wordStart..<index])) { start = next }
-            wordStart = next
-        }
-        return guestText[start...].firstIndex { !$0.isWhitespace } ?? guestText.endIndex
-    }
-
-    private static func separatesGuests(_ character: Character) -> Bool {
-        character.isWhitespace || character == "," || character == ";"
-    }
 
     /// Google expects days in the Gregorian calendar, whichever one this device uses.
     var calendar: Calendar {
@@ -213,16 +189,81 @@ extension Calendar {
 }
 
 extension EventDraft {
-    /// The guest text once `email` replaces `guestPrefix`, ready for another one.
-    func guestText(completedWith email: String) -> String {
-        "\(guestText[..<guestPrefixStart])\(email), "
+    /// The name or address being typed, to match against possible guests.
+    var typedGuest: String { Self.trimmed(guestText) }
+
+    /// Does nothing if this isn't an email address, or is already a guest.
+    mutating func addGuest(_ email: String) {
+        guard Self.isEmail(email), !guests.contains(where: { $0.caseInsensitiveCompare(email) == .orderedSame })
+        else { return }
+        guests.append(email)
+    }
+
+    /// Adds a suggested guest instead of what was being typed.
+    mutating func pickGuest(_ email: String) {
+        addGuest(email)
+        guestText = ""
+    }
+
+    mutating func removeGuest(_ guest: String) {
+        guests.removeAll { $0 == guest }
+    }
+
+    /// Adds the addresses in the field, and leaves the rest there to be fixed.
+    mutating func addTypedGuests() {
+        let typed = Self.guests(in: guestText)
+        for email in typed { addGuest(email) }
+        guestText = typed.filter { !Self.isEmail($0) }.joined(separator: ", ")
+        hasRejectedGuest = !guestText.isEmpty
+    }
+
+    /// Adds them once the text goes on after a guest: with a separator, or a space after a full address.
+    mutating func addFinishedGuests(since oldText: String) {
+        // Rejected guests keep a comma between them, and correcting one mustn't add it halfway.
+        let hasNewSeparator =
+            guestText.count(where: Self.separatesGuests) > oldText.count(where: Self.separatesGuests)
+        let words = guestText.split(omittingEmptySubsequences: false, whereSeparator: \.isWhitespace)
+        if hasNewSeparator || words.dropLast().contains(where: { Self.address(in: $0) != nil }) { addTypedGuests() }
+    }
+
+    /// Understands `Name <address>`, and keeps only the address.
+    private static func guests(in text: String) -> [String] {
+        // A quoted name can contain a comma, as in "Hartono, Budi" <budi@example.com>.
+        let text = text.replacing(/"[^"]*"\s*(?=<)/, with: "")
+        return text.split(whereSeparator: separatesGuests).flatMap { part in
+            var guests: [String] = []
+            var words: [Substring] = []
+            for word in part.split(whereSeparator: \.isWhitespace) {
+                guard let address = address(in: word) else {
+                    words.append(word)
+                    continue
+                }
+                // Only an address in brackets says that the words before it are its name.
+                if !word.hasPrefix("<"), !words.isEmpty { guests.append(words.joined(separator: " ")) }
+                guests.append(address)
+                words = []
+            }
+            return words.isEmpty ? guests : guests + [words.joined(separator: " ")]
+        }
+    }
+
+    private static func address(in word: Substring) -> String? {
+        let address = word.hasPrefix("<") && word.hasSuffix(">") ? word.dropFirst().dropLast() : word
+        return isEmail(String(address)) ? String(address) : nil
+    }
+
+    private static func separatesGuests(_ character: Character) -> Bool {
+        character == "," || character == ";" || character.isNewline
     }
 }
 
 extension EventDraft {
     enum Error: Swift.Error {
         case missingTitle
+        /// What is in the guest field was refused.
         case invalidGuests
+        /// Something is in the guest field that wasn't added yet.
+        case unfinishedGuest
         case missingDay
         case missingTime
         /// Clocks go forward that day and skip the chosen time.
@@ -236,7 +277,7 @@ extension EventDraft {
     func errors(now: Date = .now) -> Set<Error> {
         var errors: Set<Error> = []
         if Self.isBlank(title) { errors.insert(.missingTitle) }
-        if !invalidGuests.isEmpty { errors.insert(.invalidGuests) }
+        if !typedGuest.isEmpty { errors.insert(hasRejectedGuest ? .invalidGuests : .unfinishedGuest) }
         if day == nil { errors.insert(.missingDay) }
         if time == nil { errors.insert(.missingTime) }
         if let start {
@@ -246,13 +287,6 @@ extension EventDraft {
             if minutes <= 0 { errors.insert(.endsBeforeStart) }
         }
         return errors
-    }
-
-    var invalidGuests: [String] { guests.filter { !Self.isEmail($0) } }
-
-    /// Leaves out `guestPrefix`, which may still be unfinished.
-    var invalidFinishedGuests: [String] {
-        Self.guests(in: guestText[..<guestPrefixStart]).filter { !Self.isEmail($0) }
     }
 
     static func isEmail(_ text: String) -> Bool {

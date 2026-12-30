@@ -30,7 +30,7 @@ extension GoogleTests {
                 onCreate: { [unowned self] in createdFrom.append($0) },
                 getAccessToken: getAccessToken)
             viewModel.draft.title = "Sync"
-            viewModel.draft.guestText = "ana@example.com"
+            viewModel.draft.addGuest("ana@example.com")
             let tomorrow = Date.now.addingTimeInterval(86400)
             viewModel.draft.day = viewModel.draft.calendar.dateComponents([.year, .month, .day], from: tomorrow)
             viewModel.draft.time = DateComponents(hour: 14, minute: 0)
@@ -92,7 +92,7 @@ extension GoogleTests {
         @Test func onlyACreatedMeetingSavesItsGuests() async throws {
             addAccount("1", "a@example.com")
             viewModel.draft.title = " Design sync "
-            viewModel.draft.guestText = "Ana@example.com, budi@example.com"
+            viewModel.draft.addGuest("Budi@example.com")
             let start = try #require(viewModel.draft.start)
             CalendarEndpoint.install(.error(429), .failure(.timedOut), .event(title: "Edited in Google"))
             // Refused, then unconfirmed.
@@ -117,7 +117,7 @@ extension GoogleTests {
 
         @Test func aMeetingWithoutGuestsIsNotAPastInvite() async throws {
             addAccount("1", "a@example.com")
-            viewModel.draft.guestText = ""
+            viewModel.draft.removeGuest("ana@example.com")
             CalendarEndpoint.install(.event())
             try await create()
             #expect(try events().count == 1)
@@ -130,12 +130,14 @@ extension GoogleTests {
             func suggestions(for typed: String) throws -> [GuestSuggestion] {
                 viewModel.draft.guestText = typed
                 return GuestSuggester(contacts: try contacts(), senderAccountKey: nil, people: people)
-                    .suggestions(for: viewModel.draft)
+                    .matches(for: viewModel.draft)
             }
 
             let suggestion = try #require(try suggestions(for: "budi san").first)
             #expect(!suggestion.isPastGuest)
-            viewModel.draft.guestText = viewModel.draft.guestText(completedWith: suggestion.email)
+            viewModel.draft.removeGuest("ana@example.com")
+            viewModel.draft.addGuest(suggestion.email)
+            viewModel.draft.guestText = ""
             #expect(try contacts().isEmpty)
 
             CalendarEndpoint.install(.event())

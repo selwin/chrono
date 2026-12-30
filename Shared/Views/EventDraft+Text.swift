@@ -32,9 +32,8 @@ extension EventDraft {
         guard errors.isDisjoint(with: [.missingTitle, .missingDay, .missingTime]) else { return nil }
         if errors.contains(.endsBeforeStart) { return "Choose a later end" }
         if !errors.isDisjoint(with: [.startsInPast, .missingStart, .missingEnd]) { return "Choose another time" }
-        if errors.contains(.invalidGuests) {
-            return invalidFinishedGuests.isEmpty ? "Finish adding the guest" : "Fix the guest's address"
-        }
+        if errors.contains(.invalidGuests) { return "Fix the guest's address" }
+        if errors.contains(.unfinishedGuest) { return "Finish adding the guest" }
         switch guests.count {
         case 0: return "Sends no emails"
         case 1: return "Emails 1 guest"
