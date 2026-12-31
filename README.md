@@ -163,7 +163,7 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `TimeZoneList` | Decides which time zones are listed, and finds the others |
 | `AddressBook` | Reads Apple Contacts |
 | `GuestSuggester` | Decides who to offer as a guest, and in which order |
-| `MeetingLinkOpener` | Opens Join links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
+| `MeetingLinkOpener` | Opens meeting links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
 | `MeetingsViewModel` | Deletes meetings |
 | `SettingsView`, `SettingsScreen` | `SettingsView` loads data and handles actions. `SettingsScreen` draws the window |

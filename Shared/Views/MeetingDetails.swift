@@ -195,11 +195,11 @@ struct MeetingDetails: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 20) {
                     organizer
-                    linkAndJoin(link)
+                    meetingLink(link)
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     organizer
-                    linkAndJoin(link)
+                    meetingLink(link)
                 }
             }
         } else {
@@ -213,40 +213,44 @@ struct MeetingDetails: View {
         }
     }
 
-    private func linkAndJoin(_ link: String) -> some View {
-        HStack(spacing: 8) {
-            Captioned("Meeting link") {
-                HStack(spacing: 1) {
-                    if event.isCreatingLink {
-                        ProgressView().controlSize(.small).padding(.trailing, 7)
-                    }
-                    // Links from other services can be longer than the card.
-                    Text(link).lineLimit(1).truncationMode(.middle).help(link)
-                    if event.joinURL != nil {
-                        // Disabled rather than removed, or the link could change lines while deleting.
-                        copyButton.disabled(isDeleting)
+    private func meetingLink(_ link: String) -> some View {
+        Captioned("Meeting link") {
+            HStack(spacing: 1) {
+                if event.isCreatingLink {
+                    ProgressView().controlSize(.small).padding(.trailing, 7)
+                }
+                Group {
+                    if let url = event.joinURL {
+                        LinkButton(text: link, font: .body.weight(.semibold), height: 20) {
+                            Task { await MeetingLinkOpener().open(url) }
+                        }
+                        .accessibilityLabel("Join \(event.title)")
+                    } else {
+                        Text(link)
                     }
                 }
+                // Links from other services can be longer than the card.
+                .lineLimit(1).truncationMode(.middle).help(link)
+                if event.joinURL != nil { copyButton }
             }
-            Spacer(minLength: 0)
-            Button("Join") {
-                if let url = event.joinURL { Task { await MeetingLinkOpener().open(url) } }
-            }
-            .font(.body.weight(.medium))
-            .buttonStyle(.tinted)
-            .fixedSize()
-            .disabled(event.joinURL == nil || isDeleting)
-            .accessibilityLabel("Join \(event.title)")
+            // Disabled rather than removed, or the link could change lines while deleting.
+            .disabled(isDeleting)
         }
     }
 
     private var copyButton: some View {
         let label = "\(isCopied ? "Copied" : "Copy") link for \(event.title)"
         return Button(action: copy) {
-            Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
-                .foregroundStyle(.pine)
-                .frame(width: 28, height: 28)
-                .contentShape(.rect)
+            Group {
+                if isCopied {
+                    Image(systemName: "checkmark")
+                } else {
+                    Image(.copy).resizable().frame(width: 14, height: 14)
+                }
+            }
+            .foregroundStyle(.pine)
+            .frame(width: 28, height: 28)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         // Keeps the click area without making the line taller than the organizer's.
@@ -340,13 +344,15 @@ private struct Captioned<Content: View>: View {
 /// A button that looks like a link.
 struct LinkButton: View {
     let text: String
+    var font = Font.callout.weight(.medium)
+    var height: CGFloat = 28
     let action: () -> Void
     @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
-            Text(text).font(.callout.weight(.medium)).underline(isHovered).foregroundStyle(.pine)
-                .frame(height: 28)
+            Text(text).font(font).underline(isHovered).foregroundStyle(.pine)
+                .frame(height: height)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

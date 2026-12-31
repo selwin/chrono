@@ -112,7 +112,7 @@ The organizer must find out and other guests must get no email. `CalendarAPI.rep
 - Samples, previews, the tests of the files above, and `README.md`
 
 **Different from the design**
-- **Sizes follow the app**, as in Stage 17. Yes, No and Maybe match the app's Join button, which is 28 pt high with 8 pt corners, not 38 and 10. Text is scaled down to match.
+- **Sizes follow the app**, as in Stage 17. Yes, No and Maybe match the app's tinted buttons, which are 28 pt high with 8 pt corners, not 38 and 10. Text is scaled down to match.
 - **Yes looks like No and Maybe**, because a solid button looked already chosen. The ring marks the current answer.
 - **The buttons don't fade after a click.** The card closes at once, and its answer line shows what was chosen.
 - **The buttons never move to a second line.** The window is at least 960 pt wide, which always leaves room beside the question.
