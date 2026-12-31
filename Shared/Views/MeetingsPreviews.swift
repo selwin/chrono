@@ -5,7 +5,8 @@
     /// The meetings screen on Monday, 28 December 2026 at 08:20, in each of its states.
     struct MeetingsPreview: View {
         enum State: CaseIterable {
-            case normal, invitations, mixedReplies, pastMeetings, manyGuests, longOrganizer, notes, longNotes
+            case normal, invitations, replyFailed, longInvitedAddress, mixedReplies, pastMeetings, manyGuests,
+                longOrganizer, notes, longNotes
             case creatingLink, linkFailed, noLink, cancelled
             case confirmDelete, deleting, deleteFailed
             case signedOut, refreshFailed, empty, copied
@@ -73,6 +74,7 @@
                             key: $0.key, title: $0.title,
                             reason: "Google Calendar didn’t respond. Check your connection and try again.")
                     } : nil,
+                failedReplies: state == .replyFailed ? selected.map { [$0.key: Self.failedReply] } ?? [:] : [:],
                 actions: MeetingsScreen.Actions(reply: { event, response, _ in event.setOwnResponse(response) }),
                 newMeetingForm: newMeeting.map {
                     NewMeetingView(viewModel: $0, addressBook: AddressBook(samplePeople: Self.people)) {}
@@ -97,10 +99,14 @@
             case .creatingLink, .linkFailed, .noLink: "Year-end review"
             case .cancelled: "Vendor catch-up"
             case .longOrganizer: "Call with Lisbon"
-            case .invitations: "Developer morning huddle with everyone"
+            case .invitations, .replyFailed, .longInvitedAddress: "Developer morning huddle with everyone"
             case .normal, .pastMeetings, .signedOut, .refreshFailed, .empty, .copied: "Design crit"
             }
         }
+
+        private static let failedReply = FailedReply(
+            response: .accepted, scope: .thisMeeting,
+            reason: "Your reply wasn’t sent. Check your connection and try again.")
 
         private static let notes = """
             <p>We'll go through the <a href="https://docs.google.com/document/d/1">task list</a> first.</p><br>\
@@ -160,7 +166,7 @@
             .map { CalendarEvent.Attachment(title: $0, url: URL(string: "https://drive.google.com/open")!) }
 
             switch state {
-            case .invitations:
+            case .invitations, .replyFailed, .longInvitedAddress:
                 review.title = "Developer morning huddle with everyone"
                 for event in [vendor, review, lisbon] {
                     event.isOrganizer = false
@@ -168,7 +174,10 @@
                     event.selfAttendeeEmail = event.account?.email
                 }
                 vendor.guests.append(guest(studio.email))
-                review.guests.append(guest(selwin.email))
+                if state == .longInvitedAddress {
+                    review.selfAttendeeEmail = "selwin.and.the.whole.regional.team@example.com"
+                }
+                review.guests.append(guest(review.selfAttendeeEmail ?? selwin.email))
                 lisbon.guests.append(guest(studio.email, .declined))
             case .pastMeetings:
                 let guests = [guest("dina@example.com", .accepted)]
@@ -193,6 +202,21 @@
 
     #Preview("Normal") { MeetingsPreview(.normal) }
     #Preview("Invitations") { MeetingsPreview(.invitations) }
+    #Preview("Reply not sent") { MeetingsPreview(.replyFailed) }
+    #Preview("Long invited address") { MeetingsPreview(.longInvitedAddress) }
+    #Preview("Your answer") {
+        VStack(alignment: .leading, spacing: 24) {
+            ForEach([CalendarEvent.Guest.Response.accepted, .declined, .tentative], id: \.self) { response in
+                ForEach([false, true], id: \.self) { isAsking in
+                    ReplyRow(
+                        address: "selwin@example.com", response: response, isAsking: isAsking, isDisabled: false,
+                        answer: { _ in }, change: {})
+                }
+            }
+        }
+        .padding(40)
+        .background(.white)
+    }
     #Preview("Mixed replies") { MeetingsPreview(.mixedReplies) }
     #Preview("Past meetings") { MeetingsPreview(.pastMeetings) }
     #Preview("Many guests") { MeetingsPreview(.manyGuests) }

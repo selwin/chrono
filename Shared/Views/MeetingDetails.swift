@@ -19,7 +19,7 @@ struct MeetingDetails: View {
     let dismissReplyError: () -> Void
     let delete: () -> Void
     let showAll: (ShowAll.Content) -> Void
-    /// Whether "Change" brought back the question.
+    /// Whether the pencil brought back the buttons.
     @State var isChangingAnswer = false
     /// The answer to a repeating meeting, while the alert asks which meetings it is for.
     @State var unscopedAnswer: CalendarEvent.Guest.Response?
@@ -39,33 +39,31 @@ struct MeetingDetails: View {
     private var content: some View {
         let attachments = event.attachmentsNotLinked(in: notes)
         let response = event.changeableResponse(at: now, pending: pendingResponse)
-        // The answer line has no place for an error.
-        let isChanging = isChangingAnswer || replyError != nil
-        let showsQuestion = response == .needsAction || response != nil && isChanging
+        let isUnanswered = response == .needsAction
         return VStack(alignment: .leading, spacing: 0) {
-            if showsQuestion {
+            if isUnanswered {
                 Text(event.organizer.map { "\($0) invited you" } ?? "You’re invited")
                     .font(.callout).foregroundStyle(.secondaryInk).lineLimit(1).truncationMode(.middle)
                     .padding(.bottom, 2)
+                    // Gone before the title moves over it.
+                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(invitedYouFade)))
             }
             HStack(alignment: .top, spacing: 14) {
                 summary.frame(maxWidth: .infinity, alignment: .leading)
                 if !event.isCancelled { moreMenu.disabled(isDeleting) }
             }
-            if showsQuestion {
-                InvitationQuestion(currentAnswer: response, answer: answer)
-                    .disabled(isReplyDisabled)
-                    .background { if isChanging { closeWithEscape } }
-                    .padding(.top, 16)
+            if let response, let address = event.selfAttendeeEmail {
+                ReplyRow(
+                    address: address, response: response, isAsking: isUnanswered || isChangingAnswer,
+                    isDisabled: isReplyDisabled, answer: answer, change: { isChangingAnswer = true }
+                )
+                .background { if isChangingAnswer { closeWithEscape } }
+                .padding(.top, 16)
                 if let replyError {
                     Text(replyError).font(.callout).foregroundStyle(.problemText)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 8)
                 }
-            } else if let response {
-                InvitationAnswer(response: response) { isChangingAnswer = true }
-                    .disabled(isReplyDisabled)
-                    .padding(.top, 10)
             }
             organizerAndLink.padding(.top, 16)
             if !guests.isEmpty || !attachments.isEmpty || notes != nil {
@@ -94,16 +92,19 @@ struct MeetingDetails: View {
         }
         .padding(.horizontal, 24)
         // The picture has faded out before the text starts.
-        .padding(.top, showsQuestion ? InvitationPictureView.height + 12 : 24)
+        .padding(.top, isUnanswered ? InvitationPictureView.height + 12 : 24)
         .padding(.bottom, 18)
         .background(alignment: .top) {
-            if showsQuestion {
+            if isUnanswered {
                 InvitationPictureView(picture: event.invitationPicture, cornerRadius: Self.cornerRadius)
             }
         }
         .panel(cornerRadius: Self.cornerRadius, whiteOpacity: (0.93, 0.86))
-        // For the change in height.
-        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: showsQuestion)
+        // Folds the picture away once your answer is in place.
+        .animation(
+            reduceMotion ? nil : .smooth(duration: 0.35).delay(isUnanswered ? 0 : ReplyRow.answerDuration),
+            value: isUnanswered
+        )
         .alert(
             unscopedAnswer?.scopeQuestion ?? "",
             isPresented: Binding(get: { unscopedAnswer != nil }, set: { if !$0 { unscopedAnswer = nil } }),
@@ -115,6 +116,10 @@ struct MeetingDetails: View {
         } message: { _ in
             Text("“\(event.title)” is a repeating meeting.")
         }
+    }
+
+    private var invitedYouFade: Animation? {
+        reduceMotion ? nil : .easeOut(duration: 0.15).delay(ReplyRow.answerDuration - 0.1)
     }
 
     private func answer(_ response: CalendarEvent.Guest.Response) {
@@ -130,7 +135,7 @@ struct MeetingDetails: View {
     private func submit(_ response: CalendarEvent.Guest.Response, for scope: ReplyScope) {
         isChangingAnswer = false
         reply(response, scope)
-        AccessibilityNotification.Announcement(response.answerText).post()
+        AccessibilityNotification.Announcement(response.label).post()
     }
 
     private func closeQuestion() {
@@ -225,6 +230,8 @@ struct MeetingDetails: View {
                             Task { await MeetingLinkOpener().open(url) }
                         }
                         .accessibilityLabel("Join \(event.title)")
+                        .accessibilityAddTraits(.isLink)
+                        .accessibilityRemoveTraits(.isButton)
                     } else {
                         Text(link)
                     }
@@ -241,16 +248,11 @@ struct MeetingDetails: View {
     private var copyButton: some View {
         let label = "\(isCopied ? "Copied" : "Copy") link for \(event.title)"
         return Button(action: copy) {
-            Group {
-                if isCopied {
-                    Image(systemName: "checkmark")
-                } else {
-                    Image(.copy).resizable().frame(width: 14, height: 14)
-                }
-            }
-            .foregroundStyle(.pine)
-            .frame(width: 28, height: 28)
-            .contentShape(.rect)
+            // Drawn at their own size of 16 pt, which keeps their lines sharp.
+            Image(isCopied ? .check : .copy)
+                .foregroundStyle(.pine)
+                .frame(width: 28, height: 28)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         // Keeps the click area without making the line taller than the organizer's.
@@ -393,6 +395,8 @@ private struct GuestRow: View {
     var body: some View {
         HStack(spacing: 5) {
             ResponseIcon(response: guest.response)
+                // Otherwise your new answer shows only once the picture has folded away.
+                .transaction { $0.animation = nil }
                 // Otherwise a new icon appears in its final place while the card changes height.
                 .geometryGroup()
                 .accessibilityLabel(guest.response.statusLabel)
