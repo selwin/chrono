@@ -10,6 +10,38 @@ What is left to build and check. `README.md` explains how chrono works now, and 
 - When a stage changes something `README.md` describes, update it in the same pull request. Then remove the stage from this file.
 - Stages are in the order to build them. They keep their first numbers, so 5 and 8 come last.
 
+## Stage 17: Show all notes and guests
+**Goal**: The details card shows about six lines of notes and ten guests. A link below each opens a second card with all of them.
+**Success Criteria**: The checklist at the end of `show-all.md` passes, except for the differences below.
+**Tests**: How many guests are shown and the link's text, for 0, 10, 11 and 45 guests; the card closes for another meeting, New, a deleted meeting, and a refresh that removes the meeting, its notes or its guests.
+**Design**: `show-all.md` and its seven pictures, in `~/dev/screenshots/chrono-show-all`.
+**Status**: In Progress (17.1, 17.2 and the animation in 17.3 are built, and not yet smoke tested)
+
+| Step | Build | Smoke test |
+|---|---|---|
+| 17.1 Limits | `ShowAll.swift` has the guest rule, with tests. The details card shows ten guests and six lines of notes. The guests no longer scroll by themselves | Resize the window with long notes: the cut always falls between two lines. With 10 guests nothing is missing. |
+| 17.2 Card | `ShowAllCard`, one view for both, with a fixed header, scrolling and fades. `MeetingsScreen` places it, draws the edge behind it and closes it. The rule for closing joins `ShowAll.swift`, with tests. The links appear and open it | Open each card. Close it with Done, Escape and the edge. Choose a meeting, even the same one, or press ⌘N: it closes. |
+| 17.3 Motion and keyboard | The slide and fade, Page Up, Page Down, Home and End, VoiceOver, Reduce Motion and Reduce Transparency | Open and close with only the keyboard, then with VoiceOver. |
+| 17.4 Final check | A preview for each picture, a comparison with each one, the smallest window, and `README.md` | Go through the checklist. |
+
+**Files**
+- New: `Shared/Models/ShowAll.swift`, `Shared/Views/ShowAllCard.swift`, `Mac/NotesText.swift`, `chronoTests/ShowAllTests.swift`
+- Changed: `MeetingDetails.swift`, `MeetingsScreen.swift`, `MeetingsPreviews.swift`, `README.md`
+
+**Different from the design**
+- **Sizes follow the app.** The document asks for the details card's text style and for 15 pt, but the card uses 13 pt. Notes and guests are 13 pt, the links are 12 pt medium, the meeting title is 11 pt, and the heading is 17 pt bold like "Meetings".
+- **Notes look as they do now.** They are one text, so they have no extra space between paragraphs and no indent for wrapped bullets. Splitting them up would stop selection from crossing paragraphs.
+- **Guests stay above the notes**, with attachments between them, because the layout isn't part of this stage.
+- **The lower part of the details card still scrolls** in a window too short for it, now with the guests included. At 960 x 600, ten guests, six lines and a few attachments don't fit.
+- **The card slides up 50 points and fades in** over 0.4 seconds, and back in 0.3. The details stay solid behind it, because with both cards fading they seemed to vanish and come back.
+- **A Done button at the bottom right closes the card**, as in Settings. A round close button at the top is an iPhone and iPad habit.
+- **Opening the card doesn't focus Done**, and closing it doesn't focus the link, so no focus ring appears. Both can still be reached with Tab when Keyboard navigation is on.
+
+**How it works**
+- **The notes are an `NSTextView`** (`NotesText`), because SwiftUI's text can't change the pointer over a link. It stops after six lines without a "…", and the link shows when the full text is taller.
+- **The card itself takes the keyboard**, without a ring, so the scroll keys work and the arrow keys don't change the meeting behind it. Closing it gives the keyboard back to the list of meetings.
+- **The notes are read once**, in `MeetingsScreen`, and given to both cards.
+
 ## New Meeting redesign (Stages 9 to 13)
 
 The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside this repository (`~/dev/screenshots/chrono-design`). Its rules, sizes, colors and messages apply unless this section says otherwise.

@@ -9,7 +9,9 @@ struct MeetingsSidebar: View {
     let copied: MeetingsScreen.CopiedLink?
     let isSample: Bool
     let isFormShown: Bool
-    @Binding var selectedKey: String?
+    let selectedKey: String?
+    /// Also called for the meeting that is already selected.
+    let onSelectMeeting: (CalendarEvent) -> Void
     let copy: (CalendarEvent, MeetingsScreen.CopiedLink.Place) -> Void
     let actions: MeetingsScreen.Actions
     /// Changes when Up next is clicked or an arrow key is pressed, to bring the selected row into view.
@@ -107,8 +109,7 @@ struct MeetingsSidebar: View {
     }
 
     private func select(_ event: CalendarEvent) {
-        selectedKey = event.key
-        actions.closeForm()
+        onSelectMeeting(event)
         isListFocused = true
     }
 

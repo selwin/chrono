@@ -34,34 +34,66 @@ struct MeetingsScreen: View {
     @State var selectedKey: String?
     @State var confirmingDelete: CalendarEvent?
     @State var copied: CopiedLink?
+    /// The card opened over the selected meeting's details.
+    @State var expandedCard: ShowAll?
     /// Restarts the wait when the same link is copied again.
     @State private var copyCount = 0
     @Environment(\.timeZone) private var timeZone
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let list = MeetingList(events, deletingKeys: deletingKeys, now: now, timeZone: timeZone)
         let selected = list.selection(keeping: selectedKey)
+        let isFormShown = newMeetingForm != nil
+        // Reading the notes takes some work, and the form hides them.
+        let notes = isFormShown ? nil : selected?.notes.flatMap(AttributedString.init(notes:))
+        let guests = selected?.invitedGuests ?? []
+        let isExpanded =
+            expandedCard?.staysOpen(
+                selectedKey: selected?.key, isFormShown: isFormShown, hasNotes: notes != nil,
+                hasGuests: !guests.isEmpty) == true
         HStack(alignment: .top, spacing: 16) {
             MeetingsSidebar(
                 list: list,
                 problem: SyncProblem(accounts: accounts, failedKeys: failedSyncKeys, now: now, timeZone: timeZone),
                 now: now, deletingKeys: deletingKeys, copied: copied, isSample: isSample,
-                isFormShown: newMeetingForm != nil, selectedKey: $selectedKey, copy: copy, actions: actions
+                isFormShown: isFormShown, selectedKey: selected?.key, onSelectMeeting: select, copy: copy,
+                actions: actions
             )
             .frame(width: 400)
             .padding(.vertical, 10)
             if let newMeetingForm {
                 newMeetingForm.padding(.vertical, 16)
             } else if let selected {
-                MeetingDetails(
-                    event: selected, isDeleting: deletingKeys.contains(selected.key),
-                    isCopied: copied == CopiedLink(key: selected.key, place: .details),
-                    copy: { copy(selected, from: .details) },
-                    delete: { confirmingDelete = selected }
-                )
-                // Otherwise a long guest list stays scrolled when another meeting is selected.
-                .id(selected.key)
-                .padding(.vertical, 16)
+                ZStack(alignment: .top) {
+                    MeetingDetails(
+                        event: selected, notes: notes, guests: guests, isDeleting: deletingKeys.contains(selected.key),
+                        isCopied: copied == CopiedLink(key: selected.key, place: .details),
+                        copy: { copy(selected, from: .details) },
+                        delete: { confirmingDelete = selected },
+                        showAll: { content in
+                            withAnimation(.smooth(duration: 0.4)) {
+                                expandedCard = ShowAll(meetingKey: selected.key, content: content)
+                            }
+                        }
+                    )
+                    // Otherwise the card stays scrolled when another meeting is selected.
+                    .id(selected.key)
+                    .padding(.vertical, 16)
+                    // Hidden rather than removed, so it is still scrolled to the link when the other card closes.
+                    .opacity(isExpanded ? 0 : 1)
+                    // Solid until the other card covers it, and again as soon as that starts to leave.
+                    .animation(isExpanded ? .smooth(duration: 0.15).delay(0.25) : nil, value: isExpanded)
+                    .disabled(isExpanded)
+                    .accessibilityHidden(isExpanded)
+                    if isExpanded, let expandedCard {
+                        // Below the details, so it shows only once they are gone.
+                        edgeBehindCard.zIndex(-1)
+                        // Above them while closing too, when SwiftUI would otherwise put it below.
+                        showAllCard(expandedCard.content, title: selected.title, notes: notes, guests: guests)
+                            .zIndex(1)
+                    }
+                }
                 .padding(.trailing, 16)
             }
         }
@@ -74,6 +106,8 @@ struct MeetingsScreen: View {
         .environment(\.colorScheme, .light)
         // Kept, or the selection would move on by itself when Up next changes.
         .onChange(of: selected?.key, initial: true) { selectedKey = selected?.key }
+        // Otherwise it would open again by itself, such as when the form closes.
+        .onChange(of: isExpanded) { if !isExpanded { expandedCard = nil } }
         .task(id: copyCount) {
             guard copyCount > 0, (try? await Task.sleep(for: .seconds(1.6))) != nil else { return }
             copied = nil
@@ -107,6 +141,53 @@ struct MeetingsScreen: View {
         .onChange(of: failedEvent == nil) { _, isGone in
             if isGone { actions.dismissFailedDelete() }
         }
+    }
+
+    /// Always shows the meeting's details, even if it was already selected.
+    private func select(_ event: CalendarEvent) {
+        selectedKey = event.key
+        expandedCard = nil
+        actions.closeForm()
+    }
+
+    /// Slightly lower than the details card, so the edge behind it shows.
+    private func showAllCard(
+        _ content: ShowAll.Content, title: String, notes: AttributedString?, guests: [CalendarEvent.Guest]
+    ) -> some View {
+        Group {
+            switch content {
+            case .notes:
+                ShowAllCard(meetingTitle: title, heading: "Notes", close: closeExpandedCard) {
+                    if let notes { NotesText(notes: notes) }
+                }
+            case .guests:
+                ShowAllCard(meetingTitle: title, heading: "Guests", count: guests.count, close: closeExpandedCard) {
+                    GuestGrid(guests: guests)
+                }
+            }
+        }
+        .padding(.top, 28)
+        .padding(.bottom, 16)
+        // Otherwise the guests appear in their final place while the rest of the card slides up.
+        .geometryGroup()
+        .transition(reduceMotion ? .opacity : .offset(y: 50).combined(with: .opacity))
+    }
+
+    /// Suggests the details behind the card.
+    private var edgeBehindCard: some View {
+        Button(action: closeExpandedCard) {
+            Color.clear.frame(height: 40).panel(cornerRadius: 18, whiteOpacity: (0.93, 0.86)).opacity(0.8)
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityHidden(true)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .transition(.opacity)
+    }
+
+    private func closeExpandedCard() {
+        withAnimation(.smooth(duration: 0.3)) { expandedCard = nil }
     }
 
     /// Nil once a sync removes or cancels the meeting, which closes the alert.
