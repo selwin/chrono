@@ -7,8 +7,8 @@ struct MeetingsScreen: View {
         /// Called when a meeting is chosen, because its details take the form's place.
         var closeForm: () -> Void = {}
         var reconnect: (Account) -> Void = { _ in }
-        /// Nil disables answering invitations.
-        var reply: ((CalendarEvent, CalendarEvent.Guest.Response) -> Void)?
+        var reply: (CalendarEvent, CalendarEvent.Guest.Response, ReplyScope) -> Void = { _, _, _ in }
+        var dismissFailedReply: (CalendarEvent) -> Void = { _ in }
         var delete: (CalendarEvent) -> Void = { _ in }
         var dismissFailedDelete: () -> Void = {}
     }
@@ -28,6 +28,10 @@ struct MeetingsScreen: View {
     var deletingKeys: Set<String> = []
     var failedSyncKeys: Set<String> = []
     var failedDelete: MeetingsViewModel.FailedDelete?
+    /// By `replyGroupKey`.
+    var pendingReplies: [String: PendingReply] = [:]
+    /// By the meeting's key.
+    var failedReplies: [String: FailedReply] = [:]
     /// Samples can't create meetings, so nobody is emailed by accident.
     var isSample = false
     var actions = Actions()
@@ -44,12 +48,14 @@ struct MeetingsScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let list = MeetingList(events, deletingKeys: deletingKeys, now: now, timeZone: timeZone)
+        let list = MeetingList(
+            events, deletingKeys: deletingKeys, pendingReplies: pendingReplies, now: now, timeZone: timeZone)
         let selected = list.selection(keeping: selectedKey)
         let isFormShown = newMeetingForm != nil
         // Reading the notes takes some work, and the form hides them.
         let notes = isFormShown ? nil : selected?.notes.flatMap(AttributedString.init(notes:))
-        let guests = selected?.invitedGuests ?? []
+        let pendingResponse = selected?.pendingResponse(in: pendingReplies)
+        let guests = selected?.invitedGuests(pending: pendingResponse) ?? []
         let isExpanded =
             expandedCard?.staysOpen(
                 selectedKey: selected?.key, isFormShown: isFormShown, hasNotes: notes != nil,
@@ -58,7 +64,8 @@ struct MeetingsScreen: View {
             MeetingsSidebar(
                 list: list,
                 problem: SyncProblem(accounts: accounts, failedKeys: failedSyncKeys, now: now, timeZone: timeZone),
-                now: now, deletingKeys: deletingKeys, copied: copied, isSample: isSample,
+                now: now, deletingKeys: deletingKeys, pendingReplies: pendingReplies, copied: copied,
+                isSample: isSample,
                 isFormShown: isFormShown, selectedKey: selected?.key, onSelectMeeting: select, copy: copy,
                 actions: actions
             )
@@ -70,10 +77,13 @@ struct MeetingsScreen: View {
                 ZStack(alignment: .top) {
                     MeetingDetails(
                         event: selected, now: now, notes: notes, guests: guests,
-                        isDeleting: deletingKeys.contains(selected.key),
+                        isDeleting: deletingKeys.contains(selected.key), pendingResponse: pendingResponse,
+                        isReplyDisabled: pendingReplies[selected.replyGroupKey] != nil,
+                        replyError: failedReplies[selected.key]?.reason,
                         isCopied: copied == CopiedLink(key: selected.key, place: .details),
                         copy: { copy(selected, from: .details) },
-                        reply: actions.reply.map { reply in { reply(selected, $0) } },
+                        reply: { actions.reply(selected, $0, $1) },
+                        dismissReplyError: { actions.dismissFailedReply(selected) },
                         delete: { confirmingDelete = selected },
                         showAll: { content in
                             withAnimation(.smooth(duration: 0.4)) {

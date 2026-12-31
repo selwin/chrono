@@ -47,14 +47,14 @@ What is left to build and check. `README.md` explains how chrono works now, and 
 **Success Criteria**: The checklist at the end of `invitations.md` passes, except for the differences below.
 **Tests**: Listed under each part below.
 **Design**: `invitations.md`, its 11 reference screens and its 14 pictures for the card, in `~/dev/screenshots/chrono-invitations`.
-**Status**: In Progress (18.1 is done, and its two open email checks moved to 18.4. 18.2 and 18.3 are built, and not yet smoke tested)
+**Status**: In Progress (18.1 is done. 18.2, 18.3 and 18.4 are built, and not yet smoke tested. One email check under "Who finds out" is still open: an organizer outside Google)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 18.1 Real replies | No app code. Send replies by hand from Google's OAuth Playground, with test accounts, and write the results here. They decide the request and its permission | Done: see "What Google does". |
 | 18.2 Your answer in the list | Save which guest you are, the `iCalUID` and the series' ID. Keep declined invitations. Rows show "Reply" or "Declined", Up next skips declined ones, and you come first in the guests | Decline an invitation in Google Calendar: its row says "Declined" within 60 seconds. |
 | 18.3 Picture and question | The pictures, the question, the answer line and Change. Answers work on sample meetings only | Turn on Debug > Sample Data. Answer, change the answer, and press Escape. Resize the window: the picture is cropped, never stretched. |
-| 18.4 Sending | First the two checks under "Who finds out", which decide `sendUpdates`. Then the buttons for real meetings, which `MeetingsView` keeps disabled until now, the request, pending replies, the question about repeating meetings, and failures | Answer a real invitation: the organizer sees it. Turn Wi-Fi off and answer another: the question comes back with the error. |
+| 18.4 Sending | The buttons for real meetings, the request, pending replies, the question about repeating meetings, and failures. Then the checks under "Who finds out", which confirm `sendUpdates` | Answer a real invitation: the organizer sees it. Turn Wi-Fi off and answer another: the question comes back with the error. |
 | 18.5 Final check | Motion, keyboard, VoiceOver, a preview for each of the 11 states, a comparison with each screen, and `README.md` | Go through the checklist. |
 
 **What Google does (18.1)**
@@ -69,13 +69,13 @@ Tested on 31 December 2026 with an organizer on a custom domain and an invited G
 
 **Who finds out (`sendUpdates`)**
 
-The organizer must find out and other guests must get no email. The value stays open until the two untested rows are filled in, at the start of 18.4. For each value, check the calendar and the inbox separately.
+The organizer must find out and other guests must get no email. `CalendarAPI.reply` sends `all`, the only value that emailed a Google organizer. It didn't email another guest in our test, although Google documents it as notifying all guests. An organizer outside Google is still untested, which matters less: chrono lists only invitations where Google supplies the link to join, and those usually have none. For each value, check the calendar and the inbox separately.
 
 | Who | Sees the reply in their calendar | Gets an email about it |
 |---|---|---|
 | Organizer on Google Calendar | Yes with `all`, `externalOnly` and `none` | Only with `all` |
 | Guest on iCloud | Not checked | No with `all` and `externalOnly`. `none` not tested |
-| Guest on Google Calendar | Not tested | Not tested |
+| Guest on Google Calendar | Not checked | No with `all`, tested with replies from chrono. The others not tested |
 | Organizer outside Google, such as iCloud | Not tested | Not tested |
 
 **When to ask**
@@ -94,24 +94,27 @@ The organizer must find out and other guests must get no email. The value stays 
 - **One meeting**: once Google confirms, wait for any running sync, which may have read the old answer. Then save the confirmed answer and drop the pending one. No refresh is needed.
 - **A series**: only the open meeting shows the pending answer. Once Google confirms, `syncAgain` waits for the running sync and refreshes the account, and each meeting takes the answer Google returns. Then the pending one is dropped.
 - **If that refresh fails**, the reply still counts as sent. Google confirmed the answer only for the series, so every meeting shows its last saved answer until the next successful sync. The sidebar says "Couldn't refresh meetings", as it does now.
-- **If the reply fails**, the pending answer is dropped, so the latest saved one shows. If that meeting is still open, the question comes back with the error under it, and with the saved answer selected if there is one. The compact answer line has no place for an error.
-- **After a timeout, nobody knows whether Google has the reply.** The next successful sync shows it. Sending it again can send another email.
+- **If the reply fails**, the pending answer is dropped, so the latest saved one shows. If that meeting is still open, the question comes back with the error under it, and with the saved answer selected if there is one. The compact answer line has no place for an error. If another meeting is open by then, the error waits until you return to this one.
+- **You can be invited to only some meetings of a series.** Google then doesn't have you in the series itself, so "Every meeting" fails and the error suggests "Only this meeting". Checking first would add a request to every such reply.
+- **After a timeout, nobody knows whether Google has the reply.** The same goes for a server error (5xx). The error says so, and that trying again can send another email. A sync that shows the answer clears the error, except for a series, because one meeting's answer doesn't show what happened to the rest.
 - **Tests**: a sync that read the old answer and finishes before or after Google confirms; a second reply in the same series; a failed first answer and a failed Change; a failed refresh, which leaves every saved answer as it was.
 - **Tests with the payloads**: for one meeting, one occurrence and a series, compare the decoded request's target ID, `attendeesOmitted`, its only attendee, the new answer and the kept comment, not the raw JSON. Separately, a series reply replaces the answer of an occurrence that had its own. Tests of which meetings are listed use a fixed time, because the payloads are from January 2027.
 
 **Views**
 - **`MeetingDetails` keeps Change, the question about repeating meetings, and focus** in `@State`. Its `.id` already resets them when another meeting is selected. Previews of those two states show the card alone, so the state can be passed in.
-- **`MeetingsViewModel` has the reply action and its error**, with the meeting it belongs to. There is no new view model.
+- **`CalendarSyncService` keeps the errors too**, by meeting, because a sync clears them. There is no new view model.
 - **The picture is chosen only for the open card.** Tests: the picture for fixed `iCalUID`s. The build fails if one of the 14 is missing, because the list uses the names Xcode generates.
 
 **Files**
 - New: `Shared/Models/Invitation.swift` (when to ask, and which picture), `Shared/Views/InvitationViews.swift` (picture, question and answer line), `Shared/Invitations.xcassets`, `chronoTests/InvitationTests.swift`, and the saved database for the tests
-- Data and sending: `CalendarEvent.swift`, `ProviderEvent.swift`, `CalendarAPI.swift`, `CalendarSyncService.swift`, `MeetingsViewModel.swift`, `MeetingList.swift`
+- Data and sending: `CalendarEvent.swift`, `ProviderEvent.swift`, `CalendarAPI.swift`, `CalendarSyncService.swift`, `MeetingList.swift`
 - Screens: `MeetingDetails.swift`, `MeetingsScreen.swift`, `MeetingsSidebar.swift`, `MeetingsView.swift`, `CalendarEvent+Text.swift`, `ChronoApp.swift`
 - Samples, previews, the tests of the files above, and `README.md`
 
 **Different from the design**
 - **Sizes follow the app**, as in Stage 17. Yes, No and Maybe match the app's Join button, which is 28 pt high with 8 pt corners, not 38 and 10. Text is scaled down to match.
+- **Yes looks like No and Maybe**, because a solid button looked already chosen. The ring marks the current answer.
+- **The buttons don't fade after a click.** The card closes at once, and its answer line shows what was chosen.
 - **The buttons never move to a second line.** The window is at least 960 pt wide, which always leaves room beside the question.
 - **No "Reply sent" message.** The app has no short messages to copy, and the design shows the answer before it is sent. The answer line replaces it, and VoiceOver announces the answer.
 - **The alert says "is a repeating meeting"**, because Google sends the repeat rule only with the series.

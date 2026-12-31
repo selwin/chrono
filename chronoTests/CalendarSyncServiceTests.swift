@@ -199,7 +199,7 @@ extension GoogleTests {
             await makeService().syncAccounts()
             let events = try context.fetch(FetchDescriptor<CalendarEvent>())
             #expect(events.map(\.externalID) == ["a"])
-            #expect(events.first?.isDeclined == true)
+            #expect(events.first?.isDeclined() == true)
         }
 
         /// Recorded from Google: a series with one declined occurrence.

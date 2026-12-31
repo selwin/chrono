@@ -44,21 +44,24 @@ extension CalendarEvent {
         guests.filter { $0.email.caseInsensitiveCompare(organizer ?? "") != .orderedSame }
     }
 
-    /// In the order to show them: you first. Without the organizer.
-    var invitedGuests: [Guest] {
+    /// In the order to show them: you first, with your `pending` answer if there is one. Without the organizer.
+    func invitedGuests(pending: Guest.Response? = nil) -> [Guest] {
         var guests = guestsWithoutOrganizer
         guard let selfAttendeeEmail, let index = guests.firstIndex(where: { $0.email == selfAttendeeEmail }) else {
             return guests
         }
-        guests.insert(guests.remove(at: index), at: 0)
-        return guests
+        var you = guests.remove(at: index)
+        if let pending { you.response = pending }
+        return [you] + guests
     }
 
     /// How many guests accepted. Nil until someone replies.
-    var replyCount: (accepted: Int, total: Int)? {
-        let guests = guestsWithoutOrganizer
-        guard guests.contains(where: { $0.response != .needsAction }) else { return nil }
-        return (guests.count { $0.response == .accepted }, guests.count)
+    func replyCount(pending: Guest.Response? = nil) -> (accepted: Int, total: Int)? {
+        let responses = guestsWithoutOrganizer.map { guest in
+            guest.email == selfAttendeeEmail ? pending ?? guest.response : guest.response
+        }
+        guard responses.contains(where: { $0 != .needsAction }) else { return nil }
+        return (responses.count { $0 == .accepted }, responses.count)
     }
 
     /// The link to join or copy. Nil disables both.

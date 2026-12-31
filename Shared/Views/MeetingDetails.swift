@@ -9,16 +9,20 @@ struct MeetingDetails: View {
     /// Without the organizer.
     let guests: [CalendarEvent.Guest]
     let isDeleting: Bool
+    /// Your answer until Google confirms it.
+    let pendingResponse: CalendarEvent.Guest.Response?
+    let isReplyDisabled: Bool
+    let replyError: String?
     let isCopied: Bool
     let copy: () -> Void
-    /// Nil disables answering.
-    let reply: ((CalendarEvent.Guest.Response) -> Void)?
+    let reply: (CalendarEvent.Guest.Response, ReplyScope) -> Void
+    let dismissReplyError: () -> Void
     let delete: () -> Void
     let showAll: (ShowAll.Content) -> Void
     /// Whether "Change" brought back the question.
     @State var isChangingAnswer = false
-    /// Keeps the question a moment longer, to show which answer was clicked. Never set with Reduce Motion.
-    @State private var submittedAnswer: CalendarEvent.Guest.Response?
+    /// The answer to a repeating meeting, while the alert asks which meetings it is for.
+    @State var unscopedAnswer: CalendarEvent.Guest.Response?
     /// Whether the notes have more lines than the card shows.
     @State private var areNotesCut = false
     @Environment(\.openURL) private var openURL
@@ -34,9 +38,10 @@ struct MeetingDetails: View {
 
     private var content: some View {
         let attachments = event.attachmentsNotLinked(in: notes)
-        let response = event.changeableResponse(at: now)
-        let showsQuestion =
-            submittedAnswer != nil || response == .needsAction || response != nil && isChangingAnswer
+        let response = event.changeableResponse(at: now, pending: pendingResponse)
+        // The answer line has no place for an error.
+        let isChanging = isChangingAnswer || replyError != nil
+        let showsQuestion = response == .needsAction || response != nil && isChanging
         return VStack(alignment: .leading, spacing: 0) {
             if showsQuestion {
                 Text(event.organizer.map { "\($0) invited you" } ?? "You’re invited")
@@ -48,13 +53,18 @@ struct MeetingDetails: View {
                 if !event.isCancelled { moreMenu.disabled(isDeleting) }
             }
             if showsQuestion {
-                InvitationQuestion(currentAnswer: response, submittedAnswer: submittedAnswer, answer: answer)
-                    .disabled(reply == nil)
-                    .background { if isChangingAnswer { closeWithEscape } }
+                InvitationQuestion(currentAnswer: response, answer: answer)
+                    .disabled(isReplyDisabled)
+                    .background { if isChanging { closeWithEscape } }
                     .padding(.top, 16)
+                if let replyError {
+                    Text(replyError).font(.callout).foregroundStyle(.problemText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
+                }
             } else if let response {
-                InvitationAnswer(response: response, change: { setChangingAnswer(true) })
-                    .disabled(reply == nil)
+                InvitationAnswer(response: response) { isChangingAnswer = true }
+                    .disabled(isReplyDisabled)
                     .padding(.top, 10)
             }
             organizerAndLink.padding(.top, 16)
@@ -92,34 +102,45 @@ struct MeetingDetails: View {
             }
         }
         .panel(cornerRadius: Self.cornerRadius, whiteOpacity: (0.93, 0.86))
-        .task(id: submittedAnswer) {
-            // Long enough to see the other buttons fade.
-            guard submittedAnswer != nil, (try? await Task.sleep(for: .seconds(0.4))) != nil else { return }
-            withAnimation(cardAnimation) {
-                submittedAnswer = nil
-                isChangingAnswer = false
-            }
+        // For the change in height.
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: showsQuestion)
+        .alert(
+            unscopedAnswer?.scopeQuestion ?? "",
+            isPresented: Binding(get: { unscopedAnswer != nil }, set: { if !$0 { unscopedAnswer = nil } }),
+            presenting: unscopedAnswer
+        ) { response in
+            Button("Only this meeting") { submit(response, for: .thisMeeting) }
+            Button("Every meeting") { submit(response, for: .everyMeeting) }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("“\(event.title)” is a repeating meeting.")
         }
     }
 
     private func answer(_ response: CalendarEvent.Guest.Response) {
-        guard submittedAnswer == nil else { return }
-        guard response != event.ownResponse else { return setChangingAnswer(false) }
-        if reduceMotion { isChangingAnswer = false } else { submittedAnswer = response }
-        reply?(response)
+        if response == event.ownResponse {
+            closeQuestion()
+        } else if event.recurringEventID != nil {
+            unscopedAnswer = response
+        } else {
+            submit(response, for: .thisMeeting)
+        }
+    }
+
+    private func submit(_ response: CalendarEvent.Guest.Response, for scope: ReplyScope) {
+        isChangingAnswer = false
+        reply(response, scope)
         AccessibilityNotification.Announcement(response.answerText).post()
     }
 
-    private func setChangingAnswer(_ isChanging: Bool) {
-        withAnimation(cardAnimation) { isChangingAnswer = isChanging }
+    private func closeQuestion() {
+        isChangingAnswer = false
+        dismissReplyError()
     }
-
-    /// For the change in height.
-    private var cardAnimation: Animation? { reduceMotion ? nil : .smooth(duration: 0.3) }
 
     /// Invisible, because only the keyboard needs it. Choosing the same answer closes the question too.
     private var closeWithEscape: some View {
-        Button("Cancel") { setChangingAnswer(false) }
+        Button("Cancel", action: closeQuestion)
             .keyboardShortcut(.cancelAction)
             .focusable(false)
             .opacity(0)
@@ -366,6 +387,8 @@ private struct GuestRow: View {
     var body: some View {
         HStack(spacing: 5) {
             ResponseIcon(response: guest.response)
+                // Otherwise a new icon appears in its final place while the card changes height.
+                .geometryGroup()
                 .accessibilityLabel(guest.response.statusLabel)
                 .help(guest.response.statusLabel)
             Text(guest.email).lineLimit(1).truncationMode(.middle).help(guest.email)

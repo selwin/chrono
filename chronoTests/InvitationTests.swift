@@ -27,7 +27,7 @@ struct InvitationTests {
     ) {
         let event = invitation(response)
         #expect(event.needsReply(at: now) == needsReply)
-        #expect(event.isDeclined == isDeclined)
+        #expect(event.isDeclined() == isDeclined)
     }
 
     @Test func onlyAnInvitationThatCanStillBeAnsweredNeedsAReply() {
@@ -54,13 +54,26 @@ struct InvitationTests {
     func yourOwnMeetingIsNoInvitation(response: CalendarEvent.Guest.Response) {
         let event = invitation(response)
         event.isOrganizer = true
-        #expect(!event.needsReply(at: now) && !event.isDeclined)
+        #expect(!event.needsReply(at: now) && !event.isDeclined())
     }
 
     @Test func answeringChangesOnlyYourOwnAnswer() {
         let event = invitation(.needsAction)
         event.setOwnResponse(.tentative)
         #expect(event.guests.map(\.response) == [.accepted, .tentative])
+    }
+
+    @Test func aPendingAnswerIsShownInsteadOfTheSavedOne() {
+        let event = invitation(.needsAction)
+        #expect(!event.needsReply(at: now, pending: .declined))
+        #expect(event.isDeclined(pending: .declined))
+        #expect(event.invitedGuests(pending: .declined).map(\.response) == [.declined, .accepted])
+        #expect(event.replyCount(pending: .accepted)?.accepted == 2)
+
+        let list = MeetingList(
+            [event], pendingReplies: [event.replyGroupKey: PendingReply(eventKey: event.key, response: .declined)],
+            now: now, timeZone: .gmt)
+        #expect(list.upNext == nil)
     }
 
     /// Worked out separately, so a change in the hash or the order is noticed.
@@ -79,8 +92,8 @@ struct InvitationTests {
 
     @Test func youComeFirstInTheGuests() {
         let event = invitation(.needsAction)
-        #expect(event.invitedGuests.map(\.email) == ["a@example.com", "ana@example.com"])
+        #expect(event.invitedGuests().map(\.email) == ["a@example.com", "ana@example.com"])
         event.selfAttendeeEmail = nil
-        #expect(event.invitedGuests.map(\.email) == ["ana@example.com", "a@example.com"])
+        #expect(event.invitedGuests().map(\.email) == ["ana@example.com", "a@example.com"])
     }
 }

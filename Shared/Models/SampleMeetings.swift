@@ -43,13 +43,21 @@ enum SampleMeetings {
         let declined = CalendarEvent.Guest(email: work.email, response: .declined)
         let roadmap = event("Roadmap review", from: work, day: 1, hour: 14, guests: [budi, unanswered, dina])
         let townHall = event("Town hall", from: work, day: 1, hour: 17, guests: [budi, declined, dina])
-        for event in [roadmap, townHall] {
+        let huddles = [2, 3].map { day in
+            event(
+                "Morning huddle", from: work, day: day, hour: 8, guests: [budi, unanswered, dina], id: "huddle-\(day)")
+        }
+        for huddle in huddles {
+            huddle.isRecurringOccurrence = true
+            huddle.recurringEventID = "huddle"
+        }
+        for event in [roadmap, townHall] + huddles {
             event.isCreatedByChrono = false
             event.isOrganizer = false
             event.organizerEmail = "fajar@example.com"
             event.selfAttendeeEmail = work.email
         }
-        for event in [retro, crit, vendor, club, roadmap, townHall] {
+        for event in [retro, crit, vendor, club, roadmap, townHall] + huddles {
             event.meetingState = .ready
             event.meetingURL = meetingURL
         }
@@ -62,19 +70,19 @@ enum SampleMeetings {
             CalendarEvent.Attachment(title: "Brand guide", url: URL(string: "https://example.com/brand.pdf")!)
         ]
 
-        for event in [retro, crit, review, interview, vendor, planning, club, roadmap, townHall] {
+        for event in [retro, crit, review, interview, vendor, planning, club, roadmap, townHall] + huddles {
             context.insert(event)
         }
         try context.save()
     }
 
     private static func event(
-        _ title: String, from account: Account, day: Int, hour: Int, guests: [CalendarEvent.Guest]
+        _ title: String, from account: Account, day: Int, hour: Int, guests: [CalendarEvent.Guest], id: String? = nil
     ) -> CalendarEvent {
         let today = Calendar.current.startOfDay(for: .now)
         let start = Calendar.current.date(byAdding: DateComponents(day: day, hour: hour), to: today)!
         return CalendarEvent(
-            account: account, externalID: title, title: title, start: start, end: start.addingTimeInterval(1800),
+            account: account, externalID: id ?? title, title: title, start: start, end: start.addingTimeInterval(1800),
             guests: guests, calendarURL: URL(string: "https://calendar.google.com/calendar/"))
     }
 }

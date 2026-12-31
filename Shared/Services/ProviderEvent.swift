@@ -74,13 +74,15 @@ struct ProviderEvent: Decodable {
     struct Attendee: Decodable {
         let email: String?
         let responseStatus: String?
+        /// A note left with the answer.
+        let comment: String?
         /// This is the account being synced.
         let isSelf: Bool?
         /// A meeting room or equipment.
         let resource: Bool?
 
         private enum CodingKeys: String, CodingKey {
-            case email, responseStatus, resource
+            case email, responseStatus, comment, resource
             case isSelf = "self"
         }
     }

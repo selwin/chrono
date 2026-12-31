@@ -96,6 +96,31 @@ struct CalendarAPI: Sendable {
         }
     }
 
+    /// Changes only the account's own answer, to the meeting or series with this ID.
+    func reply(_ response: CalendarEvent.Guest.Response, to id: String, accessToken: String) async throws {
+        // Read first, because Google deletes the comment unless it is sent back.
+        let event = try await getEvent(id: id, accessToken: accessToken)
+        guard let you = event?.attendees?.first(where: { $0.isSelf == true }), let email = you.email else {
+            throw ReplyError.notInvited
+        }
+        // Google documents "all" as notifying every guest. In tests with real accounts, it emailed the organizer and
+        // no other guest, and the other values emailed nobody.
+        let url = Self.eventsURL.appending(path: id)
+            .appending(queryItems: [URLQueryItem(name: "sendUpdates", value: "all")])
+        var request = URLRequest(url: url)
+        request.httpMethod = "PATCH"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONEncoder().encode(
+            ReplyPayload(attendees: [.init(email: email, responseStatus: response.rawValue, comment: you.comment)]))
+        do {
+            _ = try await data(for: request, accessToken: accessToken)
+        } catch let response as ErrorResponse where response.status >= 500 {
+            throw ReplyError.unconfirmed
+        } catch let error as URLError where !Self.unreachable.contains(error.code) {
+            throw ReplyError.unconfirmed
+        }
+    }
+
     private static let eventsURL = URL(string: "https://www.googleapis.com/calendar/v3/calendars/primary/events")!
 
     private func send<Reply: Decodable>(_ request: URLRequest, accessToken: String) async throws -> Reply {
@@ -121,6 +146,26 @@ extension CalendarAPI {
         case notCreated(ErrorResponse?)
         /// It may exist, so look for it before sending again. Nil if no readable reply came back.
         case unconfirmed(ErrorResponse?)
+    }
+
+    enum ReplyError: Error {
+        /// Google has no such event, or you aren't one of its guests.
+        case notInvited
+        /// Google may have the reply.
+        case unconfirmed
+    }
+
+    /// The JSON body of a reply, with Google's field names.
+    struct ReplyPayload: Codable, Equatable {
+        /// Without this, Google would remove the guests who aren't in `attendees`.
+        var attendeesOmitted = true
+        let attendees: [Attendee]
+
+        struct Attendee: Codable, Equatable {
+            let email: String
+            let responseStatus: String
+            let comment: String?
+        }
     }
 
     private struct EventPage: Decodable {

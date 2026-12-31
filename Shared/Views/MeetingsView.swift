@@ -25,12 +25,12 @@ struct MeetingsView: View {
                 accounts: accounts.filter { $0.modelContext != nil },
                 now: timeline.date, deletingKeys: viewModel.deletingKeys,
                 failedSyncKeys: isSample ? [] : calendarSync.failedKeys, failedDelete: viewModel.failedDelete,
+                pendingReplies: calendarSync.pendingReplies, failedReplies: calendarSync.failedReplies,
                 isSample: isSample,
                 actions: MeetingsScreen.Actions(
                     create: { showsNewMeeting = true }, closeForm: closeForm,
-                    reconnect: reconnect,
-                    // Only samples can be answered until chrono can send replies.
-                    reply: isSample ? { replyToSample($0, $1) } : nil, delete: delete,
+                    reconnect: reconnect, reply: reply, dismissFailedReply: calendarSync.dismissFailedReply,
+                    delete: delete,
                     dismissFailedDelete: viewModel.dismissFailedDelete),
                 newMeetingForm: showsNewMeeting
                     ? NewMeetingView(viewModel: newMeeting, addressBook: addressBook, close: closeForm) : nil)
@@ -60,9 +60,15 @@ struct MeetingsView: View {
         Task { await auth.connect(reconnecting: account) }
     }
 
-    private func replyToSample(_ event: CalendarEvent, _ response: CalendarEvent.Guest.Response) {
-        event.setOwnResponse(response)
-        try? context.saveOrRollBack()
+    private func reply(_ event: CalendarEvent, _ response: CalendarEvent.Guest.Response, _ scope: ReplyScope) {
+        if isSample {
+            let answered = scope == .everyMeeting ? events.filter { $0.replyGroupKey == event.replyGroupKey } : [event]
+            for event in answered { event.setOwnResponse(response) }
+            try? context.saveOrRollBack()
+        } else {
+            // Immediate, so the answer shows at once.
+            Task.immediate { await calendarSync.reply(response, to: event, for: scope) }
+        }
     }
 
     private func delete(_ event: CalendarEvent) {

@@ -28,8 +28,6 @@ struct InvitationPictureView: View {
 struct InvitationQuestion: View {
     /// Outlined, if it is one of the buttons.
     let currentAnswer: CalendarEvent.Guest.Response?
-    /// The answer that was just clicked, which fades out the other buttons.
-    let submittedAnswer: CalendarEvent.Guest.Response?
     let answer: (CalendarEvent.Guest.Response) -> Void
 
     var body: some View {
@@ -38,26 +36,22 @@ struct InvitationQuestion: View {
                 // The group has the same name.
                 .accessibilityHidden(true)
             Spacer(minLength: 12)
-            button("Yes", .accepted, color: .white, fill: .pine)
+            button("Yes", .accepted)
             button("No", .declined)
             button("Maybe", .tentative)
         }
-        .disabled(submittedAnswer != nil)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Are you going?")
     }
 
-    private func button(
-        _ label: String, _ response: CalendarEvent.Guest.Response, color: Color = .pine, fill: Color = .pineTint
-    ) -> some View {
-        let isCurrent = submittedAnswer == nil && response == currentAnswer
+    private func button(_ label: String, _ response: CalendarEvent.Guest.Response) -> some View {
+        let isCurrent = response == currentAnswer
         return Button {
             answer(response)
         } label: {
             Text(label).font(.body.weight(.medium)).frame(minWidth: 38)
         }
-        // The clicked answer stays solid while the others fade.
-        .buttonStyle(TintedButtonStyle(color: color, fill: fill, dimsWhenDisabled: submittedAnswer == nil))
+        .buttonStyle(.tinted)
         .overlay {
             if isCurrent {
                 RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white, lineWidth: 2).padding(-2)
@@ -65,8 +59,6 @@ struct InvitationQuestion: View {
             }
         }
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
-        .opacity(submittedAnswer == nil || submittedAnswer == response ? 1 : 0)
-        .animation(.easeOut(duration: 0.22), value: submittedAnswer)
     }
 }
 
@@ -86,6 +78,16 @@ struct InvitationAnswer: View {
 }
 
 extension CalendarEvent.Guest.Response {
+    /// The title of the alert about a repeating meeting.
+    var scopeQuestion: String {
+        switch self {
+        case .needsAction: ""
+        case .accepted: "Say yes to which meetings?"
+        case .declined: "Say no to which meetings?"
+        case .tentative: "Say maybe to which meetings?"
+        }
+    }
+
     var answerText: String {
         switch self {
         case .needsAction: "You haven’t answered"

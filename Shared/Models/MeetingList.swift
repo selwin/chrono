@@ -19,7 +19,10 @@ struct MeetingList {
     let upNext: CalendarEvent?
 
     /// `events` must be soonest first.
-    init(_ events: [CalendarEvent], deletingKeys: Set<String> = [], now: Date, timeZone: TimeZone) {
+    init(
+        _ events: [CalendarEvent], deletingKeys: Set<String> = [], pendingReplies: [String: PendingReply] = [:],
+        now: Date, timeZone: TimeZone
+    ) {
         let calendar = Calendar.gregorian(in: timeZone)
         let today = calendar.startOfDay(for: now)
         let listed = events.filter { $0.isListed(at: now) }
@@ -41,7 +44,8 @@ struct MeetingList {
         self.events = days.flatMap(\.events)
         upNext = listed.first { event in
             guard event.start != nil, let end = event.end else { return false }
-            return end > now && event.state != .cancelled && !event.isDeclined && !deletingKeys.contains(event.key)
+            return end > now && event.state != .cancelled && !deletingKeys.contains(event.key)
+                && !event.isDeclined(pending: event.pendingResponse(in: pendingReplies))
         }
     }
 

@@ -58,7 +58,6 @@ struct TintedButtonStyle: ButtonStyle {
     var padding: CGFloat = 12
     var color = Color.pine
     var fill = Color.pineTint
-    var dimsWhenDisabled = true
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -68,7 +67,7 @@ struct TintedButtonStyle: ButtonStyle {
             .frame(height: 28)
             .background(fill, in: .rect(cornerRadius: 8, style: .continuous))
             .contentShape(.rect)
-            .opacity(!isEnabled && dimsWhenDisabled ? 0.45 : configuration.isPressed ? 0.6 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
     }
 }
 
