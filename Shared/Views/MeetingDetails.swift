@@ -12,10 +12,11 @@ struct MeetingDetails: View {
     let copy: () -> Void
     let delete: () -> Void
     let showAll: (ShowAll.Content) -> Void
-    /// Here rather than in `NotesPreview`, because `ViewThatFits` has two of those and must not flip between them.
-    @State private var notesHeights = NotesPreview.Heights()
+    /// Whether the notes have more lines than the card shows.
+    @State private var areNotesCut = false
     @Environment(\.openURL) private var openURL
     @Environment(\.timeZone) private var timeZone
+    nonisolated private static let notesLineLimit = 6
 
     var body: some View {
         // SwiftUI can redraw this after SwiftData removes its event, and reading it then crashes.
@@ -174,6 +175,8 @@ struct MeetingDetails: View {
             if !guests.isEmpty {
                 Captioned("Guests") {
                     GuestGrid(guests: ShowAll.shownGuests(of: guests))
+                        // The rows are taller than a line of text, which would leave a larger gap below the caption.
+                        .padding(.top, -1)
                     if let text = ShowAll.guestsLinkText(total: guests.count) {
                         ShowAllLink(text: text) { showAll(.guests) }
                     }
@@ -181,21 +184,32 @@ struct MeetingDetails: View {
             }
             if !attachments.isEmpty {
                 Captioned("Attachments") {
-                    ForEach(attachments, id: \.self) { file in
-                        Link(destination: file.url) {
-                            Label(file.title, systemImage: "paperclip").lineLimit(1).truncationMode(.middle)
-                                .contentShape(.rect)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(attachments, id: \.self) { file in
+                            Link(destination: file.url) {
+                                Label(file.title, systemImage: "paperclip").lineLimit(1).truncationMode(.middle)
+                                    .contentShape(.rect)
+                            }
+                            .foregroundStyle(.pine)
+                            .frame(minHeight: 24)
+                            .help(file.title)
                         }
-                        .foregroundStyle(.pine)
-                        .frame(minHeight: 26)
-                        .help(file.title)
                     }
+                    // For the same gap as above the guests.
+                    .padding(.top, -2)
                 }
             }
             if let notes {
                 Captioned("Notes") {
-                    NotesPreview(notes: notes, heights: $notesHeights)
-                    if notesHeights.isCut {
+                    NotesText(notes: notes, lineLimit: Self.notesLineLimit)
+                        .onGeometryChange(for: Bool.self) {
+                            NotesText.isCut(notes, width: $0.size.width, lineLimit: Self.notesLineLimit)
+                        } action: {
+                            areNotesCut = $0
+                        }
+                        // The space above a single line in the height of a captioned value.
+                        .padding(.top, 2)
+                    if areNotesCut {
                         ShowAllLink(text: "Show all notes") { showAll(.notes) }
                     }
                 }
@@ -234,42 +248,6 @@ private struct Captioned<Content: View>: View {
             Text(caption).font(.subheadline).foregroundStyle(.secondaryInk)
             content.font(.body).foregroundStyle(.ink).frame(minHeight: 20)
         }
-    }
-}
-
-/// The first six lines of the notes.
-private struct NotesPreview: View {
-    struct Heights {
-        var shown: CGFloat = 0
-        var full: CGFloat = 0
-
-        /// Text with a line limit can be half a point shorter than the same lines without one.
-        var isCut: Bool { full > shown + 1 }
-    }
-
-    let notes: AttributedString
-    @Binding var heights: Heights
-
-    var body: some View {
-        // A line limit ends the text with "…", so it only sets the height, and the full text is cropped to it.
-        Text(notes).lineLimit(6).fixedSize(horizontal: false, vertical: true).hidden()
-            .onGeometryChange(for: CGFloat.self) {
-                $0.size.height
-            } action: {
-                heights.shown = $0
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .topLeading) {
-                Text(notes).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: {
-                        heights.full = $0
-                    }
-            }
-            .clipped()
-            // Clipping hides the rest, but its links could still be clicked.
-            .contentShape(.rect)
     }
 }
 
@@ -321,7 +299,7 @@ private struct GuestRow: View {
                 // Centered on the icon, the text looks too low.
                 .offset(y: -1)
         }
-        .frame(minHeight: 30)
+        .frame(minHeight: 24)
         .accessibilityElement(children: .combine)
     }
 }

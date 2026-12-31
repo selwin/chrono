@@ -25,7 +25,7 @@ What is left to build and check. `README.md` explains how chrono works now, and 
 | 17.4 Final check | A preview for each picture, a comparison with each one, the smallest window, and `README.md` | Go through the checklist. |
 
 **Files**
-- New: `Shared/Models/ShowAll.swift`, `Shared/Views/ShowAllCard.swift`, `chronoTests/ShowAllTests.swift`
+- New: `Shared/Models/ShowAll.swift`, `Shared/Views/ShowAllCard.swift`, `Mac/NotesText.swift`, `chronoTests/ShowAllTests.swift`
 - Changed: `MeetingDetails.swift`, `MeetingsScreen.swift`, `MeetingsPreviews.swift`, `README.md`
 
 **Different from the design**
@@ -38,7 +38,7 @@ What is left to build and check. `README.md` explains how chrono works now, and 
 - **Opening the card doesn't focus Done**, and closing it doesn't focus the link, so no focus ring appears. Both can still be reached with Tab when Keyboard navigation is on.
 
 **How it works**
-- **The notes limit has no "…"**, which `lineLimit` would add. The full text is cropped to the height of a hidden copy limited to six lines, and the link shows when the full text is taller.
+- **The notes are an `NSTextView`** (`NotesText`), because SwiftUI's text can't change the pointer over a link. It stops after six lines without a "…", and the link shows when the full text is taller.
 - **The card itself takes the keyboard**, without a ring, so the scroll keys work and the arrow keys don't change the meeting behind it. Closing it gives the keyboard back to the list of meetings.
 - **The notes are read once**, in `MeetingsScreen`, and given to both cards.
 

@@ -158,7 +158,7 @@ struct MeetingsScreen: View {
             switch content {
             case .notes:
                 ShowAllCard(meetingTitle: title, heading: "Notes", close: closeExpandedCard) {
-                    if let notes { Text(notes).textSelection(.enabled) }
+                    if let notes { NotesText(notes: notes) }
                 }
             case .guests:
                 ShowAllCard(meetingTitle: title, heading: "Guests", count: guests.count, close: closeExpandedCard) {
