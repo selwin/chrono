@@ -31,7 +31,7 @@ struct NewMeetingView: View {
         .padding(.top, 16)
         .padding(.bottom, 18)
         .frame(width: 400)
-        .panel(cornerRadius: 20, whiteOpacity: (0.93, 0.86))
+        .panel(cornerRadius: 20)
         // Here rather than on the guests, so the footer and the card's edge move with them.
         .animation(reduceMotion ? nil : .guestChange, value: viewModel.draft.guests)
         // Otherwise Tab goes from the title to the list of meetings, which is beside it.

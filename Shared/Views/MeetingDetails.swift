@@ -99,7 +99,7 @@ struct MeetingDetails: View {
                 InvitationPictureView(picture: event.invitationPicture, cornerRadius: Self.cornerRadius)
             }
         }
-        .panel(cornerRadius: Self.cornerRadius, whiteOpacity: (0.93, 0.86))
+        .panel(cornerRadius: Self.cornerRadius)
         // Folds the picture away once your answer is in place.
         .animation(
             reduceMotion ? nil : .smooth(duration: 0.35).delay(isUnanswered ? 0 : ReplyRow.answerDuration),

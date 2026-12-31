@@ -44,7 +44,7 @@ struct MeetingsSidebar: View {
         // The window buttons sit here.
         .padding(.top, 48)
         .frame(maxHeight: .infinity, alignment: .top)
-        .panel(cornerRadius: 18, whiteOpacity: (0.84, 0.7))
+        .panel(cornerRadius: 18)
     }
 
     private var titleRow: some View {
