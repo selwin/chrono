@@ -73,6 +73,7 @@
                             key: $0.key, title: $0.title,
                             reason: "Google Calendar didn’t respond. Check your connection and try again.")
                     } : nil,
+                actions: MeetingsScreen.Actions(reply: { $0.setOwnResponse($1) }),
                 newMeetingForm: newMeeting.map {
                     NewMeetingView(viewModel: $0, addressBook: AddressBook(samplePeople: Self.people)) {}
                 },

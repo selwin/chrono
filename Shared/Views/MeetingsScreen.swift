@@ -7,6 +7,8 @@ struct MeetingsScreen: View {
         /// Called when a meeting is chosen, because its details take the form's place.
         var closeForm: () -> Void = {}
         var reconnect: (Account) -> Void = { _ in }
+        /// Nil disables answering invitations.
+        var reply: ((CalendarEvent, CalendarEvent.Guest.Response) -> Void)?
         var delete: (CalendarEvent) -> Void = { _ in }
         var dismissFailedDelete: () -> Void = {}
     }
@@ -67,9 +69,11 @@ struct MeetingsScreen: View {
             } else if let selected {
                 ZStack(alignment: .top) {
                     MeetingDetails(
-                        event: selected, notes: notes, guests: guests, isDeleting: deletingKeys.contains(selected.key),
+                        event: selected, now: now, notes: notes, guests: guests,
+                        isDeleting: deletingKeys.contains(selected.key),
                         isCopied: copied == CopiedLink(key: selected.key, place: .details),
                         copy: { copy(selected, from: .details) },
+                        reply: actions.reply.map { reply in { reply(selected, $0) } },
                         delete: { confirmingDelete = selected },
                         showAll: { content in
                             withAnimation(.smooth(duration: 0.4)) {
@@ -77,7 +81,7 @@ struct MeetingsScreen: View {
                             }
                         }
                     )
-                    // Otherwise the card stays scrolled when another meeting is selected.
+                    // Otherwise the card stays scrolled, or asks again, when another meeting is selected.
                     .id(selected.key)
                     .padding(.vertical, 16)
                     // Hidden rather than removed, so it is still scrolled to the link when the other card closes.

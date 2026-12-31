@@ -3,6 +3,7 @@ import SwiftUI
 /// The floating card about the selected meeting.
 struct MeetingDetails: View {
     let event: CalendarEvent
+    let now: Date
     /// The event's notes as text and links.
     let notes: AttributedString?
     /// Without the organizer.
@@ -10,13 +11,21 @@ struct MeetingDetails: View {
     let isDeleting: Bool
     let isCopied: Bool
     let copy: () -> Void
+    /// Nil disables answering.
+    let reply: ((CalendarEvent.Guest.Response) -> Void)?
     let delete: () -> Void
     let showAll: (ShowAll.Content) -> Void
+    /// Whether "Change" brought back the question.
+    @State var isChangingAnswer = false
+    /// Keeps the question a moment longer, to show which answer was clicked. Never set with Reduce Motion.
+    @State private var submittedAnswer: CalendarEvent.Guest.Response?
     /// Whether the notes have more lines than the card shows.
     @State private var areNotesCut = false
     @Environment(\.openURL) private var openURL
     @Environment(\.timeZone) private var timeZone
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     nonisolated private static let notesLineLimit = 6
+    private static let cornerRadius: CGFloat = 20
 
     var body: some View {
         // SwiftUI can redraw this after SwiftData removes its event, and reading it then crashes.
@@ -25,10 +34,28 @@ struct MeetingDetails: View {
 
     private var content: some View {
         let attachments = event.attachmentsNotLinked(in: notes)
+        let response = event.changeableResponse(at: now)
+        let showsQuestion =
+            submittedAnswer != nil || response == .needsAction || response != nil && isChangingAnswer
         return VStack(alignment: .leading, spacing: 0) {
+            if showsQuestion {
+                Text(event.organizer.map { "\($0) invited you" } ?? "You’re invited")
+                    .font(.callout).foregroundStyle(.secondaryInk).lineLimit(1).truncationMode(.middle)
+                    .padding(.bottom, 2)
+            }
             HStack(alignment: .top, spacing: 14) {
                 summary.frame(maxWidth: .infinity, alignment: .leading)
                 if !event.isCancelled { moreMenu.disabled(isDeleting) }
+            }
+            if showsQuestion {
+                InvitationQuestion(currentAnswer: response, submittedAnswer: submittedAnswer, answer: answer)
+                    .disabled(reply == nil)
+                    .background { if isChangingAnswer { closeWithEscape } }
+                    .padding(.top, 16)
+            } else if let response {
+                InvitationAnswer(response: response, change: { setChangingAnswer(true) })
+                    .disabled(reply == nil)
+                    .padding(.top, 10)
             }
             organizerAndLink.padding(.top, 16)
             if !guests.isEmpty || !attachments.isEmpty || notes != nil {
@@ -56,9 +83,47 @@ struct MeetingDetails: View {
             }
         }
         .padding(.horizontal, 24)
-        .padding(.top, 24)
+        // The picture has faded out before the text starts.
+        .padding(.top, showsQuestion ? InvitationPictureView.height + 12 : 24)
         .padding(.bottom, 18)
-        .panel(cornerRadius: 20, whiteOpacity: (0.93, 0.86))
+        .background(alignment: .top) {
+            if showsQuestion {
+                InvitationPictureView(picture: event.invitationPicture, cornerRadius: Self.cornerRadius)
+            }
+        }
+        .panel(cornerRadius: Self.cornerRadius, whiteOpacity: (0.93, 0.86))
+        .task(id: submittedAnswer) {
+            // Long enough to see the other buttons fade.
+            guard submittedAnswer != nil, (try? await Task.sleep(for: .seconds(0.4))) != nil else { return }
+            withAnimation(cardAnimation) {
+                submittedAnswer = nil
+                isChangingAnswer = false
+            }
+        }
+    }
+
+    private func answer(_ response: CalendarEvent.Guest.Response) {
+        guard submittedAnswer == nil else { return }
+        guard response != event.ownResponse else { return setChangingAnswer(false) }
+        if reduceMotion { isChangingAnswer = false } else { submittedAnswer = response }
+        reply?(response)
+        AccessibilityNotification.Announcement(response.answerText).post()
+    }
+
+    private func setChangingAnswer(_ isChanging: Bool) {
+        withAnimation(cardAnimation) { isChangingAnswer = isChanging }
+    }
+
+    /// For the change in height.
+    private var cardAnimation: Animation? { reduceMotion ? nil : .smooth(duration: 0.3) }
+
+    /// Invisible, because only the keyboard needs it. Choosing the same answer closes the question too.
+    private var closeWithEscape: some View {
+        Button("Cancel") { setChangingAnswer(false) }
+            .keyboardShortcut(.cancelAction)
+            .focusable(false)
+            .opacity(0)
+            .accessibilityHidden(true)
     }
 
     private var summary: some View {
@@ -178,7 +243,7 @@ struct MeetingDetails: View {
                         // The rows are taller than a line of text, which would leave a larger gap below the caption.
                         .padding(.top, -1)
                     if let text = ShowAll.guestsLinkText(total: guests.count) {
-                        ShowAllLink(text: text) { showAll(.guests) }
+                        LinkButton(text: text) { showAll(.guests) }
                     }
                 }
             }
@@ -210,7 +275,7 @@ struct MeetingDetails: View {
                         // The space above a single line in the height of a captioned value.
                         .padding(.top, 2)
                     if areNotesCut {
-                        ShowAllLink(text: "Show all notes") { showAll(.notes) }
+                        LinkButton(text: "Show all notes") { showAll(.notes) }
                     }
                 }
             }
@@ -251,8 +316,8 @@ private struct Captioned<Content: View>: View {
     }
 }
 
-/// Opens the card with everything that is cut here.
-private struct ShowAllLink: View {
+/// A button that looks like a link.
+struct LinkButton: View {
     let text: String
     let action: () -> Void
     @State private var isHovered = false
@@ -282,17 +347,25 @@ struct GuestGrid: View {
     }
 }
 
+struct ResponseIcon: View {
+    let response: CalendarEvent.Guest.Response
+
+    var body: some View {
+        Image(systemName: response.systemImageName)
+            .font(.system(size: 14))
+            // Only a yes stands out.
+            .foregroundStyle(response == .accepted ? .pine : .secondaryInk)
+            .frame(width: 16)
+    }
+}
+
 /// A guest's reply as an icon, then their address.
 private struct GuestRow: View {
     let guest: CalendarEvent.Guest
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: guest.response.systemImageName)
-                .font(.system(size: 14))
-                // Only a yes stands out.
-                .foregroundStyle(guest.response == .accepted ? .pine : .secondaryInk)
-                .frame(width: 16)
+            ResponseIcon(response: guest.response)
                 .accessibilityLabel(guest.response.statusLabel)
                 .help(guest.response.statusLabel)
             Text(guest.email).lineLimit(1).truncationMode(.middle).help(guest.email)

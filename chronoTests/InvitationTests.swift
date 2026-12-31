@@ -1,3 +1,4 @@
+import DeveloperToolsSupport
 import Foundation
 import Testing
 
@@ -34,6 +35,11 @@ struct InvitationTests {
         #expect(ending.needsReply(at: now.addingTimeInterval(1799)))
         #expect(!ending.needsReply(at: now.addingTimeInterval(1800)))
 
+        // An answer can be changed for as long.
+        ending.setOwnResponse(.accepted)
+        #expect(ending.changeableResponse(at: now.addingTimeInterval(1799)) == .accepted)
+        #expect(ending.changeableResponse(at: now.addingTimeInterval(1800)) == nil)
+
         let cancelled = invitation(.needsAction)
         cancelled.state = .cancelled
         #expect(!cancelled.needsReply(at: now))
@@ -49,6 +55,26 @@ struct InvitationTests {
         let event = invitation(response)
         event.isOrganizer = true
         #expect(!event.needsReply(at: now) && !event.isDeclined)
+    }
+
+    @Test func answeringChangesOnlyYourOwnAnswer() {
+        let event = invitation(.needsAction)
+        event.setOwnResponse(.tentative)
+        #expect(event.guests.map(\.response) == [.accepted, .tentative])
+    }
+
+    /// Worked out separately, so a change in the hash or the order is noticed.
+    @Test(arguments: [
+        ("chronorsvp1@google.com", ImageResource.Invitation.lakeClear),
+        ("chronorsvps1@google.com", .Invitation.rain),
+        ("040000008200E00074C5B7101A82E008", .Invitation.bamboo),
+        ("réunion@example.com", .Invitation.rain),
+        ("huddle-8@example.com", .Invitation.stars),
+    ])
+    func calendarUIDSelectsExpectedPicture(iCalUID: String, picture: ImageResource) {
+        let event = invitation(.needsAction)
+        event.iCalUID = iCalUID
+        #expect(event.invitationPicture == picture)
     }
 
     @Test func youComeFirstInTheGuests() {

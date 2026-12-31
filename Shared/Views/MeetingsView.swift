@@ -28,7 +28,10 @@ struct MeetingsView: View {
                 isSample: isSample,
                 actions: MeetingsScreen.Actions(
                     create: { showsNewMeeting = true }, closeForm: closeForm,
-                    reconnect: reconnect, delete: delete, dismissFailedDelete: viewModel.dismissFailedDelete),
+                    reconnect: reconnect,
+                    // Only samples can be answered until chrono can send replies.
+                    reply: isSample ? { replyToSample($0, $1) } : nil, delete: delete,
+                    dismissFailedDelete: viewModel.dismissFailedDelete),
                 newMeetingForm: showsNewMeeting
                     ? NewMeetingView(viewModel: newMeeting, addressBook: addressBook, close: closeForm) : nil)
         }
@@ -55,6 +58,11 @@ struct MeetingsView: View {
     private func reconnect(_ account: Account) {
         openSettings()
         Task { await auth.connect(reconnecting: account) }
+    }
+
+    private func replyToSample(_ event: CalendarEvent, _ response: CalendarEvent.Guest.Response) {
+        event.setOwnResponse(response)
+        try? context.saveOrRollBack()
     }
 
     private func delete(_ event: CalendarEvent) {
