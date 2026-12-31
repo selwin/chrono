@@ -1,0 +1,584 @@
+{
+  "kind": "calendar#events",
+  "defaultReminders": [
+    {
+      "minutes": 10,
+      "method": "popup"
+    }
+  ],
+  "description": "",
+  "items": [
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T18:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:20.000Z",
+      "iCalUID": "chronorsvp2a@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:50:22.397Z",
+      "summary": "chrono reply test: externalOnly",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T18:00:00+07:00"
+      },
+      "etag": "\"3597428444794078\"",
+      "eventType": "default",
+      "attendees": [
+        {
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "accepted"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvp2a"
+    },
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T19:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:22.000Z",
+      "iCalUID": "chronorsvp2b@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:50:23.952Z",
+      "summary": "chrono reply test: all",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T19:00:00+07:00"
+      },
+      "etag": "\"3597428447904350\"",
+      "eventType": "default",
+      "attendees": [
+        {
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "accepted"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvp2b"
+    },
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T20:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:24.000Z",
+      "iCalUID": "chronorsvp2c@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:50:31.151Z",
+      "summary": "chrono reply test: none",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T20:00:00+07:00"
+      },
+      "etag": "\"3597428462303006\"",
+      "eventType": "default",
+      "attendees": [
+        {
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "accepted"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvp2c"
+    },
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T17:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:17.000Z",
+      "iCalUID": "chronorsvp1@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:50:43.590Z",
+      "summary": "chrono reply test: guests",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T17:00:00+07:00"
+      },
+      "etag": "\"3597428487181662\"",
+      "conferenceData": {
+        "conferenceId": "abc-defg-hij",
+        "createRequest": {
+          "status": {
+            "statusCode": "success"
+          },
+          "conferenceSolutionKey": {
+            "type": "hangoutsMeet"
+          },
+          "requestId": "chronorsvp1"
+        },
+        "entryPoints": [
+          {
+            "entryPointType": "video",
+            "uri": "https://meet.google.com/abc-defg-hij",
+            "label": "meet.google.com/abc-defg-hij"
+          },
+          {
+            "entryPointType": "more",
+            "uri": "https://tel.meet/abc-defg-hij?pin=000000",
+            "pin": "000000"
+          },
+          {
+            "entryPointType": "phone",
+            "regionCode": "US",
+            "uri": "tel:+1-555-0100",
+            "pin": "000000",
+            "label": "+1 555-0100"
+          }
+        ],
+        "conferenceSolution": {
+          "iconUri": "https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v6/web-512dp/logo_meet_2020q4_color_2x_web_512dp.png",
+          "name": "Google Meet",
+          "key": {
+            "type": "hangoutsMeet"
+          }
+        }
+      },
+      "eventType": "default",
+      "attendees": [
+        {
+          "comment": "keep this note",
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "accepted"
+        },
+        {
+          "email": "budi@example.com",
+          "responseStatus": "declined"
+        },
+        {
+          "comment": "Ana's note",
+          "email": "ana@example.com",
+          "responseStatus": "accepted"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvp1",
+      "hangoutLink": "https://meet.google.com/abc-defg-hij"
+    },
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T21:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:26.000Z",
+      "iCalUID": "chronorsvps1@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:50:50.666Z",
+      "summary": "chrono reply test: series 1",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T21:00:00+07:00"
+      },
+      "etag": "\"3597428501332798\"",
+      "originalStartTime": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T21:00:00+07:00"
+      },
+      "conferenceData": {
+        "conferenceId": "abc-defg-hij",
+        "createRequest": {
+          "status": {
+            "statusCode": "success"
+          },
+          "conferenceSolutionKey": {
+            "type": "hangoutsMeet"
+          },
+          "requestId": "chronorsvps1"
+        },
+        "entryPoints": [
+          {
+            "entryPointType": "video",
+            "uri": "https://meet.google.com/abc-defg-hij",
+            "label": "meet.google.com/abc-defg-hij"
+          },
+          {
+            "entryPointType": "more",
+            "uri": "https://tel.meet/abc-defg-hij?pin=000000",
+            "pin": "000000"
+          },
+          {
+            "entryPointType": "phone",
+            "regionCode": "US",
+            "uri": "tel:+1-555-0100",
+            "pin": "000000",
+            "label": "+1 555-0100"
+          }
+        ],
+        "conferenceSolution": {
+          "iconUri": "https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v6/web-512dp/logo_meet_2020q4_color_2x_web_512dp.png",
+          "name": "Google Meet",
+          "key": {
+            "type": "hangoutsMeet"
+          }
+        }
+      },
+      "eventType": "default",
+      "recurringEventId": "chronorsvps1",
+      "attendees": [
+        {
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "accepted"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvps1_20270108T140000Z",
+      "hangoutLink": "https://meet.google.com/abc-defg-hij"
+    },
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-10T21:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:26.000Z",
+      "iCalUID": "chronorsvps1@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:50:50.666Z",
+      "summary": "chrono reply test: series 1",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-10T21:00:00+07:00"
+      },
+      "etag": "\"3597428501332798\"",
+      "originalStartTime": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-10T21:00:00+07:00"
+      },
+      "conferenceData": {
+        "conferenceId": "abc-defg-hij",
+        "createRequest": {
+          "status": {
+            "statusCode": "success"
+          },
+          "conferenceSolutionKey": {
+            "type": "hangoutsMeet"
+          },
+          "requestId": "chronorsvps1"
+        },
+        "entryPoints": [
+          {
+            "entryPointType": "video",
+            "uri": "https://meet.google.com/abc-defg-hij",
+            "label": "meet.google.com/abc-defg-hij"
+          },
+          {
+            "entryPointType": "more",
+            "uri": "https://tel.meet/abc-defg-hij?pin=000000",
+            "pin": "000000"
+          },
+          {
+            "entryPointType": "phone",
+            "regionCode": "US",
+            "uri": "tel:+1-555-0100",
+            "pin": "000000",
+            "label": "+1 555-0100"
+          }
+        ],
+        "conferenceSolution": {
+          "iconUri": "https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v6/web-512dp/logo_meet_2020q4_color_2x_web_512dp.png",
+          "name": "Google Meet",
+          "key": {
+            "type": "hangoutsMeet"
+          }
+        }
+      },
+      "eventType": "default",
+      "recurringEventId": "chronorsvps1",
+      "attendees": [
+        {
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "accepted"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvps1_20270110T140000Z",
+      "hangoutLink": "https://meet.google.com/abc-defg-hij"
+    },
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-09T21:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:26.000Z",
+      "iCalUID": "chronorsvps1@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:50:50.666Z",
+      "summary": "chrono reply test: series 1",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-09T21:00:00+07:00"
+      },
+      "etag": "\"3597428501332798\"",
+      "originalStartTime": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-09T21:00:00+07:00"
+      },
+      "conferenceData": {
+        "conferenceId": "abc-defg-hij",
+        "createRequest": {
+          "status": {
+            "statusCode": "success"
+          },
+          "conferenceSolutionKey": {
+            "type": "hangoutsMeet"
+          },
+          "requestId": "chronorsvps1"
+        },
+        "entryPoints": [
+          {
+            "entryPointType": "video",
+            "uri": "https://meet.google.com/abc-defg-hij",
+            "label": "meet.google.com/abc-defg-hij"
+          },
+          {
+            "entryPointType": "more",
+            "uri": "https://tel.meet/abc-defg-hij?pin=000000",
+            "pin": "000000"
+          },
+          {
+            "entryPointType": "phone",
+            "regionCode": "US",
+            "uri": "tel:+1-555-0100",
+            "pin": "000000",
+            "label": "+1 555-0100"
+          }
+        ],
+        "conferenceSolution": {
+          "iconUri": "https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v6/web-512dp/logo_meet_2020q4_color_2x_web_512dp.png",
+          "name": "Google Meet",
+          "key": {
+            "type": "hangoutsMeet"
+          }
+        }
+      },
+      "eventType": "default",
+      "recurringEventId": "chronorsvps1",
+      "attendees": [
+        {
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "accepted"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvps1_20270109T140000Z",
+      "hangoutLink": "https://meet.google.com/abc-defg-hij"
+    },
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T22:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:29.000Z",
+      "iCalUID": "chronorsvps2@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:51:38.166Z",
+      "summary": "chrono reply test: series 2",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T22:00:00+07:00"
+      },
+      "etag": "\"3597428596333246\"",
+      "originalStartTime": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-08T22:00:00+07:00"
+      },
+      "eventType": "default",
+      "recurringEventId": "chronorsvps2",
+      "attendees": [
+        {
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "declined"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvps2_20270108T150000Z"
+    },
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-10T22:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:29.000Z",
+      "iCalUID": "chronorsvps2@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:51:38.166Z",
+      "summary": "chrono reply test: series 2",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-10T22:00:00+07:00"
+      },
+      "etag": "\"3597428596333246\"",
+      "originalStartTime": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-10T22:00:00+07:00"
+      },
+      "eventType": "default",
+      "recurringEventId": "chronorsvps2",
+      "attendees": [
+        {
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "declined"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvps2_20270110T150000Z"
+    },
+    {
+      "status": "confirmed",
+      "kind": "calendar#event",
+      "end": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-09T22:30:00+07:00"
+      },
+      "created": "2026-12-31T10:49:29.000Z",
+      "iCalUID": "chronorsvps2@google.com",
+      "reminders": {
+        "useDefault": true
+      },
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "sequence": 0,
+      "updated": "2026-12-31T10:51:38.166Z",
+      "summary": "chrono reply test: series 2",
+      "start": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-09T22:00:00+07:00"
+      },
+      "etag": "\"3597428596333246\"",
+      "originalStartTime": {
+        "timeZone": "UTC",
+        "dateTime": "2027-01-09T22:00:00+07:00"
+      },
+      "eventType": "default",
+      "recurringEventId": "chronorsvps2",
+      "attendees": [
+        {
+          "self": true,
+          "email": "a@example.com",
+          "responseStatus": "declined"
+        }
+      ],
+      "organizer": {
+        "email": "boss@example.com"
+      },
+      "creator": {
+        "email": "boss@example.com"
+      },
+      "id": "chronorsvps2_20270109T150000Z"
+    }
+  ],
+  "updated": "2026-12-31T10:51:38.166Z",
+  "summary": "a@example.com",
+  "etag": "\"p33ftlbfmnjupg0o\"",
+  "nextSyncToken": "sync-token",
+  "timeZone": "Asia/Jakarta",
+  "accessRole": "owner"
+}

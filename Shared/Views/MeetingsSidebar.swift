@@ -6,6 +6,7 @@ struct MeetingsSidebar: View {
     let problem: SyncProblem?
     let now: Date
     let deletingKeys: Set<String>
+    let pendingReplies: [String: PendingReply]
     let copied: MeetingsScreen.CopiedLink?
     let isSample: Bool
     let isFormShown: Bool
@@ -81,7 +82,8 @@ struct MeetingsSidebar: View {
 
     private var meetings: some View {
         DayList(
-            list: list, deletingKeys: deletingKeys, copiedKey: copied?.place == .list ? copied?.key : nil,
+            list: list, now: now, deletingKeys: deletingKeys, pendingReplies: pendingReplies,
+            copiedKey: copied?.place == .list ? copied?.key : nil,
             // The form is shown instead of the selected meeting.
             selectedKey: isFormShown ? nil : selectedKey,
             revealCount: revealCount, copy: { copy($0, .list) }, select: select
@@ -187,7 +189,9 @@ private struct UpNextCard: View {
 /// Opens at today. Earlier days are above it.
 private struct DayList: View {
     let list: MeetingList
+    let now: Date
     let deletingKeys: Set<String>
+    let pendingReplies: [String: PendingReply]
     let copiedKey: String?
     let selectedKey: String?
     let revealCount: Int
@@ -231,8 +235,10 @@ private struct DayList: View {
                 .padding(.bottom, 4)
             ForEach(day.events) { event in
                 MeetingRow(
-                    event: event, isSelected: event.key == selectedKey, isDeleting: deletingKeys.contains(event.key),
-                    isCopied: event.key == copiedKey, copy: { copy(event) }, select: { select(event) }
+                    event: event, now: now, isSelected: event.key == selectedKey,
+                    pendingResponse: event.pendingResponse(in: pendingReplies),
+                    isDeleting: deletingKeys.contains(event.key), isCopied: event.key == copiedKey,
+                    copy: { copy(event) }, select: { select(event) }
                 )
                 .id(event.key)
             }
@@ -242,7 +248,9 @@ private struct DayList: View {
 
 private struct MeetingRow: View {
     let event: CalendarEvent
+    let now: Date
     let isSelected: Bool
+    let pendingResponse: CalendarEvent.Guest.Response?
     let isDeleting: Bool
     let isCopied: Bool
     let copy: () -> Void
@@ -265,7 +273,7 @@ private struct MeetingRow: View {
                     detail
                 }
                 .font(.body)
-                .foregroundStyle(event.isCancelled || isDeleting ? .secondaryInk : .ink)
+                .foregroundStyle(event.isCancelled || isDeclined || isDeleting ? .secondaryInk : .ink)
                 .lineLimit(1)
                 .padding(.leading, 10)
                 .padding(.trailing, hasTrailingIcons ? 7 : 12)
@@ -280,7 +288,11 @@ private struct MeetingRow: View {
         .background(isSelected ? .selectedRow : .clear, in: .rect(cornerRadius: 8, style: .continuous))
     }
 
-    private var hasTrailingIcons: Bool { !isDeleting && (event.isCreatingLink || event.joinURL != nil) }
+    private var isDeclined: Bool { event.isDeclined(pending: pendingResponse) }
+
+    private var hasTrailingIcons: Bool {
+        !isDeleting && !isDeclined && (event.isCreatingLink || event.joinURL != nil)
+    }
 
     /// What the row says after its title.
     @ViewBuilder private var detail: some View {
@@ -289,9 +301,17 @@ private struct MeetingRow: View {
                 Text("Deleting…")
             } else if event.isCancelled {
                 Text("Cancelled")
+            } else if isDeclined {
+                Text("Declined")
             } else if isCopied {
                 Text("Copied")
-            } else if let count = event.replyCount {
+            } else if event.needsReply(at: now, pending: pendingResponse) {
+                Text("Reply").fontWeight(.semibold).foregroundStyle(.white)
+                    .padding(.horizontal, 8)
+                    .frame(height: 18)
+                    .background(.pine, in: .capsule)
+                    .accessibilityLabel("needs your reply")
+            } else if let count = event.replyCount(pending: pendingResponse) {
                 Text("\(count.accepted)/\(count.total)")
                     .accessibilityLabel("\(count.accepted) of \(count.total) accepted")
             }

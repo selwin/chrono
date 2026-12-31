@@ -21,6 +21,7 @@ struct ProviderEvent: Decodable {
     let recurrence: [String]?
     /// Set on each occurrence of a repeating event.
     let recurringEventId: String?
+    let iCalUID: String?
 
     var isCancelled: Bool { status == "cancelled" }
     var isCreatedByChrono: Bool { extendedProperties?.private?["createdBy"] == CalendarAPI.createdBy }
@@ -73,13 +74,15 @@ struct ProviderEvent: Decodable {
     struct Attendee: Decodable {
         let email: String?
         let responseStatus: String?
+        /// A note left with the answer.
+        let comment: String?
         /// This is the account being synced.
         let isSelf: Bool?
         /// A meeting room or equipment.
         let resource: Bool?
 
         private enum CodingKeys: String, CodingKey {
-            case email, responseStatus, resource
+            case email, responseStatus, comment, resource
             case isSelf = "self"
         }
     }
@@ -126,8 +129,9 @@ extension ProviderEvent {
             state: status.flatMap(CalendarEvent.State.init) ?? .confirmed,
             meetingState: meetingState(meetingURL: meetingURL), meetingURL: meetingURL, calendarURL: htmlLink,
             isCreatedByChrono: isCreatedByChrono, isOrganizer: organizer?.isSelf == true,
-            organizerEmail: organizer?.email, isRecurringOccurrence: recurringEventId != nil, notes: description,
-            attachments: (attachments ?? []).compactMap(\.saved))
+            organizerEmail: organizer?.email, isRecurringOccurrence: recurringEventId != nil,
+            recurringEventID: recurringEventId, selfAttendeeEmail: attendees?.first { $0.isSelf == true }?.email,
+            iCalUID: iCalUID, notes: description, attachments: (attachments ?? []).compactMap(\.saved))
     }
 
     /// Nil if Google neither has a link nor is making one, as when a Workspace turns Meet off.

@@ -15,11 +15,14 @@ struct MeetingList {
     let currentDays: [Day]
     /// In the order they are shown.
     let events: [CalendarEvent]
-    /// The soonest meeting that hasn't ended, unless it is cancelled or being deleted.
+    /// The soonest meeting that hasn't ended, unless it is cancelled, declined or being deleted.
     let upNext: CalendarEvent?
 
     /// `events` must be soonest first.
-    init(_ events: [CalendarEvent], deletingKeys: Set<String> = [], now: Date, timeZone: TimeZone) {
+    init(
+        _ events: [CalendarEvent], deletingKeys: Set<String> = [], pendingReplies: [String: PendingReply] = [:],
+        now: Date, timeZone: TimeZone
+    ) {
         let calendar = Calendar.gregorian(in: timeZone)
         let today = calendar.startOfDay(for: now)
         let listed = events.filter { $0.isListed(at: now) }
@@ -42,6 +45,7 @@ struct MeetingList {
         upNext = listed.first { event in
             guard event.start != nil, let end = event.end else { return false }
             return end > now && event.state != .cancelled && !deletingKeys.contains(event.key)
+                && !event.isDeclined(pending: event.pendingResponse(in: pendingReplies))
         }
     }
 

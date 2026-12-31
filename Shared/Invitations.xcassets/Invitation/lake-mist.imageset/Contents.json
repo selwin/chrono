@@ -1,0 +1,18 @@
+{
+  "images": [
+    {
+      "filename": "lake-mist.heic",
+      "idiom": "universal",
+      "scale": "1x"
+    },
+    {
+      "filename": "lake-mist@2x.heic",
+      "idiom": "universal",
+      "scale": "2x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

@@ -57,12 +57,19 @@ struct CalendarEventTextTests {
             let guests = responses.enumerated().map { index, response in
                 CalendarEvent.Guest(email: "guest\(index)@example.com", response: response)
             }
-            return event(guests: [organizer] + guests).replyCount.map { [$0.accepted, $0.total] }
+            return event(guests: [organizer] + guests).replyCount().map { [$0.accepted, $0.total] }
         }
         #expect(count() == nil)
         #expect(count(.needsAction, .needsAction) == nil)
         #expect(count(.accepted, .tentative, .needsAction) == [1, 3])
         #expect(count(.declined, .declined) == [0, 2])
+
+        // Your own answer to someone else's meeting counts too.
+        let invitation = event(guests: [CalendarEvent.Guest(email: "selwin@example.com", response: .accepted)])
+        invitation.isOrganizer = false
+        invitation.selfAttendeeEmail = "selwin@example.com"
+        let replies = try #require(invitation.replyCount())
+        #expect(replies == (accepted: 1, total: 1))
     }
 
     @Test(arguments: [
@@ -130,7 +137,7 @@ struct CalendarEventTextTests {
         event.isOrganizer = false
         event.organizerEmail = "Boss@example.com"
         #expect(event.organizer == "Boss@example.com")
-        #expect(event.invitedGuests.map(\.email) == ["selwin@example.com"])
+        #expect(event.invitedGuests().map(\.email) == ["selwin@example.com"])
 
         event.organizerEmail = nil
         #expect(event.organizer == nil)

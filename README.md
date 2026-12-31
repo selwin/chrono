@@ -120,7 +120,8 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 
 - chrono asks Google every 60 seconds while its window is open, when you switch to it, and after creating a meeting.
 - It loads each account's primary calendar, from 24 hours ago to 30 days ahead. Meetings made in chrono are also loaded beyond that, or a sync would remove one just created for two months ahead.
-- It lists meetings with a link from Google, and all of chrono's own. It leaves out other people's all-day events and anything you declined.
+- It lists meetings with a link from Google, and all of chrono's own. It leaves out other people's all-day events, and your own meetings if you declined them.
+- An invitation you haven't answered is marked **Reply** until it ends, if Google identifies you as one of its guests. It doesn't when only a group was invited. One you declined stays listed as **Declined**, but is never Up next.
 - An account that fails to load keeps its saved meetings, and the problem shows below the list.
 
 ### Notes and attachments
@@ -162,7 +163,7 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `TimeZoneList` | Decides which time zones are listed, and finds the others |
 | `AddressBook` | Reads Apple Contacts |
 | `GuestSuggester` | Decides who to offer as a guest, and in which order |
-| `MeetingLinkOpener` | Opens Join links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
+| `MeetingLinkOpener` | Opens meeting links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
 | `MeetingsViewModel` | Deletes meetings |
 | `SettingsView`, `SettingsScreen` | `SettingsView` loads data and handles actions. `SettingsScreen` draws the window |

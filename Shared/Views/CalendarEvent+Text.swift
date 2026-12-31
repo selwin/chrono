@@ -39,16 +39,29 @@ extension CalendarEvent {
     /// Nil if Google didn't say who organizes someone else's meeting.
     var organizer: String? { organizerEmail ?? (isOrganizer ? account?.email : nil) }
 
-    /// Without the organizer, whom Google can list as a guest of their own meeting.
-    var invitedGuests: [Guest] {
+    /// Google can list the organizer as a guest of their own meeting.
+    private var guestsWithoutOrganizer: [Guest] {
         guests.filter { $0.email.caseInsensitiveCompare(organizer ?? "") != .orderedSame }
     }
 
+    /// In the order to show them: you first, with your `pending` answer if there is one. Without the organizer.
+    func invitedGuests(pending: Guest.Response? = nil) -> [Guest] {
+        var guests = guestsWithoutOrganizer
+        guard let selfAttendeeEmail, let index = guests.firstIndex(where: { $0.email == selfAttendeeEmail }) else {
+            return guests
+        }
+        var you = guests.remove(at: index)
+        if let pending { you.response = pending }
+        return [you] + guests
+    }
+
     /// How many guests accepted. Nil until someone replies.
-    var replyCount: (accepted: Int, total: Int)? {
-        let guests = invitedGuests
-        guard guests.contains(where: { $0.response != .needsAction }) else { return nil }
-        return (guests.count { $0.response == .accepted }, guests.count)
+    func replyCount(pending: Guest.Response? = nil) -> (accepted: Int, total: Int)? {
+        let responses = guestsWithoutOrganizer.map { guest in
+            guest.email == selfAttendeeEmail ? pending ?? guest.response : guest.response
+        }
+        guard responses.contains(where: { $0 != .needsAction }) else { return nil }
+        return (responses.count { $0 == .accepted }, responses.count)
     }
 
     /// The link to join or copy. Nil disables both.
@@ -76,7 +89,7 @@ extension CalendarEvent {
     /// What deleting the meeting does, naming the first few guests.
     var deletionText: String {
         let scope = isRecurringOccurrence ? "Only this occurrence is deleted. " : ""
-        let emails = invitedGuests.map(\.email)
+        let emails = guestsWithoutOrganizer.map(\.email)
         if emails.isEmpty { return "\(scope)This removes it from Google Calendar. chrono can’t undo it." }
         let named = 5
         let others = emails.count - named

@@ -150,7 +150,7 @@ extension GoogleTests {
                     .event(id: "g", title: "Theirs, declined", isCreatedByChrono: false, response: "declined"),
                     allDay))
             await makeService().syncAccounts()
-            #expect(try titles() == ["Ours, in two months", "Ours, no link", "Theirs"])
+            #expect(try titles() == ["Ours, in two months", "Ours, no link", "Theirs", "Theirs, declined"])
 
             let events = try context.fetch(FetchDescriptor<CalendarEvent>())
             #expect(events.filter(\.canDelete).count == 2)
@@ -186,7 +186,7 @@ extension GoogleTests {
             #expect(updated.notes == nil && updated.attachments.isEmpty)
         }
 
-        @Test func savedMeetingsGoOnceDeclinedOrWithoutALink() async throws {
+        @Test func savedInvitationsStayOnceDeclinedButGoWithoutALink() async throws {
             CalendarEndpoint.install(
                 .page(),
                 .page(.event(id: "a", isCreatedByChrono: false), .event(id: "b", isCreatedByChrono: false)),
@@ -197,7 +197,23 @@ extension GoogleTests {
             await makeService().syncAccounts()
             #expect(try titles() == ["Sync", "Sync"])
             await makeService().syncAccounts()
-            #expect(try titles().isEmpty)
+            let events = try context.fetch(FetchDescriptor<CalendarEvent>())
+            #expect(events.map(\.externalID) == ["a"])
+            #expect(events.first?.isDeclined() == true)
+        }
+
+        /// Recorded from Google: a series with one declined occurrence.
+        @Test func yourAnswerToEachOccurrenceIsSaved() async throws {
+            CalendarEndpoint.install(.page(), try .recorded("series-occurrences-one-declined"))
+            await makeService().syncAccounts()
+            // Another context reads what was saved, not what is in memory.
+            let events = try ModelContext(container).fetch(CalendarEvent.bySoonest)
+            #expect(events.map(\.ownResponse) == [.needsAction, .declined, .needsAction])
+            for event in events {
+                #expect(event.selfAttendeeEmail == "a@example.com")
+                #expect(event.recurringEventID == "chronorsvps1")
+                #expect(event.iCalUID == "chronorsvps1@google.com")
+            }
         }
 
         @Test func meetingsGoogleNoLongerReturnsAreRemoved() async throws {
