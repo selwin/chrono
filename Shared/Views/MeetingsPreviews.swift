@@ -5,7 +5,7 @@
     /// The meetings screen on Monday, 28 December 2026 at 08:20, in each of its states.
     struct MeetingsPreview: View {
         enum State: CaseIterable {
-            case normal, mixedReplies, pastMeetings, manyGuests, longOrganizer
+            case normal, mixedReplies, pastMeetings, manyGuests, longOrganizer, notes, longNotes
             case creatingLink, linkFailed, noLink, cancelled
             case confirmDelete, deleting, deleteFailed
             case signedOut, refreshFailed, empty, copied
@@ -86,14 +86,20 @@
 
         private var selectedTitle: String {
             switch state {
-            case .manyGuests: "Quarterly planning with every regional team"
-            case .mixedReplies, .confirmDelete, .deleting, .deleteFailed: "Project sync"
+            case .manyGuests, .longNotes: "Quarterly planning with every regional team"
+            case .mixedReplies, .notes, .confirmDelete, .deleting, .deleteFailed: "Project sync"
             case .creatingLink, .linkFailed, .noLink: "Year-end review"
             case .cancelled: "Vendor catch-up"
             case .longOrganizer: "Call with Lisbon"
             case .normal, .pastMeetings, .signedOut, .refreshFailed, .empty, .copied: "Design crit"
             }
         }
+
+        private static let notes = """
+            <p>We'll go through the <a href="https://docs.google.com/document/d/1">task list</a> first.</p><br>\
+            <b>Agenda</b><ol><li>What changed since Thursday, and what is still waiting for a reply</li>\
+            <li>Plans for January</li></ol><br>Questions? Ask budi@example.com or see https://example.com/faq.<br>
+            """
 
         /// `day` counts from 1 December 2026, so 38 is 7 January.
         private static func date(day: Int, hour: Int, minute: Int = 0) -> Date {
@@ -141,13 +147,22 @@
                 "Sync", from: selwin, date(day: 38, hour: 14), guests: [guest("budi@example.com", .accepted)])
             var events = [crit, sync, vendor, review, lisbon, later]
 
+            let files = [
+                "Developer task list", "Q1 roadmap and every regional team’s plans for the rest of the year.pdf",
+            ]
+            .map { CalendarEvent.Attachment(title: $0, url: URL(string: "https://drive.google.com/open")!) }
+
             switch state {
             case .pastMeetings:
                 let guests = [guest("dina@example.com", .accepted)]
                 events.insert(event("Retro", from: selwin, date(day: 27, hour: 15), guests: guests), at: 0)
-            case .manyGuests:
+            case .manyGuests, .longNotes:
                 sync.title = "Quarterly planning with every regional team"
                 sync.guests += (1...27).map { guest("a.rather.long.address\($0)@example.com", .accepted) }
+                if state == .longNotes {
+                    (sync.notes, sync.attachments) = (Self.notes + String(repeating: Self.notes, count: 5), files)
+                }
+            case .notes: (sync.notes, sync.attachments) = (Self.notes, files)
             case .longOrganizer: lisbon.organizerEmail = "partnerships.and.events@lisbon.example.org"
             case .creatingLink: (review.meetingState, review.meetingURL) = (.pending, nil)
             case .linkFailed: (review.meetingState, review.meetingURL) = (.failed, nil)
@@ -164,6 +179,8 @@
     #Preview("Past meetings") { MeetingsPreview(.pastMeetings) }
     #Preview("Many guests") { MeetingsPreview(.manyGuests) }
     #Preview("Long organizer address") { MeetingsPreview(.longOrganizer) }
+    #Preview("Notes and attachments") { MeetingsPreview(.notes) }
+    #Preview("Long notes") { MeetingsPreview(.longNotes) }
     #Preview("Creating the link") { MeetingsPreview(.creatingLink) }
     #Preview("Link failed") { MeetingsPreview(.linkFailed) }
     #Preview("No Meet link") { MeetingsPreview(.noLink) }

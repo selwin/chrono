@@ -46,6 +46,11 @@ enum SampleMeetings {
         review.meetingState = .pending
         interview.meetingState = .failed
         vendor.state = .cancelled
+        crit.notes =
+            #"Bring your <a href="https://example.com/sketches">sketches</a>.<ul><li>Icons</li><li>Colors</li></ul>"#
+        crit.attachments = [
+            CalendarEvent.Attachment(title: "Brand guide", url: URL(string: "https://example.com/brand.pdf")!)
+        ]
 
         for event in [retro, crit, review, interview, vendor, planning, club] { context.insert(event) }
         try context.save()

@@ -161,6 +161,31 @@ extension GoogleTests {
             #expect(theirs.meetingState == .ready)
         }
 
+        @Test func notesAndSecureAttachmentsAreSavedAndLaterRemoved() async throws {
+            func event(_ extras: String) -> CalendarEndpoint.Reply {
+                .json(
+                    200,
+                    #"{"id": "a", "extendedProperties": {"private": {"createdBy": "meeting-invite-app"}}\#(extras)}"#)
+            }
+            let extras = #"""
+                , "description": "<b>Agenda</b>", "attachments": [
+                {"title": "Tasks", "fileUrl": "https://docs.google.com/document/d/doc1/edit", "fileId": "doc1"},
+                {"title": "PDF", "fileUrl": "https://example.com/a.pdf", "fileId": ""},
+                {"title": "App", "fileUrl": "file:///Applications/Calculator.app"}, {"title": "Broken", "fileUrl": ""}]
+                """#
+            CalendarEndpoint.install(.page(), .page(event(extras)), .page(), .page(event("")))
+            await makeService().syncAccounts()
+            // Another context reads what was saved, not what is in memory.
+            let saved = try #require(try ModelContext(container).fetch(CalendarEvent.bySoonest).first)
+            #expect(saved.notes == "<b>Agenda</b>")
+            #expect(saved.attachments.map(\.title) == ["Tasks", "PDF"])
+            #expect(saved.attachments.map(\.fileID) == ["doc1", nil])
+
+            await makeService().syncAccounts()
+            let updated = try #require(try ModelContext(container).fetch(CalendarEvent.bySoonest).first)
+            #expect(updated.notes == nil && updated.attachments.isEmpty)
+        }
+
         @Test func savedMeetingsGoOnceDeclinedOrWithoutALink() async throws {
             CalendarEndpoint.install(
                 .page(),

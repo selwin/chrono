@@ -67,6 +67,12 @@ extension CalendarEvent {
         }
     }
 
+    /// Without the files that the notes already link to.
+    func attachmentsNotLinked(in notes: AttributedString?) -> [Attachment] {
+        let links = notes?.runs.compactMap(\.link) ?? []
+        return attachments.filter { file in !links.contains(where: file.isOpened) }
+    }
+
     /// What deleting the meeting does, naming the first few guests.
     var deletionText: String {
         let scope = isRecurringOccurrence ? "Only this occurrence is deleted. " : ""
@@ -78,6 +84,19 @@ extension CalendarEvent {
         // British English has no comma before "and".
         let list = names.formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
         return "\(scope)\(list) will get a cancellation email."
+    }
+}
+
+extension CalendarEvent.Attachment {
+    /// One Google Drive file can have several links, such as to view it or to edit it.
+    fileprivate func isOpened(by link: URL) -> Bool {
+        if link == url { return true }
+        guard let fileID, ["docs.google.com", "drive.google.com"].contains(link.host()?.lowercased()) else {
+            return false
+        }
+        // Such as "/document/d/ID/edit" or "/open?id=ID".
+        let queryItems = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        return link.pathComponents.contains(fileID) || queryItems.contains(URLQueryItem(name: "id", value: fileID))
     }
 }
 
