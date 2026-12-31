@@ -5,6 +5,9 @@ struct ProviderEvent: Decodable {
     let id: String
     let status: String?
     let summary: String?
+    /// Can contain HTML.
+    let description: String?
+    let attachments: [Attachment]?
     /// Google can leave the times out of a cancelled event.
     let start: Time?
     let end: Time?
@@ -81,6 +84,14 @@ struct ProviderEvent: Decodable {
         }
     }
 
+    struct Attachment: Decodable {
+        /// Not a `URL`, because one that can't be read would make the whole load fail.
+        let fileUrl: String?
+        let title: String?
+        /// Only files in Google Drive have one.
+        let fileId: String?
+    }
+
     struct ExtendedProperties: Decodable {
         let `private`: [String: String]?
     }
@@ -115,7 +126,8 @@ extension ProviderEvent {
             state: status.flatMap(CalendarEvent.State.init) ?? .confirmed,
             meetingState: meetingState(meetingURL: meetingURL), meetingURL: meetingURL, calendarURL: htmlLink,
             isCreatedByChrono: isCreatedByChrono, isOrganizer: organizer?.isSelf == true,
-            organizerEmail: organizer?.email, isRecurringOccurrence: recurringEventId != nil)
+            organizerEmail: organizer?.email, isRecurringOccurrence: recurringEventId != nil, notes: description,
+            attachments: (attachments ?? []).compactMap(\.saved))
     }
 
     /// Nil if Google neither has a link nor is making one, as when a Workspace turns Meet off.
@@ -126,6 +138,15 @@ extension ProviderEvent {
         case "failure": .failed
         default: nil
         }
+    }
+}
+
+extension ProviderEvent.Attachment {
+    fileprivate var saved: CalendarEvent.Attachment? {
+        // Someone else may have made the event, so don't open just anything.
+        guard let url = fileUrl.flatMap(URL.init(string:)), url.scheme?.lowercased() == "https" else { return nil }
+        return CalendarEvent.Attachment(
+            title: title ?? "Attachment", url: url, fileID: fileId?.isEmpty == false ? fileId : nil)
     }
 }
 

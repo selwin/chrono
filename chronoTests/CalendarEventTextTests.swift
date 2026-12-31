@@ -104,6 +104,26 @@ struct CalendarEventTextTests {
             event.deletionText == "Only this occurrence is deleted. ana@example.com will get a cancellation email.")
     }
 
+    @Test func filesTheNotesLinkToAreNotListedAgain() throws {
+        func file(_ id: String?, _ url: String) throws -> CalendarEvent.Attachment {
+            CalendarEvent.Attachment(title: "File", url: try #require(URL(string: url)), fileID: id)
+        }
+        let linked = [
+            try file("doc1", "https://drive.google.com/open?id=doc1"), try file(nil, "https://example.com/a.pdf"),
+        ]
+        let other = try file("doc2", "https://docs.google.com/document/d/doc2/edit")
+        let event = event()
+        event.attachments = linked + [other]
+        let notes = AttributedString(
+            notes: #"<a href="https://docs.google.com/document/d/doc1/edit">Tasks</a> https://example.com/a.pdf"#)
+        #expect(event.attachmentsNotLinked(in: notes) == [other])
+        #expect(event.attachmentsNotLinked(in: nil) == linked + [other])
+
+        let nearMatches = AttributedString(
+            notes: "https://example.com/a.pdf.bak https://example.com/d/doc1 https://docs.google.com/document/d/doc12")
+        #expect(event.attachmentsNotLinked(in: nearMatches) == linked + [other])
+    }
+
     @Test func someoneElsesMeetingListsTheAccountAsAGuest() {
         let guests = ["boss@example.com", "selwin@example.com"].map { CalendarEvent.Guest(email: $0) }
         let event = event(guests: guests)

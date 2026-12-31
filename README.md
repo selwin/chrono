@@ -123,6 +123,12 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 - It lists meetings with a link from Google, and all of chrono's own. It leaves out other people's all-day events and anything you declined.
 - An account that fails to load keeps its saved meetings, and the problem shows below the list.
 
+### Notes and attachments
+
+- A meeting's details show its Google Calendar description as **Notes**, and its attached files. Files the notes already link to aren't listed again.
+- Notes keep their text, lists and links, but not bold text, images or other formatting.
+- Anyone who invites you can write these, so notes link only to `https`, `http` and `mailto` addresses, and only attachments with an `https` address are listed.
+
 ### Deleting a meeting
 
 - Only the organizer can delete, and the guests get a cancellation email. For a repeating meeting, only that occurrence goes.
@@ -132,7 +138,7 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, meetings, the addresses each account has invited, and an invite history. The addresses and the history exist only on this Mac |
+| `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, meetings with their notes and links to attachments, the addresses each account has invited, and an invite history. The addresses and the history exist only on this Mac |
 | Keychain | Each account's sign-in tokens. Never in the file above, because it isn't encrypted |
 | App preferences | The last account used to create a meeting, the last four time zones picked, and the app chosen for joining video calls |
 

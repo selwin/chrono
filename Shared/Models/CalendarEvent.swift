@@ -27,12 +27,16 @@ final class CalendarEvent {
     var organizerEmail: String?
     /// One occurrence of a repeating event.
     var isRecurringOccurrence: Bool = false
+    /// What Google calls the description, as it sent it. Can contain HTML.
+    var notes: String?
+    var attachments: [Attachment] = []
 
     init(
         account: Account, externalID: String, title: String, start: Date?, end: Date?, guests: [Guest] = [],
         state: State = .confirmed, meetingState: MeetingState? = nil, meetingURL: URL? = nil,
         calendarURL: URL? = nil, isCreatedByChrono: Bool = true, isOrganizer: Bool = true,
-        organizerEmail: String? = nil, isRecurringOccurrence: Bool = false
+        organizerEmail: String? = nil, isRecurringOccurrence: Bool = false, notes: String? = nil,
+        attachments: [Attachment] = []
     ) {
         key = Self.key(account, externalID)
         self.account = account
@@ -48,6 +52,8 @@ final class CalendarEvent {
         self.isOrganizer = isOrganizer
         self.organizerEmail = organizerEmail
         self.isRecurringOccurrence = isRecurringOccurrence
+        self.notes = notes
+        self.attachments = attachments
     }
 }
 
@@ -77,6 +83,14 @@ extension CalendarEvent {
             case declined
             case tentative
         }
+    }
+
+    /// A file added to the event, usually from Google Drive.
+    struct Attachment: Codable, Hashable {
+        var title: String
+        var url: URL
+        /// Google Drive file ID.
+        var fileID: String?
     }
 
     static func key(_ account: Account, _ externalID: String) -> String {

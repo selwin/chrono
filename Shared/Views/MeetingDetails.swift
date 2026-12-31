@@ -17,6 +17,8 @@ struct MeetingDetails: View {
 
     private var content: some View {
         let invitedGuests = event.invitedGuests
+        let notes = event.notes.flatMap(AttributedString.init(notes:))
+        let attachments = event.attachmentsNotLinked(in: notes)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
                 summary.frame(maxWidth: .infinity, alignment: .leading)
@@ -24,6 +26,18 @@ struct MeetingDetails: View {
             }
             organizerAndLink.padding(.top, 16)
             if !invitedGuests.isEmpty { guests(invitedGuests).padding(.top, 12) }
+            if notes != nil || !attachments.isEmpty {
+                // Scrolls only when the window is too short for all of it.
+                ViewThatFits(in: .vertical) {
+                    notesAndAttachments(notes: notes, attachments: attachments)
+                    ScrollView { notesAndAttachments(notes: notes, attachments: attachments) }
+                        // For the same reason as the guests.
+                        .clipped()
+                }
+                .padding(.top, 12)
+                // Gets the height that the rest of the card leaves. Last, because padding would hide it.
+                .layoutPriority(-1)
+            }
             if event.isCancelled { cancelledRow.padding(.top, 18) }
             if isDeleting {
                 HStack(spacing: 10) {
@@ -167,6 +181,29 @@ struct MeetingDetails: View {
             // the guests scroll out of the card.
             .clipped()
         }
+    }
+
+    /// Attachments come first, because long notes would hide them.
+    private func notesAndAttachments(notes: AttributedString?, attachments: [CalendarEvent.Attachment]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !attachments.isEmpty {
+                Captioned("Attachments") {
+                    ForEach(attachments, id: \.self) { file in
+                        Link(destination: file.url) {
+                            Label(file.title, systemImage: "paperclip").lineLimit(1).truncationMode(.middle)
+                                .contentShape(.rect)
+                        }
+                        .foregroundStyle(.pine)
+                        .frame(minHeight: 26)
+                        .help(file.title)
+                    }
+                }
+            }
+            if let notes {
+                Captioned("Notes") { Text(notes).textSelection(.enabled) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var cancelledRow: some View {
