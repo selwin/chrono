@@ -16,6 +16,7 @@
         private let accounts: [Account]
         private let events: [CalendarEvent]
         private let newMeeting: NewMeetingViewModel?
+        private let showing: ShowAll.Content?
         private static let timeZone = TimeZone(identifier: "Asia/Jakarta")!
         private static let now = date(day: 28, hour: 8, minute: 20)
         /// All of them are past guests, the most recent first.
@@ -29,8 +30,9 @@
         ])
 
         /// Shows the new meeting form when there is a draft. Its days count from the real today.
-        init(_ state: State, draft: EventDraft? = nil) {
+        init(_ state: State, draft: EventDraft? = nil, showing: ShowAll.Content? = nil) {
             self.state = state
+            self.showing = showing
             do {
                 container = try ModelContainer(
                     for: Account.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
@@ -76,7 +78,10 @@
                 },
                 selectedKey: selected?.key,
                 confirmingDelete: state == .confirmDelete ? selected : nil,
-                copied: state == .copied ? selected.map { .init(key: $0.key, place: .list) } : nil
+                copied: state == .copied ? selected.map { .init(key: $0.key, place: .list) } : nil,
+                expandedCard: selected.flatMap { meeting in
+                    showing.map { ShowAll(meetingKey: meeting.key, content: $0) }
+                }
             )
             .modelContainer(container)
             .environment(\.timeZone, Self.timeZone)
@@ -181,6 +186,8 @@
     #Preview("Long organizer address") { MeetingsPreview(.longOrganizer) }
     #Preview("Notes and attachments") { MeetingsPreview(.notes) }
     #Preview("Long notes") { MeetingsPreview(.longNotes) }
+    #Preview("All notes") { MeetingsPreview(.longNotes, showing: .notes) }
+    #Preview("All guests") { MeetingsPreview(.manyGuests, showing: .guests) }
     #Preview("Creating the link") { MeetingsPreview(.creatingLink) }
     #Preview("Link failed") { MeetingsPreview(.linkFailed) }
     #Preview("No Meet link") { MeetingsPreview(.noLink) }

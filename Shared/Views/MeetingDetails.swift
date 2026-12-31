@@ -3,10 +3,17 @@ import SwiftUI
 /// The floating card about the selected meeting.
 struct MeetingDetails: View {
     let event: CalendarEvent
+    /// The event's notes as text and links.
+    let notes: AttributedString?
+    /// Without the organizer.
+    let guests: [CalendarEvent.Guest]
     let isDeleting: Bool
     let isCopied: Bool
     let copy: () -> Void
     let delete: () -> Void
+    let showAll: (ShowAll.Content) -> Void
+    /// Here rather than in `NotesPreview`, because `ViewThatFits` has two of those and must not flip between them.
+    @State private var notesHeights = NotesPreview.Heights()
     @Environment(\.openURL) private var openURL
     @Environment(\.timeZone) private var timeZone
 
@@ -16,8 +23,6 @@ struct MeetingDetails: View {
     }
 
     private var content: some View {
-        let invitedGuests = event.invitedGuests
-        let notes = event.notes.flatMap(AttributedString.init(notes:))
         let attachments = event.attachmentsNotLinked(in: notes)
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 14) {
@@ -25,13 +30,14 @@ struct MeetingDetails: View {
                 if !event.isCancelled { moreMenu.disabled(isDeleting) }
             }
             organizerAndLink.padding(.top, 16)
-            if !invitedGuests.isEmpty { guests(invitedGuests).padding(.top, 12) }
-            if notes != nil || !attachments.isEmpty {
+            if !guests.isEmpty || !attachments.isEmpty || notes != nil {
+                let lists = lists(attachments: attachments)
                 // Scrolls only when the window is too short for all of it.
                 ViewThatFits(in: .vertical) {
-                    notesAndAttachments(notes: notes, attachments: attachments)
-                    ScrollView { notesAndAttachments(notes: notes, attachments: attachments) }
-                        // For the same reason as the guests.
+                    lists
+                    ScrollView { lists }
+                        // macOS extends a scroll view this near the title bar to the top of the window, so without
+                        // clipping its content scrolls out of the card.
                         .clipped()
                 }
                 .padding(.top, 12)
@@ -162,30 +168,17 @@ struct MeetingDetails: View {
         .help(label)
     }
 
-    private func guests(_ guests: [CalendarEvent.Guest]) -> some View {
-        Captioned("Guests") {
-            ScrollView {
-                LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .leading), count: 2),
-                    spacing: 0
-                ) {
-                    ForEach(guests, id: \.email) { GuestRow(guest: $0) }
+    /// Attachments come before the notes, so they stay close to the top.
+    private func lists(attachments: [CalendarEvent.Attachment]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if !guests.isEmpty {
+                Captioned("Guests") {
+                    GuestGrid(guests: ShowAll.shownGuests(of: guests))
+                    if let text = ShowAll.guestsLinkText(total: guests.count) {
+                        ShowAllLink(text: text) { showAll(.guests) }
+                    }
                 }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            // Six and a half rows, so a cut-off row shows that there are more.
-            .frame(maxHeight: 195)
-            // As short as its guests.
-            .fixedSize(horizontal: false, vertical: true)
-            // macOS extends a scroll view this near the title bar to the top of the window, so without clipping
-            // the guests scroll out of the card.
-            .clipped()
-        }
-    }
-
-    /// Attachments come first, because long notes would hide them.
-    private func notesAndAttachments(notes: AttributedString?, attachments: [CalendarEvent.Attachment]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
             if !attachments.isEmpty {
                 Captioned("Attachments") {
                     ForEach(attachments, id: \.self) { file in
@@ -200,7 +193,12 @@ struct MeetingDetails: View {
                 }
             }
             if let notes {
-                Captioned("Notes") { Text(notes).textSelection(.enabled) }
+                Captioned("Notes") {
+                    NotesPreview(notes: notes, heights: $notesHeights)
+                    if notesHeights.isCut {
+                        ShowAllLink(text: "Show all notes") { showAll(.notes) }
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -235,6 +233,73 @@ private struct Captioned<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(caption).font(.subheadline).foregroundStyle(.secondaryInk)
             content.font(.body).foregroundStyle(.ink).frame(minHeight: 20)
+        }
+    }
+}
+
+/// The first six lines of the notes.
+private struct NotesPreview: View {
+    struct Heights {
+        var shown: CGFloat = 0
+        var full: CGFloat = 0
+
+        /// Text with a line limit can be half a point shorter than the same lines without one.
+        var isCut: Bool { full > shown + 1 }
+    }
+
+    let notes: AttributedString
+    @Binding var heights: Heights
+
+    var body: some View {
+        // A line limit ends the text with "…", so it only sets the height, and the full text is cropped to it.
+        Text(notes).lineLimit(6).fixedSize(horizontal: false, vertical: true).hidden()
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.height
+            } action: {
+                heights.shown = $0
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .topLeading) {
+                Text(notes).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        heights.full = $0
+                    }
+            }
+            .clipped()
+            // Clipping hides the rest, but its links could still be clicked.
+            .contentShape(.rect)
+    }
+}
+
+/// Opens the card with everything that is cut here.
+private struct ShowAllLink: View {
+    let text: String
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Text(text).font(.callout.weight(.medium)).underline(isHovered).foregroundStyle(.pine)
+                .frame(height: 28)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .pointerStyle(.link)
+    }
+}
+
+/// Two columns, filled from left to right, then down.
+struct GuestGrid: View {
+    let guests: [CalendarEvent.Guest]
+
+    var body: some View {
+        LazyVGrid(
+            columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .leading), count: 2), spacing: 0
+        ) {
+            ForEach(guests, id: \.email) { GuestRow(guest: $0) }
         }
     }
 }
