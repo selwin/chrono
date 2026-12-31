@@ -5,7 +5,7 @@
     /// The meetings screen on Monday, 28 December 2026 at 08:20, in each of its states.
     struct MeetingsPreview: View {
         enum State: CaseIterable {
-            case normal, mixedReplies, pastMeetings, manyGuests, longOrganizer, notes, longNotes
+            case normal, invitations, mixedReplies, pastMeetings, manyGuests, longOrganizer, notes, longNotes
             case creatingLink, linkFailed, noLink, cancelled
             case confirmDelete, deleting, deleteFailed
             case signedOut, refreshFailed, empty, copied
@@ -96,6 +96,7 @@
             case .creatingLink, .linkFailed, .noLink: "Year-end review"
             case .cancelled: "Vendor catch-up"
             case .longOrganizer: "Call with Lisbon"
+            case .invitations: "Developer morning huddle with everyone"
             case .normal, .pastMeetings, .signedOut, .refreshFailed, .empty, .copied: "Design crit"
             }
         }
@@ -158,6 +159,16 @@
             .map { CalendarEvent.Attachment(title: $0, url: URL(string: "https://drive.google.com/open")!) }
 
             switch state {
+            case .invitations:
+                review.title = "Developer morning huddle with everyone"
+                for event in [vendor, review, lisbon] {
+                    event.isOrganizer = false
+                    event.organizerEmail = "fajar@example.com"
+                    event.selfAttendeeEmail = event.account?.email
+                }
+                vendor.guests.append(guest(studio.email))
+                review.guests.append(guest(selwin.email))
+                lisbon.guests.append(guest(studio.email, .declined))
             case .pastMeetings:
                 let guests = [guest("dina@example.com", .accepted)]
                 events.insert(event("Retro", from: selwin, date(day: 27, hour: 15), guests: guests), at: 0)
@@ -180,6 +191,7 @@
     }
 
     #Preview("Normal") { MeetingsPreview(.normal) }
+    #Preview("Invitations") { MeetingsPreview(.invitations) }
     #Preview("Mixed replies") { MeetingsPreview(.mixedReplies) }
     #Preview("Past meetings") { MeetingsPreview(.pastMeetings) }
     #Preview("Many guests") { MeetingsPreview(.manyGuests) }

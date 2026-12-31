@@ -27,6 +27,13 @@ final class CalendarEvent {
     var organizerEmail: String?
     /// One occurrence of a repeating event.
     var isRecurringOccurrence: Bool = false
+    /// The series' Google ID, for replying to all of it. Set for the same meetings as `isRecurringOccurrence`,
+    /// but nil if saved by an older version and not synced since.
+    var recurringEventID: String?
+    /// The guest Google marked as this account. Your answer is that guest's.
+    var selfAttendeeEmail: String?
+    /// The same for every occurrence of a series, and in every guest's calendar.
+    var iCalUID: String?
     /// What Google calls the description, as it sent it. Can contain HTML.
     var notes: String?
     var attachments: [Attachment] = []
@@ -35,8 +42,9 @@ final class CalendarEvent {
         account: Account, externalID: String, title: String, start: Date?, end: Date?, guests: [Guest] = [],
         state: State = .confirmed, meetingState: MeetingState? = nil, meetingURL: URL? = nil,
         calendarURL: URL? = nil, isCreatedByChrono: Bool = true, isOrganizer: Bool = true,
-        organizerEmail: String? = nil, isRecurringOccurrence: Bool = false, notes: String? = nil,
-        attachments: [Attachment] = []
+        organizerEmail: String? = nil, isRecurringOccurrence: Bool = false,
+        recurringEventID: String? = nil, selfAttendeeEmail: String? = nil, iCalUID: String? = nil,
+        notes: String? = nil, attachments: [Attachment] = []
     ) {
         key = Self.key(account, externalID)
         self.account = account
@@ -52,6 +60,9 @@ final class CalendarEvent {
         self.isOrganizer = isOrganizer
         self.organizerEmail = organizerEmail
         self.isRecurringOccurrence = isRecurringOccurrence
+        self.recurringEventID = recurringEventID
+        self.selfAttendeeEmail = selfAttendeeEmail
+        self.iCalUID = iCalUID
         self.notes = notes
         self.attachments = attachments
     }

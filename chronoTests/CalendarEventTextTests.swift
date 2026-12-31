@@ -63,6 +63,13 @@ struct CalendarEventTextTests {
         #expect(count(.needsAction, .needsAction) == nil)
         #expect(count(.accepted, .tentative, .needsAction) == [1, 3])
         #expect(count(.declined, .declined) == [0, 2])
+
+        // Your own answer to someone else's meeting counts too.
+        let invitation = event(guests: [CalendarEvent.Guest(email: "selwin@example.com", response: .accepted)])
+        invitation.isOrganizer = false
+        invitation.selfAttendeeEmail = "selwin@example.com"
+        let replies = try #require(invitation.replyCount)
+        #expect(replies == (accepted: 1, total: 1))
     }
 
     @Test(arguments: [

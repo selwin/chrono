@@ -39,14 +39,24 @@ extension CalendarEvent {
     /// Nil if Google didn't say who organizes someone else's meeting.
     var organizer: String? { organizerEmail ?? (isOrganizer ? account?.email : nil) }
 
-    /// Without the organizer, whom Google can list as a guest of their own meeting.
-    var invitedGuests: [Guest] {
+    /// Google can list the organizer as a guest of their own meeting.
+    private var guestsWithoutOrganizer: [Guest] {
         guests.filter { $0.email.caseInsensitiveCompare(organizer ?? "") != .orderedSame }
+    }
+
+    /// In the order to show them: you first. Without the organizer.
+    var invitedGuests: [Guest] {
+        var guests = guestsWithoutOrganizer
+        guard let selfAttendeeEmail, let index = guests.firstIndex(where: { $0.email == selfAttendeeEmail }) else {
+            return guests
+        }
+        guests.insert(guests.remove(at: index), at: 0)
+        return guests
     }
 
     /// How many guests accepted. Nil until someone replies.
     var replyCount: (accepted: Int, total: Int)? {
-        let guests = invitedGuests
+        let guests = guestsWithoutOrganizer
         guard guests.contains(where: { $0.response != .needsAction }) else { return nil }
         return (guests.count { $0.response == .accepted }, guests.count)
     }
@@ -76,7 +86,7 @@ extension CalendarEvent {
     /// What deleting the meeting does, naming the first few guests.
     var deletionText: String {
         let scope = isRecurringOccurrence ? "Only this occurrence is deleted. " : ""
-        let emails = invitedGuests.map(\.email)
+        let emails = guestsWithoutOrganizer.map(\.email)
         if emails.isEmpty { return "\(scope)This removes it from Google Calendar. chrono can’t undo it." }
         let named = 5
         let others = emails.count - named

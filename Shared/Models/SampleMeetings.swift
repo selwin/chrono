@@ -39,7 +39,17 @@ enum SampleMeetings {
         let vendor = event("Vendor catch-up", from: work, day: 3, hour: 16, guests: [budi, ana])
         let planning = event("Planning", from: work, day: 4, hour: 11, guests: [budi, dina, ana])
         let club = event("Book club", from: personal, day: 5, hour: 19, guests: [ana, budi])
-        for event in [retro, crit, vendor, club] {
+        let unanswered = CalendarEvent.Guest(email: work.email)
+        let declined = CalendarEvent.Guest(email: work.email, response: .declined)
+        let roadmap = event("Roadmap review", from: work, day: 1, hour: 14, guests: [budi, unanswered, dina])
+        let townHall = event("Town hall", from: work, day: 1, hour: 17, guests: [budi, declined, dina])
+        for event in [roadmap, townHall] {
+            event.isCreatedByChrono = false
+            event.isOrganizer = false
+            event.organizerEmail = "fajar@example.com"
+            event.selfAttendeeEmail = work.email
+        }
+        for event in [retro, crit, vendor, club, roadmap, townHall] {
             event.meetingState = .ready
             event.meetingURL = meetingURL
         }
@@ -52,7 +62,9 @@ enum SampleMeetings {
             CalendarEvent.Attachment(title: "Brand guide", url: URL(string: "https://example.com/brand.pdf")!)
         ]
 
-        for event in [retro, crit, review, interview, vendor, planning, club] { context.insert(event) }
+        for event in [retro, crit, review, interview, vendor, planning, club, roadmap, townHall] {
+            context.insert(event)
+        }
         try context.save()
     }
 

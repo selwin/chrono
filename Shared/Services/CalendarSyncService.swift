@@ -108,8 +108,9 @@ final class CalendarSyncService {
     }
 
     /// chrono's own meetings are saved even without a link. Others are saved only if they can be joined.
+    /// Declined invitations are kept, so the answer can be changed, but not your own meetings that you declined.
     private static func shouldSave(_ event: ProviderEvent, meetingURL: URL?) -> Bool {
-        if event.isDeclined { return false }
+        if event.isDeclined, event.organizer?.isSelf == true { return false }
         return event.isCreatedByChrono || (event.start != nil && !event.isAllDay && meetingURL != nil)
     }
 }

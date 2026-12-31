@@ -68,8 +68,12 @@ struct MeetingListTests {
         let ended = try event("ended", "2026-12-28 07:30")
         let cancelled = try event("cancelled", "2026-12-28 08:30", state: .cancelled)
         let deleting = try event("deleting", "2026-12-28 08:45")
+        let declined = try event("declined", "2026-12-28 08:50")
+        declined.isOrganizer = false
+        declined.selfAttendeeEmail = account.email
+        declined.guests = [CalendarEvent.Guest(email: account.email, response: .declined)]
         let next = try event("next", "2026-12-28 09:00")
-        let events = [ended, cancelled, deleting, next]
+        let events = [ended, cancelled, deleting, declined, next]
         #expect(try list(events, deleting: [deleting], at: "2026-12-28 08:20").upNext?.title == "next")
         // A running meeting stays until it ends.
         #expect(try list(events, at: "2026-12-28 09:29").upNext?.title == "next")

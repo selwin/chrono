@@ -53,6 +53,33 @@ struct CalendarEventTests {
         #expect(try context.fetch(CalendarEvent.bySoonest).map(\.title) == ["theirs"])
     }
 
+    /// The file has sample meetings, saved just before `selfAttendeeEmail` was added.
+    @Test func aDatabaseFromAnOlderVersionCanStillBeRead() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "chrono.store")
+        try FileManager.default.copyItem(at: Fixture.url("before-replies", "store"), to: url)
+
+        let oldContainer = try AccountService.openContainer(at: url)
+        // Reading a context's models crashes once its container is gone.
+        defer { withExtendedLifetime(oldContainer) {} }
+        let context = oldContainer.mainContext
+        let events = try context.fetch(CalendarEvent.bySoonest)
+        #expect(
+            events.map(\.title) == [
+                "Retro", "Design crit", "Year-end review", "Interview", "Vendor catch-up", "Planning", "Book club",
+            ])
+        #expect(events.allSatisfy { !$0.guests.isEmpty && $0.account != nil })
+        #expect(events.allSatisfy { $0.selfAttendeeEmail == nil && $0.recurringEventID == nil && $0.iCalUID == nil })
+        let crit = try #require(events.first { $0.title == "Design crit" })
+        #expect(crit.attachments.map(\.title) == ["Brand guide"])
+        #expect(events.map(\.isRecurringOccurrence) == [false, false, false, false, false, true, false])
+        #expect(try context.fetch(FetchDescriptor<Account>()).count == 2)
+        #expect(try context.fetch(FetchDescriptor<Contact>()).map(\.email) == ["budi@example.com"])
+        #expect(try context.fetch(FetchDescriptor<PastInvite>()).map(\.guestEmails) == [["budi@example.com"]])
+    }
+
     @Test func resettingRestoresDeletedSampleMeetings() throws {
         let sampleContainer = try SampleMeetings.makeContainer()
         let samples = sampleContainer.mainContext

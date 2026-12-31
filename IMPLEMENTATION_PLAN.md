@@ -47,12 +47,12 @@ What is left to build and check. `README.md` explains how chrono works now, and 
 **Success Criteria**: The checklist at the end of `invitations.md` passes, except for the differences below.
 **Tests**: Listed under each part below.
 **Design**: `invitations.md`, its 11 reference screens and its 14 pictures for the card, in `~/dev/screenshots/chrono-invitations`.
-**Status**: In Progress (18.1 is done. Its two open email checks moved to 18.4)
+**Status**: In Progress (18.1 is done, and its two open email checks moved to 18.4. 18.2 is built, and not yet smoke tested)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 18.1 Real replies | No app code. Send replies by hand from Google's OAuth Playground, with test accounts, and write the results here. They decide the request and its permission | Done: see "What Google does". |
-| 18.2 Your answer in the list | Save which guest you are, the `iCalUID` and the series' ID. Keep declined invitations. Rows show "Reply" or "Declined", Up next skips declined ones, and you come first in the guests, as "You" | Decline an invitation in Google Calendar: its row says "Declined" within 60 seconds. |
+| 18.2 Your answer in the list | Save which guest you are, the `iCalUID` and the series' ID. Keep declined invitations. Rows show "Reply" or "Declined", Up next skips declined ones, and you come first in the guests | Decline an invitation in Google Calendar: its row says "Declined" within 60 seconds. |
 | 18.3 Picture and question | The pictures, the question, the answer line and Change. Answers work on sample meetings only | Turn on Debug > Sample Data. Answer, change the answer, and press Escape. Resize the window: the picture is cropped, never stretched. |
 | 18.4 Sending | First the two checks under "Who finds out", which decide `sendUpdates`. Then the request, pending replies, the question about repeating meetings, and failures | Answer a real invitation: the organizer sees it. Turn Wi-Fi off and answer another: the question comes back with the error. |
 | 18.5 Final check | Motion, keyboard, VoiceOver, a preview for each of the 11 states, a comparison with each screen, and `README.md` | Go through the checklist. |
@@ -114,6 +114,7 @@ The organizer must find out and other guests must get no email. The value stays 
 - **Sizes follow the app**, as in Stage 17. Yes, No and Maybe match the app's Join button, which is 28 pt high with 8 pt corners, not 38 and 10. Text is scaled down to match.
 - **No "Reply sent" message.** The app has no short messages to copy, and the design shows the answer before it is sent. The answer line replaces it, and VoiceOver announces the answer.
 - **The alert says "is a repeating meeting"**, because Google sends the repeat rule only with the series.
+- **Your entry in the guests isn't labelled "You".** It comes first, and looks like any other guest.
 - **"Delete…" needs no change.** It is already missing from other people's meetings.
 - **The pictures are HEIC at quality 80**, converted from the PNGs, at 1x and 2x. No Mac uses 3x. They can't be SVG, because macOS ignores the blur, which turns the mist into hard-edged shapes.
 - **Invitations that Google keeps off the calendar aren't shown.** It can do that for unknown senders, until they are answered by email.
