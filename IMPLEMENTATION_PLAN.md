@@ -42,6 +42,82 @@ What is left to build and check. `README.md` explains how chrono works now, and 
 - **The card itself takes the keyboard**, without a ring, so the scroll keys work and the arrow keys don't change the meeting behind it. Closing it gives the keyboard back to the list of meetings.
 - **The notes are read once**, in `MeetingsScreen`, and given to both cards.
 
+## Stage 18: Reply to invitations
+**Goal**: An unanswered invitation shows a picture and "Are you going?" with Yes, No and Maybe. The answer goes to Google and can be changed later.
+**Success Criteria**: The checklist at the end of `invitations.md` passes, except for the differences below.
+**Tests**: Listed under each part below.
+**Design**: `invitations.md`, its 11 reference screens and its 14 pictures for the card, in `~/dev/screenshots/chrono-invitations`.
+**Status**: In Progress (18.1 is done. Its two open email checks moved to 18.4)
+
+| Step | Build | Smoke test |
+|---|---|---|
+| 18.1 Real replies | No app code. Send replies by hand from Google's OAuth Playground, with test accounts, and write the results here. They decide the request and its permission | Done: see "What Google does". |
+| 18.2 Your answer in the list | Save which guest you are, the `iCalUID` and the series' ID. Keep declined invitations. Rows show "Reply" or "Declined", Up next skips declined ones, and you come first in the guests, as "You" | Decline an invitation in Google Calendar: its row says "Declined" within 60 seconds. |
+| 18.3 Picture and question | The pictures, the question, the answer line and Change. Answers work on sample meetings only | Turn on Debug > Sample Data. Answer, change the answer, and press Escape. Resize the window: the picture is cropped, never stretched. |
+| 18.4 Sending | First the two checks under "Who finds out", which decide `sendUpdates`. Then the request, pending replies, the question about repeating meetings, and failures | Answer a real invitation: the organizer sees it. Turn Wi-Fi off and answer another: the question comes back with the error. |
+| 18.5 Final check | Motion, keyboard, VoiceOver, a preview for each of the 11 states, a comparison with each screen, and `README.md` | Go through the checklist. |
+
+**What Google does (18.1)**
+
+Tested on 31 December 2026 with an organizer on a custom domain and an invited Gmail account.
+- **Permission**: `calendar.events.owned` is enough to reply from the invited account's primary calendar. Nobody has to sign in again.
+- **Request**: `PATCH` the event with `attendeesOmitted: true` and one attendee, you, with only `email`, `responseStatus` and `comment`. The guest list and everyone else's answers and comments stay, and the response has the whole event.
+- **Read the event first**, to get your comment: Google deletes it if the reply leaves it out. For a series reply, read the series itself. `ProviderEvent.Attendee` needs a `comment` for this. Google keeps `optional` and `additionalGuests` without being sent them, and `self` is read-only, so none of them is sent.
+- **Series**: a series reply replaces the answers already given to single meetings, and deletes their comments. Replying to one meeting leaves the others and the series alone.
+- **The organizer's calendar can be a few seconds behind.** One reply took about 3 seconds to show there.
+- **Payloads** for mocks are in `chronoTests/Fixtures/Replies`: real requests and responses, with addresses, Meet links, PINs and tokens replaced.
+
+**Who finds out (`sendUpdates`)**
+
+The organizer must find out and other guests must get no email. The value stays open until the two untested rows are filled in, at the start of 18.4. For each value, check the calendar and the inbox separately.
+
+| Who | Sees the reply in their calendar | Gets an email about it |
+|---|---|---|
+| Organizer on Google Calendar | Yes with `all`, `externalOnly` and `none` | Only with `all` |
+| Guest on iCloud | Not checked | No with `all` and `externalOnly`. `none` not tested |
+| Guest on Google Calendar | Not tested | Not tested |
+| Organizer outside Google, such as iCloud | Not tested | Not tested |
+
+**When to ask**
+- **One rule decides both the question and the "Reply" label**: someone else organizes the meeting, you haven't answered, and it is neither cancelled nor over. Both use the time that `MeetingsView` passes down, so they go together when the meeting ends.
+- **Only invitations with a link to join are listed**, as now. That includes declined ones. A meeting you organize but declined stays hidden, as now.
+- **Tests**: every row of the design's table, a meeting that ends, each answer's row, and Up next.
+
+**Saved data**
+- **`selfAttendeeEmail`** is the address Google marks as `self` in the guests. Your answer is that guest's answer, so it is saved only once. Nil means Google marked nobody, or the meeting was saved by an older version and hasn't synced since. Neither shows a question.
+- **`recurringEventID`** is the series' ID, for sending. `isRecurringOccurrence` stays as it is, for the delete message.
+- **Tests**: a database saved by the current version, with sample meetings only, is added to the tests, and every record in it can still be read.
+
+**Pending replies**
+- **`CalendarSyncService` sends replies and keeps the unconfirmed ones in memory.** The row, the card, the guests, the count and Up next show a pending answer over the saved one. Saved meetings hold only what Google confirmed, so a sync can't undo an answer on screen, and quitting halfway leaves nothing wrong.
+- **One reply at a time for each account and series**, or for each meeting that doesn't repeat. Until it is done, the buttons and Change are disabled on every meeting of that series.
+- **One meeting**: once Google confirms, wait for any running sync, which may have read the old answer. Then save the confirmed answer and drop the pending one. No refresh is needed.
+- **A series**: only the open meeting shows the pending answer. Once Google confirms, `syncAgain` waits for the running sync and refreshes the account, and each meeting takes the answer Google returns. Then the pending one is dropped.
+- **If that refresh fails**, the reply still counts as sent. Google confirmed the answer only for the series, so every meeting shows its last saved answer until the next successful sync. The sidebar says "Couldn't refresh meetings", as it does now.
+- **If the reply fails**, the pending answer is dropped, so the latest saved one shows. If that meeting is still open, the question comes back with the error under it, and with the saved answer selected if there is one. The compact answer line has no place for an error.
+- **After a timeout, nobody knows whether Google has the reply.** The next successful sync shows it. Sending it again can send another email.
+- **Tests**: a sync that read the old answer and finishes before or after Google confirms; a second reply in the same series; a failed first answer and a failed Change; a failed refresh, which leaves every saved answer as it was.
+- **Tests with the payloads**: for one meeting, one occurrence and a series, compare the decoded request's target ID, `attendeesOmitted`, its only attendee, the new answer and the kept comment, not the raw JSON. Separately, a series reply replaces the answer of an occurrence that had its own. Tests of which meetings are listed use a fixed time, because the payloads are from January 2027.
+
+**Views**
+- **`MeetingDetails` keeps Change, the question about repeating meetings, and focus** in `@State`. Its `.id` already resets them when another meeting is selected. Previews of those two states show the card alone, so the state can be passed in.
+- **`MeetingsViewModel` has the reply action and its error**, with the meeting it belongs to. There is no new view model.
+- **The picture is chosen only for the open card.** Tests: the picture for fixed `iCalUID`s, and that all 14 names are in the asset catalog.
+
+**Files**
+- New: `Shared/Models/Invitation.swift` (when to ask, and which picture), `Shared/Views/InvitationViews.swift` (picture, question and answer line), `Shared/Invitations.xcassets`, `chronoTests/InvitationTests.swift`, and the saved database for the tests
+- Data and sending: `CalendarEvent.swift`, `ProviderEvent.swift`, `CalendarAPI.swift`, `CalendarSyncService.swift`, `MeetingsViewModel.swift`, `MeetingList.swift`
+- Screens: `MeetingDetails.swift`, `MeetingsScreen.swift`, `MeetingsSidebar.swift`, `MeetingsView.swift`, `CalendarEvent+Text.swift`, `ChronoApp.swift`
+- Samples, previews, the tests of the files above, and `README.md`
+
+**Different from the design**
+- **Sizes follow the app**, as in Stage 17. Yes, No and Maybe match the app's Join button, which is 28 pt high with 8 pt corners, not 38 and 10. Text is scaled down to match.
+- **No "Reply sent" message.** The app has no short messages to copy, and the design shows the answer before it is sent. The answer line replaces it, and VoiceOver announces the answer.
+- **The alert says "is a repeating meeting"**, because Google sends the repeat rule only with the series.
+- **"Delete…" needs no change.** It is already missing from other people's meetings.
+- **The pictures are HEIC at quality 80**, converted from the PNGs, at 1x and 2x. No Mac uses 3x. They can't be SVG, because macOS ignores the blur, which turns the mist into hard-edged shapes.
+- **Invitations that Google keeps off the calendar aren't shown.** It can do that for unknown senders, until they are answered by email.
+
 ## New Meeting redesign (Stages 9 to 13)
 
 The design is `2-new-meeting.md` in the `chrono-design` folder, which is outside this repository (`~/dev/screenshots/chrono-design`). Its rules, sizes, colors and messages apply unless this section says otherwise.

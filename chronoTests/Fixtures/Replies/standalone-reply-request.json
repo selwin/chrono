@@ -1,0 +1,10 @@
+{
+  "attendeesOmitted": true,
+  "attendees": [
+    {
+      "email": "a@example.com",
+      "responseStatus": "accepted",
+      "comment": "keep this note"
+    }
+  ]
+}
