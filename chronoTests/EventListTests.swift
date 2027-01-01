@@ -2,7 +2,7 @@ import Foundation
 import Testing
 
 @MainActor
-struct MeetingListTests {
+struct EventListTests {
     private static let jakarta = TimeZone(identifier: "Asia/Jakarta")!
     private let account = Account(provider: .google, externalID: "1", email: "selwin@example.com")
 
@@ -21,10 +21,18 @@ struct MeetingListTests {
             state: state)
     }
 
+    /// From midnight on `day`.
+    private func allDayEvent(_ title: String, _ day: String, days: Double = 1) throws -> CalendarEvent {
+        let start = try date("\(day) 00:00")
+        return CalendarEvent(
+            account: account, externalID: title, title: title, start: start,
+            end: start.addingTimeInterval(days * 24 * 60 * 60), isAllDay: true)
+    }
+
     private func list(_ events: [CalendarEvent], deleting: [CalendarEvent] = [], at now: String) throws
-        -> MeetingList
+        -> EventList
     {
-        MeetingList(events, deletingKeys: Set(deleting.map(\.key)), now: try date(now), timeZone: Self.jakarta)
+        EventList(events, deletingKeys: Set(deleting.map(\.key)), now: try date(now), timeZone: Self.jakarta)
     }
 
     @Test func groupsMeetingsByDayAroundMidnightAndTheNewYear() throws {
@@ -53,8 +61,8 @@ struct MeetingListTests {
         let events = [try event("a", "2026-12-29 01:00")]
         let losAngeles = TimeZone(identifier: "America/Los_Angeles")!
         let now = try date("2026-12-28 23:00")
-        #expect(MeetingList(events, now: now, timeZone: Self.jakarta).currentDays.map(\.heading) == ["Tomorrow"])
-        #expect(MeetingList(events, now: now, timeZone: losAngeles).currentDays.map(\.heading) == ["Today"])
+        #expect(EventList(events, now: now, timeZone: Self.jakarta).currentDays.map(\.heading) == ["Tomorrow"])
+        #expect(EventList(events, now: now, timeZone: losAngeles).currentDays.map(\.heading) == ["Today"])
     }
 
     @Test func cancelledMeetingsWithoutATimeComeLast() throws {
@@ -80,6 +88,29 @@ struct MeetingListTests {
         #expect(try list(events, at: "2026-12-28 09:30").upNext == nil)
     }
 
+    @Test func allDayEventsAreListedTodayUntilTheirLastDayEnds() throws {
+        let events = [
+            try allDayEvent("offsite", "2026-12-26", days: 3), try allDayEvent("yesterday", "2026-12-27"),
+            try event("meeting", "2026-12-28 09:00"), try allDayEvent("tomorrow", "2026-12-29"),
+        ]
+        let running = try list(events, at: "2026-12-28 08:20")
+        #expect(running.pastDays.map { $0.events.map(\.title) } == [["yesterday"]])
+        #expect(running.currentDays.map { $0.events.map(\.title) } == [["offsite", "meeting"], ["tomorrow"]])
+
+        let ended = try list(events, at: "2026-12-29 00:00")
+        #expect(ended.pastDays.map { $0.events.map(\.title) } == [["offsite"], ["meeting"]])
+    }
+
+    @Test func onlyAMeetingWithATimeIsUpNext() throws {
+        let other = CalendarEvent(
+            account: account, externalID: "focus", title: "focus", kind: .other, start: try date("2026-12-28 08:30"),
+            end: try date("2026-12-28 17:00"))
+        let events = [try allDayEvent("offsite", "2026-12-28"), other]
+        let withMeeting = try list(events + [event("meeting", "2026-12-28 09:00")], at: "2026-12-28 08:20")
+        #expect(withMeeting.upNext?.title == "meeting")
+        #expect(try list(events, at: "2026-12-28 08:20").upNext == nil)
+    }
+
     @Test func aMissingSelectionFallsBackToUpNextThenTheFirstMeeting() throws {
         let ended = try event("ended", "2026-12-28 07:30")
         let next = try event("next", "2026-12-28 09:00")
@@ -92,6 +123,11 @@ struct MeetingListTests {
         #expect(try list([ended, later], at: "2026-12-28 08:20").selection(keeping: next.key)?.title == "later")
         #expect(try list([ended], at: "2026-12-28 08:20").selection(keeping: next.key)?.title == "ended")
         #expect(try list([], at: "2026-12-28 08:20").selection(keeping: next.key) == nil)
+
+        // Without a meeting to come, it is the first event of the day the list opens on.
+        let past = try event("past", "2026-12-27 09:00")
+        let birthday = try allDayEvent("birthday", "2026-12-29")
+        #expect(try list([past, birthday], at: "2026-12-28 08:20").selection(keeping: nil)?.title == "birthday")
     }
 
     @Test func movingTheSelectionStopsAtBothEnds() throws {
@@ -114,7 +150,7 @@ struct MeetingListTests {
         #expect(problem([]) == nil)
 
         let failed = try #require(problem([account.key]))
-        #expect(failed.title == "Couldn't refresh meetings")
+        #expect(failed.title == "Couldn't refresh events")
         #expect(failed.lastLoadedText == "Last loaded 08:03")
         #expect(failed.signedOutAccount == nil)
 

@@ -170,13 +170,13 @@ struct ReplyRow: View {
 }
 
 extension CalendarEvent.Guest.Response {
-    /// The title of the alert about a repeating meeting.
+    /// The title of the alert about a repeating event.
     var scopeQuestion: String {
         switch self {
         case .needsAction: ""
-        case .accepted: "Say yes to which meetings?"
-        case .declined: "Say no to which meetings?"
-        case .tentative: "Say maybe to which meetings?"
+        case .accepted: "Say yes to which events?"
+        case .declined: "Say no to which events?"
+        case .tentative: "Say maybe to which events?"
         }
     }
 

@@ -10,9 +10,14 @@ final class CalendarEvent {
     @Attribute(.unique) private(set) var key: String
     var account: Account?
     var title: String
+    /// Nil means a meeting, saved by an older version and not synced since. Without the optional, reading one crashes.
+    var kind: Kind?
     /// Google can leave the times out of a cancelled event.
     var start: Date?
     var end: Date?
+    /// Google gives only days for these. `start` is the first day's midnight where the Mac was when it synced,
+    /// and `end` is the midnight after the last day.
+    var isAllDay: Bool = false
     var guests: [Guest]
     var state: State
     /// Whether `meetingURL` is ready, unlike `state`, which is about the event itself.
@@ -39,7 +44,8 @@ final class CalendarEvent {
     var attachments: [Attachment] = []
 
     init(
-        account: Account, externalID: String, title: String, start: Date?, end: Date?, guests: [Guest] = [],
+        account: Account, externalID: String, title: String, kind: Kind = .meeting, start: Date?, end: Date?,
+        isAllDay: Bool = false, guests: [Guest] = [],
         state: State = .confirmed, meetingState: MeetingState? = nil, meetingURL: URL? = nil,
         calendarURL: URL? = nil, isCreatedByChrono: Bool = true, isOrganizer: Bool = true,
         organizerEmail: String? = nil, isRecurringOccurrence: Bool = false,
@@ -49,8 +55,10 @@ final class CalendarEvent {
         key = Self.key(account, externalID)
         self.account = account
         self.title = title
+        self.kind = kind
         self.start = start
         self.end = end
+        self.isAllDay = isAllDay
         self.guests = guests
         self.state = state
         self.meetingState = meetingState
@@ -69,6 +77,14 @@ final class CalendarEvent {
 }
 
 extension CalendarEvent {
+    /// Not Google's `eventType`, which doesn't tell meetings from other events. Raw values are saved.
+    enum Kind: String, Codable {
+        case meeting
+        case birthday
+        /// Everything else, such as an appointment, a flight or focus time.
+        case other
+    }
+
     /// Google calls this the event's status. Raw values are Google's, and are saved.
     enum State: String, Codable {
         case confirmed

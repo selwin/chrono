@@ -231,13 +231,11 @@ final class NewMeetingViewModel {
             try? await Task.sleep(for: delay)
             // A failed request just waits for the next one.
             guard let event = try? await api.getEvent(id: eventID, accessToken: accessToken) else { continue }
-            let meetingURL = event.meetingURL
-            let state = event.meetingState(meetingURL: meetingURL)
-            if state == .pending { continue }
+            if event.meetingState == .pending { continue }
             // Looked up again because the account may have been removed.
             guard let meeting = try? container.mainContext.event(key) else { return }
-            meeting.meetingState = state
-            meeting.meetingURL = meetingURL
+            meeting.meetingState = event.meetingState
+            meeting.meetingURL = event.meetingURL
             try? container.mainContext.saveOrRollBack()
             return
         }
@@ -252,7 +250,7 @@ final class NewMeetingViewModel {
         let contacts = try guests.map { try context.contact(Contact.key(account, $0)) }
 
         let confirmedAt = Date.now
-        let meeting = event.makeCalendarEvent(for: account, meetingURL: event.meetingURL)
+        let meeting = event.makeCalendarEvent(for: account)
         context.insert(meeting)
         for (email, contact) in zip(guests, contacts) {
             // Inserting another with the same key would reset `createdAt`.

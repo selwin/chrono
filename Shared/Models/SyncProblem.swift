@@ -18,7 +18,7 @@ struct SyncProblem {
             let failed = accounts.filter { $0.state == .checkFailed || failedKeys.contains($0.key) }
             guard !failed.isEmpty else { return nil }
             // Not why, because the cause can be the connection, Google, or saving on this Mac.
-            title = "Couldn't refresh meetings"
+            title = "Couldn't refresh events"
             signedOutAccount = nil
             // The oldest, so the text is true of every meeting shown.
             loadedAt = failed.compactMap(\.eventsLoadedAt).min()

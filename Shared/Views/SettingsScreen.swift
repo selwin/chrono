@@ -66,7 +66,7 @@ struct SettingsScreen: View {
             Button("Remove", role: .destructive) { actions.remove(account) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("chrono will stop showing its meetings. They stay in Google Calendar.")
+            Text("chrono will stop showing its events. They stay in Google Calendar.")
         }
     }
 

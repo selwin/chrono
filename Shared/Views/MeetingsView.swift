@@ -35,7 +35,7 @@ struct MeetingsView: View {
                 newMeetingForm: showsNewMeeting
                     ? NewMeetingView(viewModel: newMeeting, addressBook: addressBook, close: closeForm) : nil)
         }
-        .navigationTitle("Meetings")
+        .navigationTitle("Events")
         .task {
             guard !isSample else { return }
             await calendarSync.syncAccounts()

@@ -1,0 +1,101 @@
+#if DEBUG
+    import Foundation
+    import SwiftData
+
+    /// Sample meetings use reserved email domains.
+    @MainActor
+    enum SampleMeetings {
+        static func makeContainer() throws -> ModelContainer {
+            let container = try ModelContainer(
+                for: Account.self,
+                configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            try reset(container.mainContext)
+            return container
+        }
+
+        static func reset(_ context: ModelContext) throws {
+            for account in try context.fetch(FetchDescriptor<Account>()) { context.delete(account) }
+            // Saved before inserting, or the old and new meetings would share keys.
+            try context.save()
+
+            let work = Account(provider: .google, externalID: "sample-work", email: "you@example.com")
+            let personal = Account(provider: .google, externalID: "sample-personal", email: "you@example.org")
+            personal.state = .needsReconnect
+            personal.eventsLoadedAt = Calendar.current.date(bySettingHour: 14, minute: 3, second: 0, of: .now)
+            context.insert(work)
+            context.insert(personal)
+
+            let meetingURL = URL(string: "https://meet.google.com/abc-defg-hij")
+            let budi = CalendarEvent.Guest(email: "budi@example.com", response: .accepted)
+            let dina = CalendarEvent.Guest(email: "dina@example.com")
+            let ana = CalendarEvent.Guest(email: "ana@example.com", response: .declined)
+
+            let retro = event("Retro", from: work, day: -1, hour: 23, guests: [budi, dina])
+            let crit = event("Design crit", from: work, day: 0, hour: 9, guests: [budi])
+            // Always up next, whenever the samples are made.
+            crit.start = Date.now.addingTimeInterval(40 * 60)
+            crit.end = crit.start?.addingTimeInterval(1800)
+            let review = event("Year-end review", from: work, day: 2, hour: 10, guests: [dina])
+            let interview = event("Interview", from: work, day: 2, hour: 15, guests: [budi])
+            let vendor = event("Vendor catch-up", from: work, day: 3, hour: 16, guests: [budi, ana])
+            let planning = event("Planning", from: work, day: 4, hour: 11, guests: [budi, dina, ana])
+            let club = event("Book club", from: personal, day: 5, hour: 19, guests: [ana, budi])
+            let unanswered = CalendarEvent.Guest(email: work.email)
+            let declined = CalendarEvent.Guest(email: work.email, response: .declined)
+            let roadmap = event("Roadmap review", from: work, day: 1, hour: 14, guests: [budi, unanswered, dina])
+            let townHall = event("Town hall", from: work, day: 1, hour: 17, guests: [budi, declined, dina])
+            let huddles = [2, 3].map { day in
+                event(
+                    "Morning huddle", from: work, day: day, hour: 8, guests: [budi, unanswered, dina],
+                    id: "huddle-\(day)")
+            }
+            for huddle in huddles {
+                huddle.isRecurringOccurrence = true
+                huddle.recurringEventID = "huddle"
+            }
+            for event in [roadmap, townHall] + huddles {
+                event.isCreatedByChrono = false
+                event.isOrganizer = false
+                event.organizerEmail = "fajar@example.com"
+                event.selfAttendeeEmail = work.email
+            }
+            for event in [retro, crit, vendor, club, roadmap, townHall] + huddles {
+                event.meetingState = .ready
+                event.meetingURL = meetingURL
+            }
+            review.meetingState = .pending
+            interview.meetingState = .failed
+            vendor.state = .cancelled
+            crit.notes =
+                #"Bring your <a href="https://example.com/sketches">sketches</a>.<ul><li>Icons</li><li>Colors</li></ul>"#
+            crit.attachments = [
+                CalendarEvent.Attachment(title: "Brand guide", url: URL(string: "https://example.com/brand.pdf")!)
+            ]
+
+            let dentist = event("Dentist", from: personal, day: 1, hour: 11, kind: .other)
+            let birthday = event("Dina’s birthday", from: personal, day: 1, hour: 0, kind: .birthday, lastingDays: 1)
+            // Already running, and ends tomorrow.
+            let offsite = event("Team offsite", from: work, day: -1, hour: 0, guests: [budi, dina], lastingDays: 3)
+
+            let others = [dentist, birthday, offsite]
+            for event in [retro, crit, review, interview, vendor, planning, club, roadmap, townHall] + huddles + others
+            {
+                context.insert(event)
+            }
+            try context.save()
+        }
+
+        private static func event(
+            _ title: String, from account: Account, day: Int, hour: Int, kind: CalendarEvent.Kind = .meeting,
+            guests: [CalendarEvent.Guest] = [], id: String? = nil, lastingDays days: Int? = nil
+        ) -> CalendarEvent {
+            let today = Calendar.current.startOfDay(for: .now)
+            let start = Calendar.current.date(byAdding: DateComponents(day: day, hour: hour), to: today)!
+            let allDayEnd = days.flatMap { Calendar.current.date(byAdding: .day, value: $0, to: start) }
+            return CalendarEvent(
+                account: account, externalID: id ?? title, title: title, kind: kind, start: start,
+                end: allDayEnd ?? start.addingTimeInterval(1800), isAllDay: days != nil, guests: guests,
+                calendarURL: URL(string: "https://calendar.google.com/calendar/"))
+        }
+    }
+#endif

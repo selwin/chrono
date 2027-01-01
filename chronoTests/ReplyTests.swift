@@ -158,7 +158,7 @@ extension GoogleTests {
             ([CalendarEndpoint.Reply.failure(.timedOut)], ReplyScope.thisMeeting, "wasn’t sent. Check your connection"),
             ([.error(500, message: "Backend error.")], .thisMeeting, "wasn’t sent. Backend error."),
             ([.error(404)], .thisMeeting, "wasn’t sent. You’re no longer invited"),
-            ([.event()], .everyMeeting, "Try “Only this meeting”"),
+            ([.event()], .everyMeeting, "Try “Only this event”"),
             ([invitation, .failure(.notConnectedToInternet)], .thisMeeting, "wasn’t sent. Check your connection"),
             ([invitation, .failure(.timedOut)], .thisMeeting, "may have been sent"),
             ([invitation, .error(503)], .everyMeeting, "may have been sent"),

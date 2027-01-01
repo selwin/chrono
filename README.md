@@ -1,6 +1,6 @@
 # chrono
 
-A small Mac app for creating Google Calendar meetings with a Meet link and joining the ones you're invited to. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited recently or often together and, as you type, anyone you've invited before or, if you allow it, have in Apple Contacts, lists the online meetings in your primary calendars when Google supplies the link, and answers invitations to them; `IMPLEMENTATION_PLAN.md` has what comes next. chrono doesn't edit meetings or create repeating ones; each meeting has an **Open in Google Calendar** link for that.
+A small Mac app for creating Google Calendar meetings with a Meet link and joining the ones you're invited to. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited recently or often together and, as you type, anyone you've invited before or, if you allow it, have in Apple Contacts, lists the events in your primary calendars, and answers invitations; `IMPLEMENTATION_PLAN.md` has what comes next. chrono doesn't edit meetings or create repeating ones; each meeting has an **Open in Google Calendar** link for that.
 
 ## Setup
 
@@ -116,11 +116,21 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 - **Labels**: a button below the field shows the first name if Apple Contacts has it, and the address if it doesn't or if two buttons would look the same. Its tooltip always has the address. Long addresses in a small window can leave room for fewer buttons.
 - **Forgetting**: the × on a match, or **Forget** in a button's right-click menu (Delete on the keyboard), removes an address from the contacts and saved guest lists of every account. Inviting it again brings it back. Someone who is also in Apple Contacts can still be offered as you type, and a saved title can still contain the address.
 
-### Listing meetings
+### Listing events
 
 - chrono asks Google every 60 seconds while its window is open, when you switch to it, and after creating a meeting.
 - It loads each account's primary calendar, from 24 hours ago to 30 days ahead. Meetings made in chrono are also loaded beyond that, or a sync would remove one just created for two months ahead.
-- It lists meetings with a link from Google, and all of chrono's own. It leaves out other people's all-day events, and your own meetings if you declined them.
+- It lists every event except your own that you declined. Only links that Google supplies can be joined.
+- **Each event is one of three kinds**:
+
+  | `CalendarEvent.Kind` | What it covers |
+  |---|---|
+  | `meeting` | Someone else is invited, or there is a link to join, even one Google is still making |
+  | `birthday` | Google marks it as a birthday |
+  | `other` | Everything else, such as an appointment, a flight or focus time |
+
+- **Up next is always a meeting with a time.** Other kinds and all-day events can run for days, and would hide the next meeting to join.
+- **An all-day event** comes before the day's other events. One that lasts several days is listed once, under its first day and then under Today until it ends.
 - An invitation you haven't answered is marked **Reply** until it ends, if Google identifies you as one of its guests. It doesn't when only a group was invited. One you declined stays listed as **Declined**, but is never Up next.
 - An account that fails to load keeps its saved meetings, and the problem shows below the list.
 
@@ -134,7 +144,7 @@ An invitation you haven't answered shows a picture and "Are you attending?" with
 - **Only the organizer is emailed**, as far as we could test. See [Sending replies](#sending-replies).
 - **For a repeating meeting**, chrono asks whether the answer is for only this meeting or for every one. Answering for every meeting replaces the answers you gave to single ones, and deletes their comments.
 - **If a reply fails**, your previous answer, or the question, comes back with the reason below it. After a timeout or a server error, Google may still have the reply, so the message says that trying again can send another email.
-- **You can be invited to only some meetings of a series.** "Every meeting" then fails, and the message suggests "Only this meeting".
+- **You can be invited to only some meetings of a series.** "Every event" then fails, and the message suggests "Only this event".
 - **The picture** is one of 14, chosen from the meeting's `iCalUID`, so a meeting or series has the same one on every launch and every Mac.
 
 ### Guests, notes and attachments
@@ -180,14 +190,14 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `GuestSuggester` | Decides who to offer as a guest, and in which order |
 | `MeetingLinkOpener` | Opens meeting links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
-| `MeetingList` | Groups the meetings by day, and picks Up next |
+| `EventList` | Groups the events by day, and picks Up next |
 | `Invitation.swift` | When to ask for an answer, and which picture to show |
 | `ShowAll`, `ShowAllCard` | What the details leave out, and the card that shows all of it |
 | `MeetingsViewModel` | Deletes meetings |
 | `SettingsView`, `SettingsScreen` | `SettingsView` loads data and handles actions. `SettingsScreen` draws the window |
 
 - **The parser can be replaced.** Write another `EventParser` and pass it to `NewMeetingViewModel`. The date rules and the check that no words were invented still apply. Apple's on-device model was tried: it took about 0.8 seconds a prompt and sometimes invented a day.
-- **`CalendarEvent`, not `Meeting`**, because to Google a meeting is an event with guests and a link. The screens say "meeting".
+- **`CalendarEvent`, not `Meeting`**, because to Google a meeting is an event with guests and a link. The screens say "event" for any kind, and the third kind is `other` because every `CalendarEvent` is an event. Google's own `eventType` can't replace `Kind`: it is "default" for meetings and for most other events.
 - **SwiftUI can redraw a view after its model is deleted**, and reading that model crashes. Check `modelContext != nil` first.
 - **Never rename** the bundle ID, the Keychain service or the event tag `meeting-invite-app`. That would sign everyone out or hide existing meetings.
 - **App Sandbox is off.** Turning it on needs incoming and outgoing connections, and access to Contacts.

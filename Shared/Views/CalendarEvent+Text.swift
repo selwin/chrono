@@ -4,8 +4,14 @@ import Foundation
 extension CalendarEvent {
     var isCancelled: Bool { state == .cancelled }
 
-    /// Such as "09:00 - 09:30".
+    /// When it starts, for its row: "All day" or a time such as "09:00".
+    func startText(in timeZone: TimeZone) -> String? {
+        isAllDay ? "All day" : start?.timeText(in: timeZone)
+    }
+
+    /// "All day", or times such as "09:00 - 09:30".
     func timeRangeText(in timeZone: TimeZone) -> String? {
+        if isAllDay { return "All day" }
         guard let start, let end else { return nil }
         return "\(start.timeText(in: timeZone)) - \(end.timeText(in: timeZone))"
     }

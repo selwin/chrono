@@ -91,8 +91,8 @@ final class CalendarSyncService {
         case CalendarAPI.ReplyError.unconfirmed:
             "Google Calendar didn’t confirm your reply, so it may have been sent. Trying again can send another email."
         case CalendarAPI.ReplyError.notInvited where scope == .everyMeeting:
-            "Your reply wasn’t sent. You may be invited to only some of these meetings. Try “Only this meeting”."
-        case CalendarAPI.ReplyError.notInvited: "Your reply wasn’t sent. You’re no longer invited to this meeting."
+            "Your reply wasn’t sent. You may be invited to only some of these events. Try “Only this event”."
+        case CalendarAPI.ReplyError.notInvited: "Your reply wasn’t sent. You’re no longer invited to this event."
         case is URLError: "Your reply wasn’t sent. Check your connection and try again."
         default: "Your reply wasn’t sent. \(Account.describe(error, for: account))"
         }
@@ -148,13 +148,12 @@ final class CalendarSyncService {
                 savedEventsByKey[key]?.state = .cancelled
                 continue
             }
-            let meetingURL = event.meetingURL
-            guard Self.shouldSave(event, meetingURL: meetingURL) else { continue }
+            guard Self.shouldSave(event) else { continue }
             missingKeys.remove(key)
             // Deleted in chrono after Google answered, so it must not come back.
             if savedEventsByKey[key] == nil, initialEventKeys.contains(key) { continue }
             // Updates the saved meeting with the same key, if there is one.
-            let calendarEvent = event.makeCalendarEvent(for: account, meetingURL: meetingURL)
+            let calendarEvent = event.makeCalendarEvent(for: account)
             context.insert(calendarEvent)
             // The reply arrived after all. One meeting's answer doesn't show that about a reply to its series.
             if let failed = failedReplies[key], failed.scope == .thisMeeting,
@@ -170,10 +169,10 @@ final class CalendarSyncService {
         try context.saveOrRollBack()
     }
 
-    /// chrono's own meetings are saved even without a link. Others are saved only if they can be joined.
-    /// Declined invitations are kept, so the answer can be changed, but not your own meetings that you declined.
-    private static func shouldSave(_ event: ProviderEvent, meetingURL: URL?) -> Bool {
+    /// Declined invitations are kept, so the answer can be changed, but not your own events that you declined.
+    private static func shouldSave(_ event: ProviderEvent) -> Bool {
         if event.isDeclined, event.organizer?.isSelf == true { return false }
-        return event.isCreatedByChrono || (event.start != nil && !event.isAllDay && meetingURL != nil)
+        // Without an end, someone else's event would never leave the list.
+        return event.isCreatedByChrono || event.start != nil
     }
 }

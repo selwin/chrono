@@ -99,14 +99,14 @@ The design is `2-new-meeting.md` in `chrono-design`. Its pictures are in `screen
 - **Keep the Dock icon.** Menu bar apps without one are reported to have trouble opening other windows.
 
 ## Stage 8: Every online meeting
-**Goal**: The list shows every online meeting in your Google calendars, whichever service it uses.
+**Goal**: Every online meeting in the list can be joined, whichever service it uses.
 **Success Criteria**: Zoom and Teams invites appear and can be joined, and a meeting in several accounts is listed once.
 **Tests**: Links accepted and rejected; duplicates, including an occurrence moved in one account; nobody else's meeting is deleted.
-**Status**: In Progress (meetings with a link from Google are listed)
+**Status**: In Progress (every event is listed, and links from Google can be joined)
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 8.2 Other services | `MeetingLink` finds Zoom, Teams, Webex, GoTo, Slack, Whereby and Jitsi links in the location and description | Zoom and Teams invites appear, and Join opens the right meeting. |
+| 8.2 Other services | `MeetingLink` finds Zoom, Teams, Webex, GoTo, Slack, Whereby and Jitsi links in the location and description | Zoom and Teams invites have a link, and Join opens the right meeting. |
 | 8.3 Merge duplicates | Show a meeting once if it is in several accounts. `reply.md` suggests one reply row for each invited account | Invite your second account: the meeting is listed once, with Delete. |
 | 8.4 Speed | Debug > Add Many Sample Meetings | Scroll the long list and move through it with the arrow keys. |
 
