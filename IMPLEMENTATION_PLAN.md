@@ -15,17 +15,14 @@ What is left to build. `README.md` explains how chrono works now and why, and Gi
 **Goal**: An all-day event stays on its own day when the Mac's time zone changes, and is listed once when it is in several calendars.
 **Success Criteria**: After a time zone change, birthdays and trips keep their days in the list and in the details. A birthday in two accounts is one row that says "2 calendars".
 **Tests**: The right day far ahead of UTC and far behind it, the end date not included, all-day events still first in their day, and a record from the previous version still opens and shows its old dates. Grouping: the same title in different cases, a different title, first day or last day, two in one calendar, and a cancelled one.
-**Status**: In Progress (20.1 is built, and waits for its smoke test)
+**Status**: In Progress (built, and waits for its smoke tests)
 
 | Step | Build | Smoke test |
 |---|---|---|
 | 20.1 Dates | `firstDay` and `lastDay` replace `start` and `end` for all-day events. `README.md` has the reasons | Sync, quit, go offline, change the Mac's time zone and reopen: a birthday is still on its day. |
 | 20.2 Grouping | `EventList` groups all-day events with the same title and dates into one row, which says "2 calendars" on the right. Rows become a plain struct instead of a `CalendarEvent`, so that Stage 21 can add holidays. The details list the address of each account under "Calendars" | Add the same all-day event to two accounts: there is one row, and the details name both accounts. Rename one: there are two rows. |
 
-- **Two all-day events are the same** if they have the same title, ignoring upper and lower case, and the same first and last day. Google gives copies of a birthday in different accounts nothing better to match.
-- **Only the list groups them.** Every copy stays saved, so removing an account doesn't lose the other's. Two in the same calendar are also one row, but without the label.
 - **The label is text, not an icon**, because every icon in a row is something to click.
-- **The details, replies and Delete are for one copy**: one you can delete, or else the first. Cancelled events aren't grouped, so they can't hide one that is still on.
 
 ## Stage 19: Event filter
 **Goal**: Four buttons above the list choose what it shows: All, Meetings, Other Events or Birthdays.
@@ -40,7 +37,7 @@ What is left to build. `README.md` explains how chrono works now and why, and Gi
 | 19.2 Fetching | Leave out working locations. Save the location | A working location in Google Calendar isn't in the list. |
 | 19.3 List and rows | `EventList` takes the choice. The choice applies before all-day events are grouped. Any event still running is under Today. Rows lose "Reply" and "Declined", which VoiceOver still reads | A declined meeting is gray, without icons or a label. |
 | 19.4 Buttons | The buttons, the header and the empty texts. Creating a meeting from Other Events or Birthdays switches to All | Switch with the mouse and the keyboard, with Reduce Motion, and in the smallest window. The open event stays. |
-| 19.5 Details | Calendar and Place for other events and birthdays, and Place for a meeting without a link | Open one of each kind. |
+| 19.5 Details | Place for other events and birthdays, and Place for a meeting without a link | Open one of each kind. |
 | 19.6 Final check | A preview for each state, compared with its picture | Go through the checklist with a real account. |
 
 - **Holidays are Stage 21**, because they come from a separate public calendar.

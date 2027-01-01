@@ -50,7 +50,8 @@ struct MeetingsScreen: View {
     var body: some View {
         let list = EventList(
             events, deletingKeys: deletingKeys, pendingReplies: pendingReplies, now: now, timeZone: timeZone)
-        let selected = list.selection(keeping: selectedKey)
+        let selectedRow = list.selection(keeping: selectedKey)
+        let selected = selectedRow?.event
         let isFormShown = newMeetingForm != nil
         // Reading the notes takes some work, and the form hides them.
         let notes = isFormShown ? nil : selected?.notes.flatMap(AttributedString.init(notes:))
@@ -76,7 +77,8 @@ struct MeetingsScreen: View {
             } else if let selected {
                 ZStack(alignment: .top) {
                     MeetingDetails(
-                        event: selected, now: now, notes: notes, guests: guests,
+                        event: selected, calendars: selectedRow?.calendars ?? [], now: now, notes: notes,
+                        guests: guests,
                         isDeleting: deletingKeys.contains(selected.key), pendingResponse: pendingResponse,
                         isReplyDisabled: pendingReplies[selected.replyGroupKey] != nil,
                         replyError: failedReplies[selected.key]?.reason,

@@ -3,6 +3,8 @@ import SwiftUI
 /// The floating card about the selected meeting.
 struct MeetingDetails: View {
     let event: CalendarEvent
+    /// The address of each account that has it.
+    let calendars: [String]
     let now: Date
     /// The event's notes as text and links.
     let notes: AttributedString?
@@ -66,6 +68,7 @@ struct MeetingDetails: View {
                 }
             }
             organizerAndLink.padding(.top, 16)
+            if isMeeting, calendars.count > 1 { calendarList.padding(.top, 12) }
             if !guests.isEmpty || !attachments.isEmpty || notes != nil {
                 let lists = lists(attachments: attachments)
                 // Scrolls only when the window is too short for all of it.
@@ -212,10 +215,26 @@ struct MeetingDetails: View {
         }
     }
 
+    private var isMeeting: Bool { event.kind ?? .meeting == .meeting }
+
+    /// Nobody organizes a birthday or an appointment, so those show whose calendar they are in instead.
     @ViewBuilder private var organizer: some View {
-        if let email = event.organizer {
+        if !isMeeting {
+            calendarList
+        } else if let email = event.organizer {
             Captioned("Organizer") { Text(email) }.accessibilityElement(children: .combine)
         }
+    }
+
+    private var calendarList: some View {
+        Captioned(calendars.count > 1 ? "Calendars" : "Calendar") {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(calendars, id: \.self) { email in
+                    Text(email).lineLimit(1).truncationMode(.middle).frame(minHeight: 20)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     private func meetingLink(_ link: String) -> some View {

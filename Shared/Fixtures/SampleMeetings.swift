@@ -73,11 +73,14 @@
             ]
 
             let dentist = event("Dentist", from: personal, day: 1, hour: 11, kind: .other)
-            let birthday = event("Dina’s birthday", from: personal, day: 1, hour: 0, kind: .birthday, lastingDays: 1)
+            // One row, because it is in both accounts.
+            let birthdays = [personal, work].map { account in
+                event("Dina’s birthday", from: account, day: 1, hour: 0, kind: .birthday, lastingDays: 1)
+            }
             // Already running, and ends tomorrow.
             let offsite = event("Team offsite", from: work, day: -1, hour: 0, guests: [budi, dina], lastingDays: 3)
 
-            let others = [dentist, birthday, offsite]
+            let others = [dentist, offsite] + birthdays
             for event in [retro, crit, review, interview, vendor, planning, club, roadmap, townHall] + huddles + others
             {
                 context.insert(event)

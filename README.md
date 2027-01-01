@@ -131,6 +131,8 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 
 - **Up next is always a meeting with a time.** Other kinds and all-day events can run for days, and would hide the next meeting to join.
 - **An all-day event** comes before the day's other events. One that lasts several days is listed once, under its first day and then under Today until it ends. After a sync, it keeps its day when the Mac's time zone changes. Until then, one saved by an older version can show on the wrong day.
+- **The same all-day event in several accounts** is one row that says "2 calendars", and the details name the accounts. Events are the same if they have the same title, ignoring upper and lower case, and the same first and last day, because Google gives the copies of a birthday no ID in common. Cancelled events keep their own row, so they can't hide one that is still on.
+- **Replying and deleting work on one of the copies**: one you can delete, or else the first. Every copy stays saved, so removing an account doesn't lose the other's.
 - An invitation you haven't answered is marked **Reply** until it ends, if Google identifies you as one of its guests. It doesn't when only a group was invited. One you declined stays listed as **Declined**, but is never Up next.
 - An account that fails to load keeps its saved meetings, and the problem shows below the list.
 
@@ -191,7 +193,7 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `MeetingLinkOpener` | Opens meeting links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
 | `PlainDay` | A day without a time or time zone, for all-day events |
-| `EventList` | Groups the events by day, and picks Up next |
+| `EventList` | Groups the events by day, puts copies of an all-day event in one row, and picks Up next |
 | `Invitation.swift` | When to ask for an answer, and which picture to show |
 | `ShowAll`, `ShowAllCard` | What the details leave out, and the card that shows all of it |
 | `MeetingsViewModel` | Deletes meetings |

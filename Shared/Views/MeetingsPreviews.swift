@@ -10,6 +10,7 @@
             case creatingLink, linkFailed, noLink, cancelled
             case confirmDelete, deleting, deleteFailed
             case signedOut, refreshFailed, empty, copied
+            case allDay, allDayMeeting
         }
 
         private let state: State
@@ -100,6 +101,8 @@
             case .cancelled: "Vendor catch-up"
             case .longOrganizer: "Call with Lisbon"
             case .invitations, .replyFailed, .longInvitedAddress: "Developer morning huddle with everyone"
+            case .allDay: "Ines’s birthday"
+            case .allDayMeeting: "Team offsite"
             case .normal, .pastMeetings, .signedOut, .refreshFailed, .empty, .copied: "Design crit"
             }
         }
@@ -194,6 +197,30 @@
             case .linkFailed: (review.meetingState, review.meetingURL) = (.failed, nil)
             case .noLink: (review.meetingState, review.meetingURL) = (nil, nil)
             case .cancelled: vendor.state = .cancelled
+            case .allDay, .allDayMeeting:
+                func allDayEvent(
+                    _ title: String, in account: Account, kind: CalendarEvent.Kind, _ firstDay: String,
+                    to lastDay: String? = nil
+                ) -> CalendarEvent {
+                    CalendarEvent(
+                        account: account, externalID: title, title: title, kind: kind, firstDay: firstDay,
+                        lastDay: lastDay ?? firstDay, calendarURL: URL(string: "https://calendar.google.com/calendar/"))
+                }
+                // Already running, and in both accounts.
+                let offsites = [selwin, studio].map { account in
+                    allDayEvent("Team offsite", in: account, kind: .meeting, "2026-12-27", to: "2026-12-29")
+                }
+                for offsite in offsites {
+                    offsite.guests = [guest("budi@example.com", .accepted)]
+                    (offsite.meetingState, offsite.meetingURL) = (.ready, crit.meetingURL)
+                }
+                let birthdays = [selwin, studio].map { account in
+                    allDayEvent("Ines’s birthday", in: account, kind: .birthday, "2026-12-29")
+                }
+                // In the order that they are fetched.
+                events =
+                    offsites + birthdays
+                    + [allDayEvent("New Year’s Day", in: selwin, kind: .other, "2027-01-01")] + events
             default: break
             }
             return events
@@ -236,6 +263,8 @@
     #Preview("Couldn't refresh") { MeetingsPreview(.refreshFailed) }
     #Preview("Empty") { MeetingsPreview(.empty) }
     #Preview("Copied") { MeetingsPreview(.copied) }
+    #Preview("All-day event in two calendars") { MeetingsPreview(.allDay) }
+    #Preview("All-day meeting in two calendars") { MeetingsPreview(.allDayMeeting) }
     #Preview("New meeting") { MeetingsPreview(.normal, draft: EventDraft()) }
     #Preview("New meeting, filled in") {
         var draft = EventDraft()

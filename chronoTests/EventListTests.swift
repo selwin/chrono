@@ -40,13 +40,13 @@ struct EventListTests {
         ]
         let list = try list(events, at: "2026-12-31 00:05")
         #expect(list.pastDays.map(\.heading) == ["Yesterday"])
-        #expect(list.pastDays.map { $0.events.map(\.title) } == [["a"]])
+        #expect(list.pastDays.map { $0.rows.map(\.event.title) } == [["a"]])
         let laterDay = try date("2027-01-07 14:00").dayText(in: Self.jakarta)
         #expect(list.currentDays.map(\.heading) == ["Today", "Tomorrow", laterDay])
-        #expect(list.currentDays.map { $0.events.map(\.title) } == [["b", "c"], ["d"], ["e"]])
+        #expect(list.currentDays.map { $0.rows.map(\.event.title) } == [["b", "c"], ["d"], ["e"]])
 
         // Meetings leave the list a day after they end.
-        #expect(try self.list(events, at: "2027-01-01 12:00").events.map(\.title) == ["c", "d", "e"])
+        #expect(try self.list(events, at: "2027-01-01 12:00").rows.map(\.event.title) == ["c", "d", "e"])
 
         // With nothing after them, past meetings are where the list opens.
         let onlyPast = try self.list([events[0]], at: "2026-12-31 00:05")
@@ -91,11 +91,11 @@ struct EventListTests {
             try event("meeting", "2026-12-28 09:00"), allDayEvent("tomorrow", "2026-12-29"),
         ]
         let running = try list(events, at: "2026-12-28 08:20")
-        #expect(running.pastDays.map { $0.events.map(\.title) } == [["yesterday"]])
-        #expect(running.currentDays.map { $0.events.map(\.title) } == [["offsite", "meeting"], ["tomorrow"]])
+        #expect(running.pastDays.map { $0.rows.map(\.event.title) } == [["yesterday"]])
+        #expect(running.currentDays.map { $0.rows.map(\.event.title) } == [["offsite", "meeting"], ["tomorrow"]])
 
         let ended = try list(events, at: "2026-12-29 00:00")
-        #expect(ended.pastDays.map { $0.events.map(\.title) } == [["offsite"], ["meeting"]])
+        #expect(ended.pastDays.map { $0.rows.map(\.event.title) } == [["offsite"], ["meeting"]])
     }
 
     /// Kiritimati is 14 hours ahead of UTC, and Pago Pago 11 behind.
@@ -113,6 +113,44 @@ struct EventListTests {
         // Listed for a day after it ends, like other events.
         #expect(days(at: dayStart.addingTimeInterval(24 * 60 * 60)) == ["Yesterday"])
         #expect(days(at: dayStart.addingTimeInterval(48 * 60 * 60)).isEmpty)
+    }
+
+    @Test func copiesOfAnAllDayEventShareARow() throws {
+        let studio = Account(provider: .google, externalID: "2", email: "studio@example.org")
+        func copy(
+            _ title: String, in account: Account, id: String = "copy", to lastDay: String = "2026-12-28"
+        ) -> CalendarEvent {
+            CalendarEvent(
+                account: account, externalID: id, title: title, firstDay: "2026-12-28", lastDay: lastDay,
+                isOrganizer: account.key == studio.key)
+        }
+        let first = copy("Ines’s birthday", in: account)
+        let second = copy("INES’S birthday", in: studio)
+        let now = "2026-12-28 08:20"
+        let list = try list(
+            [
+                first, copy("Ines’s birthday", in: account, id: "longer", to: "2026-12-29"), second,
+                copy("Budi’s birthday", in: studio, id: "other"),
+            ], at: now)
+        #expect(list.rows.map(\.calendars.count) == [2, 1, 1])
+        let row = try #require(list.rows.first)
+        #expect(row.calendars == ["selwin@example.com", "studio@example.org"])
+        // The one that can be deleted is shown, and stays selected whichever copy was.
+        #expect(row.event.key == second.key)
+        #expect(list.selection(keeping: first.key)?.id == row.id)
+
+        // Two in one account are one row in one calendar.
+        let sameAccount = try self.list([first, copy("Ines’s birthday", in: account, id: "twice")], at: now)
+        #expect(sameAccount.rows.map(\.calendars) == [["selwin@example.com"]])
+
+        first.state = .cancelled
+        #expect(try self.list([first, second], at: now).rows.count == 2)
+    }
+
+    /// Events with times can be different meetings with the same name.
+    @Test func eventsWithTimesAreNeverGrouped() throws {
+        let events = [try event("sync", "2026-12-28 09:00"), try event("sync", "2026-12-28 09:00")]
+        #expect(try list(events, at: "2026-12-28 08:20").rows.count == 2)
     }
 
     /// Santiago's 6 September 2026 starts at 01:00, so it is shorter than 24 hours.
@@ -135,7 +173,7 @@ struct EventListTests {
             try event("10:00", "2026-12-28 01:00"),
         ]
         let list = EventList(events, now: try date("2026-12-27 22:00"), timeZone: losAngeles)
-        #expect(list.events.map(\.title) == ["new", "old", "08:00", "10:00"])
+        #expect(list.rows.map(\.event.title) == ["new", "old", "08:00", "10:00"])
     }
 
     @Test func anAllDayEventFromAnOlderVersionUsesItsSavedTimes() throws {
@@ -143,7 +181,7 @@ struct EventListTests {
         old.isAllDay = true
         old.end = try date("2026-12-30 00:00")
         #expect(try list([old], at: "2026-12-29 08:20").currentDays.map(\.heading) == ["Today"])
-        #expect(try list([old], at: "2026-12-31 00:00").events.isEmpty)
+        #expect(try list([old], at: "2026-12-31 00:00").rows.isEmpty)
     }
 
     @Test func onlyAMeetingWithATimeIsUpNext() throws {
@@ -161,27 +199,27 @@ struct EventListTests {
         let next = try event("next", "2026-12-28 09:00")
         let later = try event("later", "2026-12-28 14:00")
         let all = try list([ended, next, later], at: "2026-12-28 08:20")
-        #expect(all.selection(keeping: later.key)?.title == "later")
-        #expect(all.selection(keeping: nil)?.title == "next")
+        #expect(all.selection(keeping: later.key)?.event.title == "later")
+        #expect(all.selection(keeping: nil)?.event.title == "next")
 
         // Deleted, or removed by a refresh.
-        #expect(try list([ended, later], at: "2026-12-28 08:20").selection(keeping: next.key)?.title == "later")
-        #expect(try list([ended], at: "2026-12-28 08:20").selection(keeping: next.key)?.title == "ended")
+        #expect(try list([ended, later], at: "2026-12-28 08:20").selection(keeping: next.key)?.event.title == "later")
+        #expect(try list([ended], at: "2026-12-28 08:20").selection(keeping: next.key)?.event.title == "ended")
         #expect(try list([], at: "2026-12-28 08:20").selection(keeping: next.key) == nil)
 
         // Without a meeting to come, it is the first event of the day the list opens on.
         let past = try event("past", "2026-12-27 09:00")
         let birthday = allDayEvent("birthday", "2026-12-29")
-        #expect(try list([past, birthday], at: "2026-12-28 08:20").selection(keeping: nil)?.title == "birthday")
+        #expect(try list([past, birthday], at: "2026-12-28 08:20").selection(keeping: nil)?.event.title == "birthday")
     }
 
     @Test func movingTheSelectionStopsAtBothEnds() throws {
         let first = try event("first", "2026-12-28 09:00")
         let last = try event("last", "2026-12-29 09:00")
         let list = try list([first, last], at: "2026-12-28 08:20")
-        #expect(list.selection(movedBy: 1, from: first.key)?.title == "last")
-        #expect(list.selection(movedBy: 1, from: last.key)?.title == "last")
-        #expect(list.selection(movedBy: -1, from: first.key)?.title == "first")
+        #expect(list.selection(movedBy: 1, from: first.key)?.event.title == "last")
+        #expect(list.selection(movedBy: 1, from: last.key)?.event.title == "last")
+        #expect(list.selection(movedBy: -1, from: first.key)?.event.title == "first")
     }
 
     @Test func aSignedOutAccountIsShownBeforeAFailedRefresh() throws {

@@ -34,7 +34,7 @@ struct MeetingsSidebar: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 19)
             }
-            if list.events.isEmpty {
+            if list.rows.isEmpty {
                 emptyState
             } else {
                 meetings
@@ -105,8 +105,8 @@ struct MeetingsSidebar: View {
     }
 
     private func moveSelection(by offset: Int) {
-        guard let event = list.selection(movedBy: offset, from: selectedKey) else { return }
-        select(event)
+        guard let row = list.selection(movedBy: offset, from: selectedKey) else { return }
+        select(row.event)
         revealCount += 1
     }
 
@@ -233,9 +233,10 @@ private struct DayList: View {
                 .padding(.leading, 10)
                 .padding(.top, 22)
                 .padding(.bottom, 4)
-            ForEach(day.events) { event in
+            ForEach(day.rows) { row in
+                let event = row.event
                 MeetingRow(
-                    event: event, now: now, isSelected: event.key == selectedKey,
+                    event: event, calendarCount: row.calendars.count, now: now, isSelected: event.key == selectedKey,
                     pendingResponse: event.pendingResponse(in: pendingReplies),
                     isDeleting: deletingKeys.contains(event.key), isCopied: event.key == copiedKey,
                     copy: { copy(event) }, select: { select(event) }
@@ -248,6 +249,8 @@ private struct DayList: View {
 
 private struct MeetingRow: View {
     let event: CalendarEvent
+    /// How many accounts have it.
+    let calendarCount: Int
     let now: Date
     let isSelected: Bool
     let pendingResponse: CalendarEvent.Guest.Response?
@@ -311,6 +314,8 @@ private struct MeetingRow: View {
                     .frame(height: 18)
                     .background(.pine, in: .capsule)
                     .accessibilityLabel("needs your reply")
+            } else if calendarCount > 1 {
+                Text("\(calendarCount) calendars")
             }
         }
         .font(.subheadline)
