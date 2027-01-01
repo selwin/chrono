@@ -37,6 +37,8 @@ struct MeetingsScreen: View {
     var actions = Actions()
     /// Shown instead of the selected meeting's details.
     var newMeetingForm: NewMeetingView?
+    /// Not saved, so chrono always opens on every event.
+    @State var filter = EventFilter.all
     @State var selectedKey: String?
     @State var confirmingDelete: CalendarEvent?
     @State var copied: CopiedLink?
@@ -49,9 +51,10 @@ struct MeetingsScreen: View {
 
     var body: some View {
         let list = EventList(
-            events, deletingKeys: deletingKeys, pendingReplies: pendingReplies, now: now, timeZone: timeZone)
-        let selectedRow = list.selection(keeping: selectedKey)
-        let selected = selectedRow?.event
+            events, filter: filter, deletingKeys: deletingKeys, pendingReplies: pendingReplies, now: now,
+            timeZone: timeZone)
+        let selection = list.selection(keeping: selectedKey)
+        let selected = selection?.event
         let isFormShown = newMeetingForm != nil
         // Reading the notes takes some work, and the form hides them.
         let notes = isFormShown ? nil : selected?.notes.flatMap(AttributedString.init(notes:))
@@ -63,7 +66,7 @@ struct MeetingsScreen: View {
                 hasGuests: !guests.isEmpty) == true
         HStack(alignment: .top, spacing: 16) {
             MeetingsSidebar(
-                list: list,
+                filter: $filter, list: list,
                 problem: SyncProblem(accounts: accounts, failedKeys: failedSyncKeys, now: now, timeZone: timeZone),
                 now: now, deletingKeys: deletingKeys, pendingReplies: pendingReplies, copied: copied,
                 isSample: isSample,
@@ -77,7 +80,7 @@ struct MeetingsScreen: View {
             } else if let selected {
                 ZStack(alignment: .top) {
                     MeetingDetails(
-                        event: selected, calendars: selectedRow?.calendars ?? [], now: now, notes: notes,
+                        event: selected, calendars: selection?.calendars ?? [], now: now, notes: notes,
                         guests: guests,
                         isDeleting: deletingKeys.contains(selected.key), pendingResponse: pendingResponse,
                         isReplyDisabled: pendingReplies[selected.replyGroupKey] != nil,

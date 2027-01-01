@@ -18,6 +18,7 @@
         private let accounts: [Account]
         private let events: [CalendarEvent]
         private let newMeeting: NewMeetingViewModel?
+        private let filter: EventFilter
         private let showing: ShowAll.Content?
         private static let timeZone = TimeZone(identifier: "Asia/Jakarta")!
         private static let now = date(day: 28, hour: 8, minute: 20)
@@ -32,8 +33,11 @@
         ])
 
         /// Shows the new meeting form when there is a draft. Its days count from the real today.
-        init(_ state: State, draft: EventDraft? = nil, showing: ShowAll.Content? = nil) {
+        init(
+            _ state: State, filter: EventFilter = .all, draft: EventDraft? = nil, showing: ShowAll.Content? = nil
+        ) {
             self.state = state
+            self.filter = filter
             self.showing = showing
             do {
                 container = try ModelContainer(
@@ -80,7 +84,7 @@
                 newMeetingForm: newMeeting.map {
                     NewMeetingView(viewModel: $0, addressBook: AddressBook(samplePeople: Self.people)) {}
                 },
-                selectedKey: selected?.key,
+                filter: filter, selectedKey: selected?.key,
                 confirmingDelete: state == .confirmDelete ? selected : nil,
                 copied: state == .copied ? selected.map { .init(key: $0.key, place: .list) } : nil,
                 expandedCard: selected.flatMap { meeting in
@@ -265,6 +269,10 @@
     #Preview("Copied") { MeetingsPreview(.copied) }
     #Preview("All-day event in two calendars") { MeetingsPreview(.allDay) }
     #Preview("All-day meeting in two calendars") { MeetingsPreview(.allDayMeeting) }
+    #Preview("Meetings") { MeetingsPreview(.allDay, filter: .meetings) }
+    #Preview("Other events") { MeetingsPreview(.allDay, filter: .otherEvents) }
+    #Preview("Birthdays") { MeetingsPreview(.allDay, filter: .birthdays) }
+    #Preview("No birthdays") { MeetingsPreview(.normal, filter: .birthdays) }
     #Preview("New meeting") { MeetingsPreview(.normal, draft: EventDraft()) }
     #Preview("New meeting, filled in") {
         var draft = EventDraft()

@@ -122,6 +122,8 @@ extension ProviderEvent {
     /// Google's type is "default" for meetings and for most other events.
     private var kind: CalendarEvent.Kind {
         if eventType == "birthday" { return .birthday }
+        // chrono makes only meetings, even if nobody is invited and Google couldn't make the link.
+        if isCreatedByChrono { return .meeting }
         let hasOtherGuests = attendees?.contains { $0.isSelf != true && $0.resource != true } == true
         // A link that Google is still making counts, or the event would change kind once it arrives.
         let hasLink = [.ready, .pending].contains(meetingState)

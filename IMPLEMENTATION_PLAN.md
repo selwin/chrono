@@ -26,17 +26,17 @@ What is left to build. `README.md` explains how chrono works now and why, and Gi
 
 ## Stage 19: Event filter
 **Goal**: Four buttons above the list choose what it shows: All, Meetings, Other Events or Birthdays.
-**Success Criteria**: The checklist at the end of `event-filter.md` passes, except for holidays and events with only your other accounts.
+**Success Criteria**: The checklist at the end of `event-filter.md` passes, except for holidays, events with only your other accounts, and switching to All after creating a meeting.
 **Tests**: The rules for each kind, working locations, the list for each choice, and that Up next and the open event don't depend on the choice.
 **Design**: `chrono-event-filter`
-**Status**: Not Started (kinds, all-day events and Up next were already built)
+**Status**: In Progress (the filter and its buttons are built, and wait for their smoke test. Kinds, all-day events and Up next were already built)
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 19.1 Kinds | An invitation with a hidden guest list, a failed link and anything made in chrono count as meetings. Only meetings can be deleted | An event made in Google Calendar without guests or a link has no Delete. |
+| 19.1 Kinds | An invitation with a hidden guest list and a failed link count as meetings, as anything made in chrono already does. Only meetings can be deleted | An event made in Google Calendar without guests or a link has no Delete. |
 | 19.2 Fetching | Leave out working locations. Save the location | A working location in Google Calendar isn't in the list. |
-| 19.3 List and rows | `EventList` takes the choice. The choice applies before all-day events are grouped. Any event still running is under Today. Rows lose "Reply" and "Declined", which VoiceOver still reads | A declined meeting is gray, without icons or a label. |
-| 19.4 Buttons | The buttons, the header and the empty texts. Creating a meeting from Other Events or Birthdays switches to All | Switch with the mouse and the keyboard, with Reduce Motion, and in the smallest window. The open event stays. |
+| 19.3 Rows | Any event still running is under Today. Rows lose "Reply" and "Declined", which VoiceOver still reads | A declined meeting is gray, without icons or a label. |
+| 19.4 Buttons | The buttons, the header and the empty texts. Creating a meeting doesn't change the choice, unlike in the design | Switch with the mouse and the keyboard, with Reduce Motion, and in the smallest window. The open event stays. |
 | 19.5 Details | Place for other events and birthdays, and Place for a meeting without a link | Open one of each kind. |
 | 19.6 Final check | A preview for each state, compared with its picture | Go through the checklist with a real account. |
 

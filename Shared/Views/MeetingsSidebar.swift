@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The floating panel on the left, with Up next and every event.
+/// The floating panel on the left, with Up next and the events that the filter shows.
 struct MeetingsSidebar: View {
+    @Binding var filter: EventFilter
     let list: EventList
     let problem: SyncProblem?
     let now: Date
@@ -34,11 +35,11 @@ struct MeetingsSidebar: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 19)
             }
-            if list.rows.isEmpty {
-                emptyState
-            } else {
-                meetings
-            }
+            EventFilterButtons(filter: $filter)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, 12)
+                .padding(.top, 15)
+            events
             if let problem { footer(problem) }
         }
         // The window buttons sit here.
@@ -49,7 +50,7 @@ struct MeetingsSidebar: View {
 
     private var titleRow: some View {
         HStack {
-            Text("Events").font(.title2.bold()).foregroundStyle(.ink)
+            Text(filter.title).font(.title2.bold()).foregroundStyle(.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button(action: actions.create) {
@@ -72,28 +73,38 @@ struct MeetingsSidebar: View {
 
     private var emptyState: some View {
         VStack(spacing: 6) {
-            Text("No events").font(.title3.weight(.semibold)).foregroundStyle(.ink)
-            Text("Events from your\nGoogle calendars appear here.")
+            Text(filter.emptyTitle).font(.title3.weight(.semibold)).foregroundStyle(.ink)
+            Text(filter.emptyText)
                 .font(.body).foregroundStyle(.heading).multilineTextAlignment(.center)
         }
-        .padding(.top, 196)
+        .padding(.top, 182)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private var meetings: some View {
-        DayList(
-            list: list, now: now, deletingKeys: deletingKeys, pendingReplies: pendingReplies,
-            copiedKey: copied?.place == .list ? copied?.key : nil,
-            // The form is shown instead of the selected meeting.
-            selectedKey: isFormShown ? nil : selectedKey,
-            revealCount: revealCount, copy: { copy($0, .list) }, select: select
-        )
+    private var events: some View {
+        // Around both, so that leaving an empty list doesn't count as appearing, which would take the focus from the
+        // filter's buttons.
+        ZStack {
+            if list.rows.isEmpty {
+                emptyState
+            } else {
+                DayList(
+                    list: list, now: now, deletingKeys: deletingKeys, pendingReplies: pendingReplies,
+                    copiedKey: copied?.place == .list ? copied?.key : nil,
+                    // The form is shown instead of the selected meeting.
+                    selectedKey: isFormShown ? nil : selectedKey,
+                    revealCount: revealCount, copy: { copy($0, .list) }, select: select
+                )
+                // A new list, so it opens at today again.
+                .id(filter)
+            }
+        }
         .background {
             // Takes the arrow keys. The selected row shows where they are, so this needs no focus ring.
             // It is behind the list because hiding the ring on the list also hides it on the list's buttons.
             Color.clear.focusable().focused($isListFocused).focusEffectDisabled().accessibilityHidden(true)
         }
-        // Not while the form is open, or a list that appears after the first sync would interrupt typing.
+        // Not while the form is open, which would interrupt typing.
         .onChange(of: isFormShown, initial: true) { if !isFormShown { isListFocused = true } }
         .onMoveCommand { direction in
             switch direction {
@@ -221,7 +232,7 @@ private struct DayList: View {
             }
             .onChange(of: opening, initial: true) { proxy.scrollTo(opening, anchor: .top) }
             .onChange(of: revealCount) {
-                if let selectedKey { proxy.scrollTo(selectedKey) }
+                if let row = list.rows.first(where: { $0.contains(selectedKey) }) { proxy.scrollTo(row.id) }
             }
         }
     }
@@ -231,19 +242,21 @@ private struct DayList: View {
             Text(day.heading).font(.callout.weight(.semibold)).foregroundStyle(.heading)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.leading, 10)
-                .padding(.top, 22)
+                .padding(.top, 14)
                 .padding(.bottom, 4)
             ForEach(day.rows) { row in
                 let event = row.event
                 MeetingRow(
-                    event: event, calendarCount: row.calendars.count, now: now, isSelected: event.key == selectedKey,
+                    event: event, calendarCount: row.calendars.count, now: now, isSelected: row.contains(selectedKey),
                     pendingResponse: event.pendingResponse(in: pendingReplies),
                     isDeleting: deletingKeys.contains(event.key), isCopied: event.key == copiedKey,
                     copy: { copy(event) }, select: { select(event) }
                 )
-                .id(event.key)
+                .id(row.id)
             }
         }
+        // Not above the heading, or the first one would be too far from the filter's buttons.
+        .padding(.bottom, 8)
     }
 }
 
