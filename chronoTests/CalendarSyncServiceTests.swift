@@ -134,11 +134,7 @@ extension GoogleTests {
             #expect(event.start != nil && event.end != nil)
         }
 
-        @Test func onlyMeetingsThatCanBeJoinedOrThatChronoCreatedAreSaved() async throws {
-            let allDay = CalendarEndpoint.Reply.json(
-                200,
-                #"{"id": "day", "summary": "All day", "hangoutLink": "https://meet.google.com/abc-defg-hij", "#
-                    + #""start": {"date": "2026-12-31"}, "end": {"date": "2027-01-01"}}"#)
+        @Test func everyEventIsSavedExceptYourOwnThatYouDeclined() async throws {
             CalendarEndpoint.install(
                 .page(.event(id: "a", title: "Ours, in two months")),
                 .page(
@@ -147,10 +143,13 @@ extension GoogleTests {
                     .event(id: "d", title: "Theirs", isCreatedByChrono: false, response: "needsAction"),
                     .event(id: "e", title: "Theirs, no link", meet: nil, isCreatedByChrono: false),
                     .event(id: "f", title: "Theirs, link pending", meet: "pending", isCreatedByChrono: false),
-                    .event(id: "g", title: "Theirs, declined", isCreatedByChrono: false, response: "declined"),
-                    allDay))
+                    .event(id: "g", title: "Theirs, declined", isCreatedByChrono: false, response: "declined")))
             await makeService().syncAccounts()
-            #expect(try titles() == ["Ours, in two months", "Ours, no link", "Theirs", "Theirs, declined"])
+            #expect(
+                try titles() == [
+                    "Ours, in two months", "Ours, no link", "Theirs", "Theirs, declined", "Theirs, link pending",
+                    "Theirs, no link",
+                ])
 
             let events = try context.fetch(FetchDescriptor<CalendarEvent>())
             #expect(events.filter(\.canDelete).count == 2)
@@ -159,6 +158,36 @@ extension GoogleTests {
             #expect(!theirs.isCreatedByChrono)
             #expect(theirs.organizerEmail == "boss@example.com")
             #expect(theirs.meetingState == .ready)
+        }
+
+        /// The second value is what Google sends besides the ID and times.
+        @Test(arguments: [
+            (
+                CalendarEvent.Kind.meeting,
+                #""attendees": [{"email": "a@example.com", "self": true}, {"email": "b@b.co"}]"#
+            ),
+            (.meeting, #""hangoutLink": "https://meet.google.com/abc-defg-hij""#),
+            (.meeting, #""conferenceData": {"createRequest": {"status": {"statusCode": "pending"}}}"#),
+            (.birthday, #""eventType": "birthday""#),
+            (.other, #""eventType": "default""#),
+            (.other, #""eventType": "focusTime""#),
+            (.other, #""conferenceData": {"createRequest": {"status": {"statusCode": "failure"}}}"#),
+            // Only you and a room.
+            (
+                .other,
+                #""attendees": [{"email": "a@example.com", "self": true}, {"email": "r@b.co", "resource": true}]"#
+            ),
+        ])
+        func guestsOrALinkMakeAnEventAMeeting(kind: CalendarEvent.Kind, fields: String) async throws {
+            let times = #""start": {"date": "2026-12-31"}, "end": {"date": "2027-01-01"}"#
+            CalendarEndpoint.install(
+                .page(), .page(.json(200, #"{"id": "a", \#(times), \#(fields)}"#), .event(id: "b")))
+            await makeService().syncAccounts()
+            // Another context reads what was saved, not what is in memory.
+            let events = try ModelContext(container).fetch(FetchDescriptor<CalendarEvent>())
+            #expect(events.first { $0.externalID == "a" }?.kind == kind)
+            #expect(events.first { $0.externalID == "a" }?.isAllDay == true)
+            #expect(events.first { $0.externalID == "b" }?.isAllDay == false)
         }
 
         @Test func notesAndSecureAttachmentsAreSavedAndLaterRemoved() async throws {
@@ -186,7 +215,7 @@ extension GoogleTests {
             #expect(updated.notes == nil && updated.attachments.isEmpty)
         }
 
-        @Test func savedInvitationsStayOnceDeclinedButGoWithoutALink() async throws {
+        @Test func savedInvitationsStayOnceDeclinedOrWithoutALink() async throws {
             CalendarEndpoint.install(
                 .page(),
                 .page(.event(id: "a", isCreatedByChrono: false), .event(id: "b", isCreatedByChrono: false)),
@@ -198,8 +227,9 @@ extension GoogleTests {
             #expect(try titles() == ["Sync", "Sync"])
             await makeService().syncAccounts()
             let events = try context.fetch(FetchDescriptor<CalendarEvent>())
-            #expect(events.map(\.externalID) == ["a"])
-            #expect(events.first?.isDeclined() == true)
+            #expect(Set(events.map(\.externalID)) == ["a", "b"])
+            #expect(events.first { $0.externalID == "a" }?.isDeclined() == true)
+            #expect(events.first { $0.externalID == "b" }?.meetingURL == nil)
         }
 
         /// Recorded from Google: a series with one declined occurrence.

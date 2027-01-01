@@ -72,6 +72,7 @@ struct CalendarEventTests {
             ])
         #expect(events.allSatisfy { !$0.guests.isEmpty && $0.account != nil })
         #expect(events.allSatisfy { $0.selfAttendeeEmail == nil && $0.recurringEventID == nil && $0.iCalUID == nil })
+        #expect(events.allSatisfy { $0.kind == nil && !$0.isAllDay })
         let crit = try #require(events.first { $0.title == "Design crit" })
         #expect(crit.attachments.map(\.title) == ["Brand guide"])
         #expect(events.map(\.isRecurringOccurrence) == [false, false, false, false, false, true, false])

@@ -1,6 +1,6 @@
 # chrono
 
-A small Mac app for creating Google Calendar meetings with a Meet link and joining the ones you're invited to. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited recently or often together and, as you type, anyone you've invited before or, if you allow it, have in Apple Contacts, and lists the online meetings in your primary calendars when Google supplies the link; `IMPLEMENTATION_PLAN.md` has what comes next. chrono doesn't edit meetings or create repeating ones; each meeting has an **Open in Google Calendar** link for that.
+A small Mac app for creating Google Calendar meetings with a Meet link and joining the ones you're invited to. Right now it connects Google accounts, creates meetings from them, suggests guests you've invited recently or often together and, as you type, anyone you've invited before or, if you allow it, have in Apple Contacts, lists the events in your primary calendars, and answers invitations; `IMPLEMENTATION_PLAN.md` has what comes next. chrono doesn't edit meetings or create repeating ones; each meeting has an **Open in Google Calendar** link for that.
 
 ## Setup
 
@@ -116,17 +116,42 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 - **Labels**: a button below the field shows the first name if Apple Contacts has it, and the address if it doesn't or if two buttons would look the same. Its tooltip always has the address. Long addresses in a small window can leave room for fewer buttons.
 - **Forgetting**: the × on a match, or **Forget** in a button's right-click menu (Delete on the keyboard), removes an address from the contacts and saved guest lists of every account. Inviting it again brings it back. Someone who is also in Apple Contacts can still be offered as you type, and a saved title can still contain the address.
 
-### Listing meetings
+### Listing events
 
 - chrono asks Google every 60 seconds while its window is open, when you switch to it, and after creating a meeting.
 - It loads each account's primary calendar, from 24 hours ago to 30 days ahead. Meetings made in chrono are also loaded beyond that, or a sync would remove one just created for two months ahead.
-- It lists meetings with a link from Google, and all of chrono's own. It leaves out other people's all-day events, and your own meetings if you declined them.
+- It lists every event except your own that you declined. Only links that Google supplies can be joined.
+- **Each event is one of three kinds**:
+
+  | `CalendarEvent.Kind` | What it covers |
+  |---|---|
+  | `meeting` | Someone else is invited, or there is a link to join, even one Google is still making |
+  | `birthday` | Google marks it as a birthday |
+  | `other` | Everything else, such as an appointment, a flight or focus time |
+
+- **Up next is always a meeting with a time.** Other kinds and all-day events can run for days, and would hide the next meeting to join.
+- **An all-day event** comes before the day's other events. One that lasts several days is listed once, under its first day and then under Today until it ends.
 - An invitation you haven't answered is marked **Reply** until it ends, if Google identifies you as one of its guests. It doesn't when only a group was invited. One you declined stays listed as **Declined**, but is never Up next.
 - An account that fails to load keeps its saved meetings, and the problem shows below the list.
 
-### Notes and attachments
+- A meeting that several of your accounts are invited to is listed once for each, with its own answer.
+- Invitations that Google keeps off your calendar aren't listed. It can do that for unknown senders, until you answer by email.
 
-- A meeting's details show its Google Calendar description as **Notes**, and its attached files. Files the notes already link to aren't listed again.
+### Replying to invitations
+
+An invitation you haven't answered shows a picture and "Are you attending?" with **Yes**, **No** and **Maybe**. Your answer then takes their place, with a pencil to change it. The question and the answer both go once the meeting ends.
+
+- **Only the organizer is emailed**, as far as we could test. See [Sending replies](#sending-replies).
+- **For a repeating meeting**, chrono asks whether the answer is for only this meeting or for every one. Answering for every meeting replaces the answers you gave to single ones, and deletes their comments.
+- **If a reply fails**, your previous answer, or the question, comes back with the reason below it. After a timeout or a server error, Google may still have the reply, so the message says that trying again can send another email.
+- **You can be invited to only some meetings of a series.** "Every event" then fails, and the message suggests "Only this event".
+- **The picture** is one of 14, chosen from the meeting's `iCalUID`, so a meeting or series has the same one on every launch and every Mac.
+
+### Guests, notes and attachments
+
+- The details show up to ten guests and six lines of notes. **Show all** opens the rest in a second card. Done, Escape, a click on the edge behind it, choosing a meeting or opening the form closes it.
+- You come first in the guests. The organizer is shown separately.
+- A meeting's Google Calendar description is shown as **Notes**, below its attached files. Files the notes already link to aren't listed again.
 - Notes keep their text, lists and links, but not bold text, images or other formatting.
 - Anyone who invites you can write these, so notes link only to `https`, `http` and `mailto` addresses, and only attachments with an `https` address are listed.
 
@@ -149,7 +174,7 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 
 One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth, which handles sign-in, is the only dependency. `AGENTS.md` has the architecture rules.
 
-`Shared` holds nearly everything. `Mac` holds the app's entry point, browser sign-in, the clipboard, the Contacts icon and `MeetingLinkOpener`, and only it may import AppKit, so an iPhone app stays possible. Views call `Clipboard`, `Image.contactsApp` and `MeetingLinkOpener` directly, so an iPhone app would need its own version of each.
+`Shared` holds nearly everything. `Mac` holds the app's entry point, browser sign-in, the clipboard, the Contacts icon, `NotesText` and `MeetingLinkOpener`, and only it may import AppKit, so an iPhone app stays possible. Views use `Clipboard`, `Image.contactsApp`, `NotesText` and `MeetingLinkOpener` directly, so an iPhone app would need its own version of each.
 
 | Type | What it does |
 |---|---|
@@ -157,7 +182,7 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `GoogleAuth`, `BrowserSignIn` | Connect, check and reconnect accounts, and supply access tokens |
 | `AccountService`, `AccountKeychain` | Keep saved accounts in step with their tokens |
 | `CalendarAPI`, `ProviderEvent` | Google Calendar's requests, and its events as Google sends them |
-| `CalendarSyncService` | Saves what Google returns, and removes what is gone |
+| `CalendarSyncService` | Saves what Google returns, removes what is gone, and sends replies to invitations |
 | `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a prompt, then turn them into values. `EventParts` works out the title from the rest |
 | `EventDraft`, `NewMeetingViewModel` | The meeting being written, and creating it |
 | `TimeZoneList` | Decides which time zones are listed, and finds the others |
@@ -165,15 +190,39 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `GuestSuggester` | Decides who to offer as a guest, and in which order |
 | `MeetingLinkOpener` | Opens meeting links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
+| `EventList` | Groups the events by day, and picks Up next |
+| `Invitation.swift` | When to ask for an answer, and which picture to show |
+| `ShowAll`, `ShowAllCard` | What the details leave out, and the card that shows all of it |
 | `MeetingsViewModel` | Deletes meetings |
 | `SettingsView`, `SettingsScreen` | `SettingsView` loads data and handles actions. `SettingsScreen` draws the window |
 
 - **The parser can be replaced.** Write another `EventParser` and pass it to `NewMeetingViewModel`. The date rules and the check that no words were invented still apply. Apple's on-device model was tried: it took about 0.8 seconds a prompt and sometimes invented a day.
-- **`CalendarEvent`, not `Meeting`**, because to Google a meeting is an event with guests and a link. The screens say "meeting".
+- **`CalendarEvent`, not `Meeting`**, because to Google a meeting is an event with guests and a link. The screens say "event" for any kind, and the third kind is `other` because every `CalendarEvent` is an event. Google's own `eventType` can't replace `Kind`: it is "default" for meetings and for most other events.
 - **SwiftUI can redraw a view after its model is deleted**, and reading that model crashes. Check `modelContext != nil` first.
 - **Never rename** the bundle ID, the Keychain service or the event tag `meeting-invite-app`. That would sign everyone out or hide existing meetings.
 - **App Sandbox is off.** Turning it on needs incoming and outgoing connections, and access to Contacts.
 - **Debug builds have a Debug menu** with sample meetings and a lost reply from Google, to see rare states without emailing anyone.
+
+### Sending replies
+
+- **The request** changes only your own entry: a `PATCH` with `attendeesOmitted` and one attendee, you. The event is read first, because Google deletes your comment unless it is sent back. The `calendar.events.owned` permission is enough for this.
+- **`sendUpdates` is `all`.** In tests with real accounts on 31 December 2026, it was the only value that emailed an organizer on Google, and it emailed no other guest, although Google documents it as notifying all of them. An organizer outside Google is untested.
+- **Saved answers are only what Google confirmed.** `CalendarSyncService` keeps a reply in memory until then, and the screen shows it over the saved one. A sync can't undo an answer on screen, and quitting halfway leaves nothing wrong.
+- **One reply at a time for each series**, because an answer to one meeting and one to all of them can conflict.
+- **After Google confirms**, a reply to one meeting waits for any running sync, which may have read the old answer, and is then saved. A reply to a series syncs the account again, because the other meetings changed too. If that sync fails, the reply still counts as sent, and the old answers show until the next one.
+- **A sync that shows the answer clears its error**, except for a series, because one meeting's answer doesn't show what happened to the rest.
+- **`chronoTests/Fixtures/Replies`** has real requests and responses, with personal details replaced.
+
+### Design
+
+- **Cards float over the lake**: the list on the left, and one card beside it for the details or the form. They are Liquid Glass, or solid white with Reduce Transparency. The app is always light, because the lake has no dark version.
+- **The smallest window is 960 x 600.** In a short window, the guests, attachments and notes scroll together, and the rest of the details stay in place.
+- **Buttons are quiet**: pine text on a pale tint, or gray for the less important one. Buttons and one-line fields are 28 points high.
+- **The guest matches and time zones are drawn over the form**, not in a popover, because a Mac popover has an arrow. The date and time pickers still use one.
+- **The Show all card fades in over the details**, which stay solid for the first 0.12 seconds. With both fading at once, they seemed to vanish and come back. Then they go, or their text would show through the glass.
+- **Your answer is the label of the button you clicked**, which slides into place. The picture folds away only after that.
+- **Notes are one `NSTextView`**, because SwiftUI's text can't change the pointer over a link, and selection couldn't cross separate paragraphs.
+- **The invitation pictures are HEIC**, at 1x and 2x. They can't be SVG, because macOS ignores the blur, which turns the mist into hard-edged shapes. Changing their order or number changes the picture of existing meetings.
 
 ### Changing saved data
 

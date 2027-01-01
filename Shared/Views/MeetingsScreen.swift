@@ -48,7 +48,7 @@ struct MeetingsScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let list = MeetingList(
+        let list = EventList(
             events, deletingKeys: deletingKeys, pendingReplies: pendingReplies, now: now, timeZone: timeZone)
         let selected = list.selection(keeping: selectedKey)
         let isFormShown = newMeetingForm != nil

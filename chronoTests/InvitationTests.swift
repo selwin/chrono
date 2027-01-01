@@ -69,7 +69,7 @@ struct InvitationTests {
         #expect(event.isDeclined(pending: .declined))
         #expect(event.invitedGuests(pending: .declined).map(\.response) == [.declined, .accepted])
 
-        let list = MeetingList(
+        let list = EventList(
             [event], pendingReplies: [event.replyGroupKey: PendingReply(eventKey: event.key, response: .declined)],
             now: now, timeZone: .gmt)
         #expect(list.upNext == nil)

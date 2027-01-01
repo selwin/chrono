@@ -110,11 +110,11 @@ struct MeetingDetails: View {
             isPresented: Binding(get: { unscopedAnswer != nil }, set: { if !$0 { unscopedAnswer = nil } }),
             presenting: unscopedAnswer
         ) { response in
-            Button("Only this meeting") { submit(response, for: .thisMeeting) }
-            Button("Every meeting") { submit(response, for: .everyMeeting) }
+            Button("Only this event") { submit(response, for: .thisMeeting) }
+            Button("Every event") { submit(response, for: .everyMeeting) }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("“\(event.title)” is a repeating meeting.")
+            Text("“\(event.title)” is a repeating event.")
         }
     }
 

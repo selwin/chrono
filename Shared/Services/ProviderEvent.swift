@@ -4,6 +4,7 @@ import Foundation
 struct ProviderEvent: Decodable {
     let id: String
     let status: String?
+    let eventType: String?
     let summary: String?
     /// Can contain HTML.
     let description: String?
@@ -121,21 +122,30 @@ struct ProviderEvent: Decodable {
 /// Turns Google's events into saved ones, so the model doesn't need to know Google's format.
 extension ProviderEvent {
     /// Not inserted, so the caller decides whether to save it.
-    /// Pass this event's `meetingURL`, so a caller that already needed it doesn't work it out twice.
-    func makeCalendarEvent(for account: Account, meetingURL: URL?) -> CalendarEvent {
+    func makeCalendarEvent(for account: Account) -> CalendarEvent {
         CalendarEvent(
-            account: account, externalID: id, title: summary ?? "(No title)", start: start?.date, end: end?.date,
+            account: account, externalID: id, title: summary ?? "(No title)", kind: kind,
+            start: start?.date, end: end?.date, isAllDay: isAllDay,
             guests: (attendees ?? []).filter { $0.resource != true }.compactMap(\.guest),
             state: status.flatMap(CalendarEvent.State.init) ?? .confirmed,
-            meetingState: meetingState(meetingURL: meetingURL), meetingURL: meetingURL, calendarURL: htmlLink,
+            meetingState: meetingState, meetingURL: meetingURL, calendarURL: htmlLink,
             isCreatedByChrono: isCreatedByChrono, isOrganizer: organizer?.isSelf == true,
             organizerEmail: organizer?.email, isRecurringOccurrence: recurringEventId != nil,
             recurringEventID: recurringEventId, selfAttendeeEmail: attendees?.first { $0.isSelf == true }?.email,
             iCalUID: iCalUID, notes: description, attachments: (attachments ?? []).compactMap(\.saved))
     }
 
+    /// Google's type is "default" for meetings and for most other events.
+    private var kind: CalendarEvent.Kind {
+        if eventType == "birthday" { return .birthday }
+        let hasOtherGuests = attendees?.contains { $0.isSelf != true && $0.resource != true } == true
+        // A link that Google is still making counts, or the event would change kind once it arrives.
+        let hasLink = [.ready, .pending].contains(meetingState)
+        return hasOtherGuests || hasLink ? .meeting : .other
+    }
+
     /// Nil if Google neither has a link nor is making one, as when a Workspace turns Meet off.
-    func meetingState(meetingURL: URL?) -> CalendarEvent.MeetingState? {
+    var meetingState: CalendarEvent.MeetingState? {
         if meetingURL != nil { return .ready }
         return switch conferenceData?.createRequest?.status?.statusCode {
         case "pending": .pending

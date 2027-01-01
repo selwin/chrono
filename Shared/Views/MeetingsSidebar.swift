@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The floating panel on the left, with Up next and every meeting.
+/// The floating panel on the left, with Up next and every event.
 struct MeetingsSidebar: View {
-    let list: MeetingList
+    let list: EventList
     let problem: SyncProblem?
     let now: Date
     let deletingKeys: Set<String>
@@ -49,7 +49,7 @@ struct MeetingsSidebar: View {
 
     private var titleRow: some View {
         HStack {
-            Text("Meetings").font(.title2.bold()).foregroundStyle(.ink)
+            Text("Events").font(.title2.bold()).foregroundStyle(.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button(action: actions.create) {
@@ -72,8 +72,8 @@ struct MeetingsSidebar: View {
 
     private var emptyState: some View {
         VStack(spacing: 6) {
-            Text("No meetings").font(.title3.weight(.semibold)).foregroundStyle(.ink)
-            Text("Online meetings from your\nGoogle calendars appear here.")
+            Text("No events").font(.title3.weight(.semibold)).foregroundStyle(.ink)
+            Text("Events from your\nGoogle calendars appear here.")
                 .font(.body).foregroundStyle(.heading).multilineTextAlignment(.center)
         }
         .padding(.top, 196)
@@ -188,7 +188,7 @@ private struct UpNextCard: View {
 
 /// Opens at today. Earlier days are above it.
 private struct DayList: View {
-    let list: MeetingList
+    let list: EventList
     let now: Date
     let deletingKeys: Set<String>
     let pendingReplies: [String: PendingReply]
@@ -226,7 +226,7 @@ private struct DayList: View {
         }
     }
 
-    private func section(_ day: MeetingList.Day) -> some View {
+    private func section(_ day: EventList.DaySection) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(day.heading).font(.callout.weight(.semibold)).foregroundStyle(.heading)
                 .accessibilityAddTraits(.isHeader)
@@ -266,7 +266,7 @@ private struct MeetingRow: View {
         HStack(spacing: 0) {
             Button(action: select) {
                 HStack(spacing: 8) {
-                    Text(event.start?.timeText(in: timeZone) ?? "").monospacedDigit()
+                    Text(event.startText(in: timeZone) ?? "").monospacedDigit()
                         .frame(width: 44, alignment: .leading)
                     Text(event.title).strikethrough(event.isCancelled)
                     Spacer(minLength: 0)

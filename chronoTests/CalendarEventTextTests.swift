@@ -42,6 +42,19 @@ struct CalendarEventTextTests {
         #expect(event().timeRangeText(in: timeZone) == "09:00 - 09:30")
     }
 
+    @Test func anAllDayEventShowsItsDaysWithoutTimes() {
+        let monday = now.dayText(in: timeZone)
+        let tuesday = now.addingTimeInterval(24 * 60 * 60).dayText(in: timeZone)
+        // From midnight, which is 500 minutes before now.
+        let oneDay = event(startsIn: -500, lasts: 24 * 60)
+        let twoDays = event(startsIn: -500, lasts: 48 * 60)
+        for event in [oneDay, twoDays] { event.isAllDay = true }
+        #expect(oneDay.startText(in: timeZone) == "All day")
+        #expect(oneDay.timeRangeText(in: timeZone) == "All day")
+        #expect(oneDay.dayText(in: timeZone) == monday)
+        #expect(twoDays.dayText(in: timeZone) == "\(monday) - \(tuesday)")
+    }
+
     @Test func namesTheLastDayOnlyWhenTheMeetingRunsPastMidnight() {
         let monday = now.dayText(in: timeZone)
         let tuesday = now.addingTimeInterval(24 * 60 * 60).dayText(in: timeZone)
