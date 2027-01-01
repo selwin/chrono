@@ -172,13 +172,19 @@ extension GoogleTests {
             (.other, #""eventType": "default""#),
             (.other, #""eventType": "focusTime""#),
             (.other, #""conferenceData": {"createRequest": {"status": {"statusCode": "failure"}}}"#),
+            // Made in chrono.
+            (
+                .meeting,
+                #""conferenceData": {"createRequest": {"status": {"statusCode": "failure"}}}, "#
+                    + #""extendedProperties": {"private": {"createdBy": "meeting-invite-app"}}"#
+            ),
             // Only you and a room.
             (
                 .other,
                 #""attendees": [{"email": "a@example.com", "self": true}, {"email": "r@b.co", "resource": true}]"#
             ),
         ])
-        func guestsOrALinkMakeAnEventAMeeting(kind: CalendarEvent.Kind, fields: String) async throws {
+        func guestsALinkOrChronoMakeAnEventAMeeting(kind: CalendarEvent.Kind, fields: String) async throws {
             let times = #""start": {"date": "2026-12-31"}, "end": {"date": "2027-01-01"}"#
             CalendarEndpoint.install(
                 .page(), .page(.json(200, #"{"id": "a", \#(times), \#(fields)}"#), .event(id: "b")))

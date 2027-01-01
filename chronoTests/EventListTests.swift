@@ -26,10 +26,12 @@ struct EventListTests {
             account: account, externalID: title, title: title, firstDay: firstDay, lastDay: lastDay ?? firstDay)
     }
 
-    private func list(_ events: [CalendarEvent], deleting: [CalendarEvent] = [], at now: String) throws
-        -> EventList
-    {
-        EventList(events, deletingKeys: Set(deleting.map(\.key)), now: try date(now), timeZone: Self.jakarta)
+    private func list(
+        _ events: [CalendarEvent], filter: EventFilter = .all, deleting: [CalendarEvent] = [], at now: String
+    ) throws -> EventList {
+        EventList(
+            events, filter: filter, deletingKeys: Set(deleting.map(\.key)), now: try date(now),
+            timeZone: Self.jakarta)
     }
 
     @Test func groupsMeetingsByDayAroundMidnightAndTheNewYear() throws {
@@ -135,9 +137,10 @@ struct EventListTests {
         #expect(list.rows.map(\.calendars.count) == [2, 1, 1])
         let row = try #require(list.rows.first)
         #expect(row.calendars == ["selwin@example.com", "studio@example.org"])
-        // The one that can be deleted is shown, and stays selected whichever copy was.
+        // Clicking it opens the one that can be deleted. Another copy that is already open stays open.
         #expect(row.event.key == second.key)
-        #expect(list.selection(keeping: first.key)?.id == row.id)
+        #expect(list.selection(keeping: first.key)?.event.key == first.key)
+        #expect(row.contains(first.key))
 
         // Two in one account are one row in one calendar.
         let sameAccount = try self.list([first, copy("Ines’s birthday", in: account, id: "twice")], at: now)
@@ -192,6 +195,57 @@ struct EventListTests {
         let withMeeting = try list(events + [event("meeting", "2026-12-28 09:00")], at: "2026-12-28 08:20")
         #expect(withMeeting.upNext?.title == "meeting")
         #expect(try list(events, at: "2026-12-28 08:20").upNext == nil)
+    }
+
+    @Test func theFilterChangesOnlyTheList() throws {
+        let birthday = allDayEvent("birthday", "2026-12-29")
+        birthday.kind = .birthday
+        let focus = try event("focus", "2026-12-28 08:30")
+        focus.kind = .other
+        // Saved by an older version.
+        let old = try event("old", "2026-12-30 09:00")
+        old.kind = nil
+        let events = [birthday, focus, try event("meeting", "2026-12-28 09:00"), old]
+        let expected: [(EventFilter, [[String]])] = [
+            (.all, [["focus", "meeting"], ["birthday"], ["old"]]), (.meetings, [["meeting"], ["old"]]),
+            (.otherEvents, [["focus"]]), (.birthdays, [["birthday"]]),
+        ]
+        for (filter, days) in expected {
+            let list = try list(events, filter: filter, at: "2026-12-28 08:20")
+            #expect(list.currentDays.map { $0.rows.map(\.event.title) } == days)
+            #expect(list.upNext?.title == "meeting")
+            #expect(list.selection(keeping: focus.key)?.event.title == "focus")
+            #expect(list.selection(keeping: nil)?.event.title == "meeting")
+        }
+
+        // From an event that the filter hides, the arrow keys go to one that it shows.
+        let meetings = try list(events, filter: .meetings, at: "2026-12-28 08:20")
+        #expect(meetings.selection(movedBy: 1, from: focus.key)?.event.title == "meeting")
+        let birthdays = try list(events, filter: .birthdays, at: "2026-12-28 08:20")
+        #expect(birthdays.selection(movedBy: 1, from: focus.key)?.event.title == "birthday")
+        #expect(try list([focus], filter: .birthdays, at: "2026-12-28 08:20").selection(movedBy: 1, from: nil) == nil)
+    }
+
+    /// Someone can add a guest to only one of the copies.
+    @Test func theFilterAppliesToEachCopyOfAnAllDayEvent() throws {
+        let studio = Account(provider: .google, externalID: "2", email: "studio@example.org")
+        let other = allDayEvent("offsite", "2026-12-28")
+        other.kind = .other
+        let meeting = CalendarEvent(
+            account: studio, externalID: "offsite", title: "offsite", firstDay: "2026-12-28", lastDay: "2026-12-28",
+            isOrganizer: false)
+        let now = "2026-12-28 08:20"
+        let meetings = try list([other, meeting], filter: .meetings, at: now)
+        #expect(meetings.rows.map(\.calendars) == [["studio@example.org"]])
+        let opened = try #require(meetings.rows.first).event
+
+        // Switching to All keeps that copy open, although a click on its row would open the other one.
+        let all = try list([other, meeting], at: now)
+        let row = try #require(all.rows.first)
+        #expect(row.calendars.count == 2)
+        #expect(row.event.key == other.key)
+        #expect(row.contains(opened.key))
+        #expect(all.selection(keeping: opened.key)?.event.key == meeting.key)
     }
 
     @Test func aMissingSelectionFallsBackToUpNextThenTheFirstMeeting() throws {
