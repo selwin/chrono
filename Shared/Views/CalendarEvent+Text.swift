@@ -18,10 +18,12 @@ extension CalendarEvent {
 
     /// Such as "Monday, 28 Dec". Names the last day too if the meeting runs past midnight.
     func dayText(in timeZone: TimeZone) -> String? {
-        guard let start else { return nil }
+        guard let start = startDate(in: timeZone) else { return nil }
         let startDay = start.dayText(in: timeZone)
         // One second earlier, because a meeting that ends at midnight doesn't reach the next day.
-        guard let lastMoment = end?.addingTimeInterval(-1), lastMoment > start else { return startDay }
+        guard let lastMoment = endDate(in: timeZone)?.addingTimeInterval(-1), lastMoment > start else {
+            return startDay
+        }
         let endDay = lastMoment.dayText(in: timeZone)
         return endDay == startDay ? startDay : "\(startDay) - \(endDay)"
     }
@@ -130,14 +132,6 @@ extension CalendarEvent.Guest.Response {
     }
 }
 
-extension Calendar {
-    static func gregorian(in timeZone: TimeZone) -> Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        return calendar
-    }
-}
-
 extension Date {
     /// In the region's order, such as "Thursday, 7 Jan" or "Thursday, Jan 7".
     func dayText(in timeZone: TimeZone, locale: Locale = .current) -> String {
@@ -158,9 +152,11 @@ extension Date {
 
     /// Counts calendar days, not periods of 24 hours.
     func days(after now: Date, in timeZone: TimeZone) -> Int {
-        let calendar = Calendar.gregorian(in: timeZone)
-        let days = calendar.dateComponents(
-            [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: self))
-        return days.day ?? 0
+        let local = Calendar.gregorian(in: timeZone)
+        let gmt = Calendar.gregorian(in: .gmt)
+        // Counted in GMT, because a local day can begin at 01:00, less than 24 hours before the next one.
+        func day(_ date: Date) -> DateComponents { local.dateComponents([.year, .month, .day], from: date) }
+        guard let today = gmt.date(from: day(now)), let other = gmt.date(from: day(self)) else { return 0 }
+        return gmt.dateComponents([.day], from: today, to: other).day ?? 0
     }
 }

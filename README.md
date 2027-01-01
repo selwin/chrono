@@ -130,7 +130,7 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
   | `other` | Everything else, such as an appointment, a flight or focus time |
 
 - **Up next is always a meeting with a time.** Other kinds and all-day events can run for days, and would hide the next meeting to join.
-- **An all-day event** comes before the day's other events. One that lasts several days is listed once, under its first day and then under Today until it ends.
+- **An all-day event** comes before the day's other events. One that lasts several days is listed once, under its first day and then under Today until it ends. After a sync, it keeps its day when the Mac's time zone changes. Until then, one saved by an older version can show on the wrong day.
 - An invitation you haven't answered is marked **Reply** until it ends, if Google identifies you as one of its guests. It doesn't when only a group was invited. One you declined stays listed as **Declined**, but is never Up next.
 - An account that fails to load keeps its saved meetings, and the problem shows below the list.
 
@@ -190,6 +190,7 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `GuestSuggester` | Decides who to offer as a guest, and in which order |
 | `MeetingLinkOpener` | Opens meeting links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
+| `PlainDay` | A day without a time or time zone, for all-day events |
 | `EventList` | Groups the events by day, and picks Up next |
 | `Invitation.swift` | When to ask for an answer, and which picture to show |
 | `ShowAll`, `ShowAllCard` | What the details leave out, and the card that shows all of it |
@@ -198,6 +199,9 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 
 - **The parser can be replaced.** Write another `EventParser` and pass it to `NewMeetingViewModel`. The date rules and the check that no words were invented still apply. Apple's on-device model was tried: it took about 0.8 seconds a prompt and sometimes invented a day.
 - **`CalendarEvent`, not `Meeting`**, because to Google a meeting is an event with guests and a link. The screens say "event" for any kind, and the third kind is `other` because every `CalendarEvent` is an event. Google's own `eventType` can't replace `Kind`: it is "default" for meetings and for most other events.
+- **All-day events have `firstDay` and `lastDay`, and no `start` or `end`.** A `Date` is a moment, so a saved midnight falls on another day in some time zones. The days are text such as "2026-12-31", which means the same everywhere and sorts in date order. `lastDay` is the last day itself, although Google sends the day after. `startDate(in:)` and `endDate(in:)` work for every event, including all-day events from older versions, which have a `start` and `end` until the next sync.
+- **All-day events aren't a model of their own**, because they come from the same place as other events, can have guests, replies and links too, and keep their ID when someone gives them a time in Google Calendar.
+- **`firstDay` has no index.** chrono loads every saved event and groups them in memory, so nothing searches by day.
 - **SwiftUI can redraw a view after its model is deleted**, and reading that model crashes. Check `modelContext != nil` first.
 - **Never rename** the bundle ID, the Keychain service or the event tag `meeting-invite-app`. That would sign everyone out or hide existing meetings.
 - **App Sandbox is off.** Turning it on needs incoming and outgoing connections, and access to Contacts.

@@ -12,12 +12,16 @@ final class CalendarEvent {
     var title: String
     /// Nil means a meeting, saved by an older version and not synced since. Without the optional, reading one crashes.
     var kind: Kind?
-    /// Google can leave the times out of a cancelled event.
+    /// Nil for an all-day event, and for a cancelled event that Google returned without times. To cover all-day events
+    /// too, use `startDate(in:)` and `endDate(in:)`.
     var start: Date?
     var end: Date?
-    /// Google gives only days for these. `start` is the first day's midnight where the Mac was when it synced,
-    /// and `end` is the midnight after the last day.
     var isAllDay: Bool = false
+    /// The days of an all-day event, as in `PlainDay`. Nil if saved by an older version and not synced since. `start` and
+    /// `end` are then midnight where the Mac was when it synced.
+    var firstDay: String?
+    /// The same as `firstDay` if it lasts one day.
+    var lastDay: String?
     var guests: [Guest]
     var state: State
     /// Whether `meetingURL` is ready, unlike `state`, which is about the event itself.
@@ -44,8 +48,8 @@ final class CalendarEvent {
     var attachments: [Attachment] = []
 
     init(
-        account: Account, externalID: String, title: String, kind: Kind = .meeting, start: Date?, end: Date?,
-        isAllDay: Bool = false, guests: [Guest] = [],
+        account: Account, externalID: String, title: String, kind: Kind = .meeting, start: Date? = nil,
+        end: Date? = nil, firstDay: String? = nil, lastDay: String? = nil, guests: [Guest] = [],
         state: State = .confirmed, meetingState: MeetingState? = nil, meetingURL: URL? = nil,
         calendarURL: URL? = nil, isCreatedByChrono: Bool = true, isOrganizer: Bool = true,
         organizerEmail: String? = nil, isRecurringOccurrence: Bool = false,
@@ -58,7 +62,9 @@ final class CalendarEvent {
         self.kind = kind
         self.start = start
         self.end = end
-        self.isAllDay = isAllDay
+        isAllDay = firstDay != nil
+        self.firstDay = firstDay
+        self.lastDay = lastDay
         self.guests = guests
         self.state = state
         self.meetingState = meetingState
@@ -124,6 +130,16 @@ extension CalendarEvent {
         "\(account.key):\(externalID)"
     }
 
+    /// When it starts. For an all-day event, when its first day begins in `timeZone`.
+    func startDate(in timeZone: TimeZone) -> Date? {
+        firstDay.flatMap { PlainDay.startOfDay($0, in: timeZone) } ?? start
+    }
+
+    /// When it ends. For an all-day event, when the day after its last one begins in `timeZone`.
+    func endDate(in timeZone: TimeZone) -> Date? {
+        lastDay.flatMap { PlainDay.startOfDay(after: $0, in: timeZone) } ?? end
+    }
+
     /// Deleting someone else's meeting would only remove it from this calendar.
     var canDelete: Bool { isOrganizer && state != .cancelled }
 
@@ -137,13 +153,14 @@ extension CalendarEvent {
     static func syncWindowStart(at now: Date = .now) -> Date { now.addingTimeInterval(-24 * 60 * 60) }
 
     /// An account that can't sync keeps its saved meetings, so the list has to leave out the old ones itself.
-    func isListed(at now: Date) -> Bool {
+    static func isListed(endingAt end: Date?, at now: Date) -> Bool {
         guard let end else { return true }
-        return end > Self.syncWindowStart(at: now)
+        return end > syncWindowStart(at: now)
     }
 
-    /// Soonest first. The key keeps meetings that start together in a steady order.
+    /// Soonest first, after the all-day events, which have no `start`. The key keeps meetings that start together in a
+    /// steady order.
     static var bySoonest: FetchDescriptor<CalendarEvent> {
-        FetchDescriptor(sortBy: [SortDescriptor(\.start), SortDescriptor(\.key)])
+        FetchDescriptor(sortBy: [SortDescriptor(\.start), SortDescriptor(\.firstDay), SortDescriptor(\.key)])
     }
 }

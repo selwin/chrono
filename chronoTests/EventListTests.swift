@@ -21,12 +21,9 @@ struct EventListTests {
             state: state)
     }
 
-    /// From midnight on `day`.
-    private func allDayEvent(_ title: String, _ day: String, days: Double = 1) throws -> CalendarEvent {
-        let start = try date("\(day) 00:00")
-        return CalendarEvent(
-            account: account, externalID: title, title: title, start: start,
-            end: start.addingTimeInterval(days * 24 * 60 * 60), isAllDay: true)
+    private func allDayEvent(_ title: String, _ firstDay: String, to lastDay: String? = nil) -> CalendarEvent {
+        CalendarEvent(
+            account: account, externalID: title, title: title, firstDay: firstDay, lastDay: lastDay ?? firstDay)
     }
 
     private func list(_ events: [CalendarEvent], deleting: [CalendarEvent] = [], at now: String) throws
@@ -90,8 +87,8 @@ struct EventListTests {
 
     @Test func allDayEventsAreListedTodayUntilTheirLastDayEnds() throws {
         let events = [
-            try allDayEvent("offsite", "2026-12-26", days: 3), try allDayEvent("yesterday", "2026-12-27"),
-            try event("meeting", "2026-12-28 09:00"), try allDayEvent("tomorrow", "2026-12-29"),
+            allDayEvent("offsite", "2026-12-26", to: "2026-12-28"), allDayEvent("yesterday", "2026-12-27"),
+            try event("meeting", "2026-12-28 09:00"), allDayEvent("tomorrow", "2026-12-29"),
         ]
         let running = try list(events, at: "2026-12-28 08:20")
         #expect(running.pastDays.map { $0.events.map(\.title) } == [["yesterday"]])
@@ -101,11 +98,59 @@ struct EventListTests {
         #expect(ended.pastDays.map { $0.events.map(\.title) } == [["offsite"], ["meeting"]])
     }
 
+    /// Kiritimati is 14 hours ahead of UTC, and Pago Pago 11 behind.
+    @Test(arguments: ["Pacific/Kiritimati", "Asia/Jakarta", "Pacific/Pago_Pago"])
+    func anAllDayEventKeepsItsDayInEveryTimeZone(identifier: String) throws {
+        let timeZone = try #require(TimeZone(identifier: identifier))
+        let birthday = allDayEvent("birthday", "2026-12-28")
+        let dayStart = try #require(PlainDay.startOfDay("2026-12-28", in: timeZone))
+        func days(at now: Date) -> [String] {
+            EventList([birthday], now: now, timeZone: timeZone).currentDays.map(\.heading)
+        }
+        #expect(days(at: dayStart.addingTimeInterval(-1)) == ["Tomorrow"])
+        #expect(days(at: dayStart) == ["Today"])
+        #expect(days(at: dayStart.addingTimeInterval(24 * 60 * 60 - 1)) == ["Today"])
+        // Listed for a day after it ends, like other events.
+        #expect(days(at: dayStart.addingTimeInterval(24 * 60 * 60)) == ["Yesterday"])
+        #expect(days(at: dayStart.addingTimeInterval(48 * 60 * 60)).isEmpty)
+    }
+
+    /// Santiago's 6 September 2026 starts at 01:00, so it is shorter than 24 hours.
+    @Test func theDayAfterAShortDayIsTomorrow() throws {
+        let santiago = try #require(TimeZone(identifier: "America/Santiago"))
+        let now = try #require(PlainDay.startOfDay("2026-09-06", in: santiago))
+        let events = [allDayEvent("today", "2026-09-06"), allDayEvent("tomorrow", "2026-09-07")]
+        let list = EventList(events, now: now, timeZone: santiago)
+        #expect(list.currentDays.map(\.heading) == ["Today", "Tomorrow"])
+    }
+
+    @Test func allDayEventsComeFirstInTheirDayWhateverTheirSavedTime() throws {
+        let losAngeles = try #require(TimeZone(identifier: "America/Los_Angeles"))
+        // Saved at midnight in Jakarta by an older version, which is 09:00 the day before in Los Angeles.
+        let old = try event("old", "2026-12-28 00:00")
+        old.isAllDay = true
+        old.end = try date("2026-12-29 00:00")
+        let events = [
+            allDayEvent("new", "2026-12-27"), try event("08:00", "2026-12-27 23:00"), old,
+            try event("10:00", "2026-12-28 01:00"),
+        ]
+        let list = EventList(events, now: try date("2026-12-27 22:00"), timeZone: losAngeles)
+        #expect(list.events.map(\.title) == ["new", "old", "08:00", "10:00"])
+    }
+
+    @Test func anAllDayEventFromAnOlderVersionUsesItsSavedTimes() throws {
+        let old = try event("old", "2026-12-28 00:00")
+        old.isAllDay = true
+        old.end = try date("2026-12-30 00:00")
+        #expect(try list([old], at: "2026-12-29 08:20").currentDays.map(\.heading) == ["Today"])
+        #expect(try list([old], at: "2026-12-31 00:00").events.isEmpty)
+    }
+
     @Test func onlyAMeetingWithATimeIsUpNext() throws {
         let other = CalendarEvent(
             account: account, externalID: "focus", title: "focus", kind: .other, start: try date("2026-12-28 08:30"),
             end: try date("2026-12-28 17:00"))
-        let events = [try allDayEvent("offsite", "2026-12-28"), other]
+        let events = [allDayEvent("offsite", "2026-12-28"), other]
         let withMeeting = try list(events + [event("meeting", "2026-12-28 09:00")], at: "2026-12-28 08:20")
         #expect(withMeeting.upNext?.title == "meeting")
         #expect(try list(events, at: "2026-12-28 08:20").upNext == nil)
@@ -126,7 +171,7 @@ struct EventListTests {
 
         // Without a meeting to come, it is the first event of the day the list opens on.
         let past = try event("past", "2026-12-27 09:00")
-        let birthday = try allDayEvent("birthday", "2026-12-29")
+        let birthday = allDayEvent("birthday", "2026-12-29")
         #expect(try list([past, birthday], at: "2026-12-28 08:20").selection(keeping: nil)?.title == "birthday")
     }
 

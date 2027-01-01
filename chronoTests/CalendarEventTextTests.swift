@@ -45,10 +45,13 @@ struct CalendarEventTextTests {
     @Test func anAllDayEventShowsItsDaysWithoutTimes() {
         let monday = now.dayText(in: timeZone)
         let tuesday = now.addingTimeInterval(24 * 60 * 60).dayText(in: timeZone)
-        // From midnight, which is 500 minutes before now.
-        let oneDay = event(startsIn: -500, lasts: 24 * 60)
-        let twoDays = event(startsIn: -500, lasts: 48 * 60)
-        for event in [oneDay, twoDays] { event.isAllDay = true }
+        func allDayEvent(to lastDay: String) -> CalendarEvent {
+            CalendarEvent(
+                account: Account(provider: .google, externalID: "1", email: "selwin@example.com"), externalID: "1",
+                title: "Offsite", firstDay: "2026-12-28", lastDay: lastDay)
+        }
+        let oneDay = allDayEvent(to: "2026-12-28")
+        let twoDays = allDayEvent(to: "2026-12-29")
         #expect(oneDay.startText(in: timeZone) == "All day")
         #expect(oneDay.timeRangeText(in: timeZone) == "All day")
         #expect(oneDay.dayText(in: timeZone) == monday)

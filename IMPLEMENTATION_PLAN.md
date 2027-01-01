@@ -15,14 +15,13 @@ What is left to build. `README.md` explains how chrono works now and why, and Gi
 **Goal**: An all-day event stays on its own day when the Mac's time zone changes, and is listed once when it is in several calendars.
 **Success Criteria**: After a time zone change, birthdays and trips keep their days in the list and in the details. A birthday in two accounts is one row that says "2 calendars".
 **Tests**: The right day far ahead of UTC and far behind it, the end date not included, all-day events still first in their day, and a record from the previous version still opens and shows its old dates. Grouping: the same title in different cases, a different title, first day or last day, two in one calendar, and a cancelled one.
-**Status**: Not Started
+**Status**: In Progress (20.1 is built, and waits for its smoke test)
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 20.1 Dates | Save Google's start and end dates as plain days in new optional fields. The list and the details work out midnight from them in the current time zone. Events saved before this use their old dates until the next sync | Sync, quit, go offline, change the Mac's time zone and reopen: a birthday is still on its day. |
+| 20.1 Dates | `firstDay` and `lastDay` replace `start` and `end` for all-day events. `README.md` has the reasons | Sync, quit, go offline, change the Mac's time zone and reopen: a birthday is still on its day. |
 | 20.2 Grouping | `EventList` groups all-day events with the same title and dates into one row, which says "2 calendars" on the right. Rows become a plain struct instead of a `CalendarEvent`, so that Stage 21 can add holidays. The details list the address of each account under "Calendars" | Add the same all-day event to two accounts: there is one row, and the details name both accounts. Rename one: there are two rows. |
 
-- **Why the dates change:** they are saved as midnight where the Mac was when it synced, which can be the day before in another time zone.
 - **Two all-day events are the same** if they have the same title, ignoring upper and lower case, and the same first and last day. Google gives copies of a birthday in different accounts nothing better to match.
 - **Only the list groups them.** Every copy stays saved, so removing an account doesn't lose the other's. Two in the same calendar are also one row, but without the label.
 - **The label is text, not an icon**, because every icon in a row is something to click.

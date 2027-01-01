@@ -3,7 +3,7 @@ import Foundation
 /// The events to show at one moment, by day, and which of them matter most.
 struct EventList {
     struct DaySection: Identifiable {
-        /// Midnight, or nil for cancelled meetings that Google returned without a time.
+        /// The start of the day, or nil for cancelled meetings that Google returned without a time.
         let id: Date?
         let heading: String
         let events: [CalendarEvent]
@@ -19,30 +19,37 @@ struct EventList {
     /// or another kind of event, because those can run for days and would hide the next meeting to join.
     let upNext: CalendarEvent?
 
-    /// `events` must be soonest first.
+    /// `events` must be in the order of `CalendarEvent.bySoonest`.
     init(
         _ events: [CalendarEvent], deletingKeys: Set<String> = [], pendingReplies: [String: PendingReply] = [:],
         now: Date, timeZone: TimeZone
     ) {
         let calendar = Calendar.gregorian(in: timeZone)
         let today = calendar.startOfDay(for: now)
-        let listed = events.filter { $0.isListed(at: now) }
-        let dated = Dictionary(grouping: listed.filter { $0.start != nil }) { event in
-            event.start.map { start in
+        var listed: [CalendarEvent] = []
+        // Cancelled meetings that Google returned without a time have no day.
+        var eventsByDay: [Date?: [CalendarEvent]] = [:]
+        for event in events {
+            let end = event.endDate(in: timeZone)
+            guard CalendarEvent.isListed(endingAt: end, at: now) else { continue }
+            listed.append(event)
+            let day = event.startDate(in: timeZone).map { start in
                 // One that is still running is shown today, not above it on the day it began.
-                let isRunning = event.isAllDay && start < today && event.end.map { $0 > now } == true
+                let isRunning = event.isAllDay && start < today && end.map { $0 > now } == true
                 return isRunning ? today : calendar.startOfDay(for: start)
             }
+            eventsByDay[day, default: []].append(event)
         }
-        let undated = listed.filter { $0.start == nil }
 
-        var days = dated.keys.compactMap(\.self).sorted().map { day in
-            DaySection(id: day, heading: day.relativeDayText(at: now, in: timeZone), events: dated[day] ?? [])
+        let days = eventsByDay.sorted { ($0.key ?? .distantFuture) < ($1.key ?? .distantFuture) }.map { day, events in
+            DaySection(
+                id: day, heading: day?.relativeDayText(at: now, in: timeZone) ?? "No date",
+                // Not left to the order of `events`, because all-day events from older versions have a time in it.
+                events: events.filter(\.isAllDay) + events.filter { !$0.isAllDay })
         }
-        if !undated.isEmpty { days.append(DaySection(id: nil, heading: "No date", events: undated)) }
         let firstCurrentDay = days.firstIndex { day in
-            guard let midnight = day.id else { return true }
-            return midnight >= today
+            guard let start = day.id else { return true }
+            return start >= today
         }
         pastDays = Array(days[..<(firstCurrentDay ?? 0)])
         currentDays = Array(days[(firstCurrentDay ?? 0)...])

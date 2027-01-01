@@ -38,7 +38,7 @@ struct MeetingDetails: View {
 
     private var content: some View {
         let attachments = event.attachmentsNotLinked(in: notes)
-        let response = event.changeableResponse(at: now, pending: pendingResponse)
+        let response = event.changeableResponse(at: now, in: timeZone, pending: pendingResponse)
         let isUnanswered = response == .needsAction
         return VStack(alignment: .leading, spacing: 0) {
             if isUnanswered {

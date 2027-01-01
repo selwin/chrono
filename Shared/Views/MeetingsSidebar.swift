@@ -305,7 +305,7 @@ private struct MeetingRow: View {
                 Text("Declined")
             } else if isCopied {
                 Text("Copied")
-            } else if event.needsReply(at: now, pending: pendingResponse) {
+            } else if event.needsReply(at: now, in: timeZone, pending: pendingResponse) {
                 Text("Reply").fontWeight(.semibold).foregroundStyle(.white)
                     .padding(.horizontal, 8)
                     .frame(height: 18)

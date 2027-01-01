@@ -91,10 +91,12 @@
         ) -> CalendarEvent {
             let today = Calendar.current.startOfDay(for: .now)
             let start = Calendar.current.date(byAdding: DateComponents(day: day, hour: hour), to: today)!
-            let allDayEnd = days.flatMap { Calendar.current.date(byAdding: .day, value: $0, to: start) }
+            let firstDay = days.map { _ in PlainDay.text(for: start, in: .current) }
+            let lastDay = days.flatMap { days in firstDay.flatMap { PlainDay.adding(days - 1, to: $0) } }
             return CalendarEvent(
-                account: account, externalID: id ?? title, title: title, kind: kind, start: start,
-                end: allDayEnd ?? start.addingTimeInterval(1800), isAllDay: days != nil, guests: guests,
+                account: account, externalID: id ?? title, title: title, kind: kind,
+                start: days == nil ? start : nil, end: days == nil ? start.addingTimeInterval(1800) : nil,
+                firstDay: firstDay, lastDay: lastDay, guests: guests,
                 calendarURL: URL(string: "https://calendar.google.com/calendar/"))
         }
     }
