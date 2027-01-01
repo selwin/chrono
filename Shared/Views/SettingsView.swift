@@ -5,6 +5,7 @@ import SwiftUI
 struct SettingsView: View {
     let auth: GoogleAuth
     let addressBook: AddressBook
+    let publicHolidays: PublicHolidayService
     @Query(sort: \Account.email) private var accounts: [Account]
     /// Nil means the default browser.
     @AppStorage(JoinApp.preferredBundleIDKey) private var preferredBundleID: String?
@@ -14,9 +15,10 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
 
-    init(auth: GoogleAuth, addressBook: AddressBook) {
+    init(auth: GoogleAuth, addressBook: AddressBook, publicHolidays: PublicHolidayService) {
         self.auth = auth
         self.addressBook = addressBook
+        self.publicHolidays = publicHolidays
         _contactsAccess = State(initialValue: addressBook.access)
     }
 
@@ -27,11 +29,12 @@ struct SettingsView: View {
             status: AccountsStatus(
                 clientID: auth.client?.id, isSigningIn: auth.isSigningIn, hasAccounts: !accounts.isEmpty),
             accounts: accounts, errorMessage: auth.errorMessage, browsers: browsers, contactsAccess: contactsAccess,
+            chosenCountries: publicHolidays.chosenCountries, downloadStates: publicHolidays.downloadStates,
             preferredBundleID: $preferredBundleID,
             actions: SettingsScreen.Actions(
                 connect: { account in Task { await auth.connect(reconnecting: account) } },
                 cancelConnect: auth.cancelConnect, remove: auth.remove, changeContactsAccess: changeContactsAccess,
-                close: { dismiss() })
+                toggleCountry: toggleCountry, retryDownloads: retryDownloads, close: { dismiss() })
         )
         .task { await auth.checkAccounts() }
         // Either may have changed in another app meanwhile, and a closed Settings window keeps its state.
@@ -50,6 +53,28 @@ struct SettingsView: View {
     private func refresh() {
         browsers = MeetingLinkOpener.choices()
         contactsAccess = addressBook.access
+    }
+
+    private func toggleCountry(_ country: Country) {
+        // Not inside the task, so that the list is up to date at once.
+        guard let download = publicHolidays.toggle(country) else { return }
+        Task {
+            await download.value
+            if publicHolidays.downloadStates[country.code] == .failed { announceFailure(of: [country]) }
+        }
+    }
+
+    private func retryDownloads() {
+        Task {
+            await publicHolidays.retryFailedDownloads()
+            announceFailure(
+                of: publicHolidays.chosenCountries.filter { publicHolidays.downloadStates[$0.code] == .failed })
+        }
+    }
+
+    private func announceFailure(of countries: [Country]) {
+        guard let text = CountryList.failureText(for: countries) else { return }
+        AccessibilityNotification.Announcement(text).post()
     }
 
     private func changeContactsAccess() {

@@ -1,53 +1,173 @@
 import Foundation
+import Observation
 import SwiftData
 
-/// Saves the public holidays that Google lists for a country or region.
-@MainActor
+/// Keeps the chosen countries, and saves the public holidays that Google lists for them.
+@MainActor @Observable
 final class PublicHolidayService {
-    private let container: ModelContainer
-    private let api: PublicHolidayAPI
+    /// A country without saved holidays. One that has some shows nothing, because they stay until a download works.
+    enum DownloadState {
+        case downloading, failed
+        /// Trying again. Looks the same as `failed`, so that a quick attempt doesn't flicker.
+        case retrying
+        /// Trying again, for long enough to show it.
+        case retryingSlowly
 
-    init(container: ModelContainer, api: PublicHolidayAPI = PublicHolidayAPI()) {
-        self.container = container
-        self.api = api
+        var showsProgress: Bool { self == .downloading || self == .retryingSlowly }
     }
 
-    /// Keeps the holidays of the Mac's region up to date, until its task is cancelled. Checks more than once a day, so a
-    /// failed download is tried again soon.
+    /// In the order they were added.
+    private(set) var chosenCountries: [Country]
+    /// By country code. Nothing for a first download that only just started, so that a quick one doesn't flicker.
+    private(set) var downloadStates: [String: DownloadState] = [:]
+    /// By country code. Shared, so a country is never downloaded twice at the same time.
+    private var downloads: [String: Task<Void, Never>] = [:]
+    private let container: ModelContainer
+    private let api: PublicHolidayAPI
+    private let defaults: UserDefaults
+    private let progressDelay: Duration
+
+    /// Where UserDefaults keeps the country codes. An empty list is a choice too.
+    static let chosenCodesKey = "holidayCountryCodes"
+
+    /// Chooses the Mac's region the first time.
+    init(
+        container: ModelContainer, api: PublicHolidayAPI = PublicHolidayAPI(), defaults: UserDefaults = .standard,
+        regionCode: String? = Locale.current.region?.identifier, progressDelay: Duration = .milliseconds(300)
+    ) {
+        self.container = container
+        self.api = api
+        self.defaults = defaults
+        self.progressDelay = progressDelay
+        if let codes = defaults.stringArray(forKey: Self.chosenCodesKey) {
+            chosenCountries = codes.compactMap(Country.withCode)
+        } else {
+            chosenCountries = [regionCode.flatMap(Country.withCode)].compactMap(\.self)
+            saveChoice()
+        }
+    }
+
+    // MARK: Choosing
+
+    /// Adds or removes the country. Returns the download of an added one.
+    @discardableResult
+    func toggle(_ country: Country) -> Task<Void, Never>? {
+        if chosenCountries.contains(country) {
+            remove(country)
+            return nil
+        }
+        chosenCountries.append(country)
+        saveChoice()
+        return download(country)
+    }
+
+    private func remove(_ country: Country) {
+        chosenCountries.removeAll { $0 == country }
+        saveChoice()
+        downloads.removeValue(forKey: country.code)?.cancel()
+        downloadStates[country.code] = nil
+        // If this fails, `deleteLeftovers` tries again the next time chrono opens.
+        try? delete(container.mainContext.holidays(in: country.code))
+    }
+
+    private func saveChoice() {
+        defaults.set(chosenCountries.map(\.code), forKey: Self.chosenCodesKey)
+    }
+
+    // MARK: Downloading
+
+    /// Keeps the holidays up to date, until its task is cancelled. Checks more than once a day, so a failed download is
+    /// tried again soon.
     func refreshPeriodically(every interval: Duration = .seconds(15 * 60)) async {
+        try? deleteLeftovers()
         while !Task.isCancelled {
-            if let regionCode = Locale.current.region?.identifier {
-                try? await refreshHolidaysIfNeeded(in: regionCode)
-            }
+            await refreshHolidays()
             try? await Task.sleep(for: interval)
         }
     }
 
-    /// Does nothing if the region's holidays were downloaded less than a day ago.
-    func refreshHolidaysIfNeeded(in regionCode: String, at now: Date = .now) async throws {
-        var anyHoliday = FetchDescriptor<PublicHoliday>(predicate: #Predicate { $0.regionCode == regionCode })
-        anyHoliday.fetchLimit = 1
-        if let downloadedAt = try container.mainContext.fetch(anyHoliday).first?.downloadedAt,
-            now < downloadedAt.addingTimeInterval(24 * 60 * 60)
-        {
-            return
+    /// Downloads the countries whose last successful download was at least a day ago.
+    func refreshHolidays(at now: Date = .now) async {
+        let downloads = chosenCountries.filter { country in
+            guard let downloadedAt = lastDownload(of: country) else { return true }
+            return now >= downloadedAt.addingTimeInterval(24 * 60 * 60)
         }
-        try await updateHolidays(in: regionCode, at: now)
+        .map { download($0, at: now) }
+        for download in downloads { await download.value }
     }
 
-    /// Replaces the region's saved holidays. They stay as they are if the download fails or can't be read.
-    func updateHolidays(in regionCode: String, at now: Date = .now) async throws {
-        let holidays = try await api.listHolidays(in: regionCode)
+    /// Downloads only the countries that failed.
+    func retryFailedDownloads() async {
+        let downloads = chosenCountries.filter { downloadStates[$0.code] == .failed }.map { download($0) }
+        for download in downloads { await download.value }
+    }
+
+    /// Removes the holidays of countries that are no longer chosen, such as the Mac's region in an older version.
+    func deleteLeftovers() throws {
+        let codes = chosenCountries.map(\.code)
+        try delete(
+            container.mainContext.fetch(
+                FetchDescriptor<PublicHoliday>(predicate: #Predicate { !codes.contains($0.regionCode) })))
+    }
+
+    private func download(_ country: Country, at now: Date = .now) -> Task<Void, Never> {
+        let code = country.code
+        if let running = downloads[code] { return running }
+        let hasHolidays = lastDownload(of: country) != nil
+        // At once, so that Try again can't be clicked twice.
+        if downloadStates[code] == .failed { downloadStates[code] = .retrying }
+        let download = Task {
+            var hasFailed = false
+            do {
+                // Cancelled once the download ends, or the country is removed.
+                async let _ = hasHolidays ? () : showProgress(of: code)
+                try await updateHolidays(in: country, at: now)
+            } catch {
+                hasFailed = true
+            }
+            // The country was removed, and may have been added again with a download of its own.
+            guard !Task.isCancelled else { return }
+            downloads[code] = nil
+            downloadStates[code] = hasFailed && !hasHolidays ? .failed : nil
+        }
+        downloads[code] = download
+        return download
+    }
+
+    private func showProgress(of code: String) async {
+        guard (try? await Task.sleep(for: progressDelay)) != nil, !Task.isCancelled else { return }
+        downloadStates[code] = downloadStates[code] == .retrying ? .retryingSlowly : .downloading
+    }
+
+    /// Replaces the country's saved holidays. They stay as they are if the download fails or can't be read.
+    private func updateHolidays(in country: Country, at now: Date) async throws {
+        let holidays = try await api.listHolidays(in: country)
+        // Otherwise a late download would bring back the holidays of a removed country.
+        try Task.checkCancellation()
         let context = container.mainContext
-        let keys = Set(holidays.map { PublicHoliday.key(regionCode, $0.id) })
-        for saved in try context.holidays(in: regionCode) where !keys.contains(saved.key) { context.delete(saved) }
+        let keys = Set(holidays.map { PublicHoliday.key(country.code, $0.id) })
+        for saved in try context.holidays(in: country.code) where !keys.contains(saved.key) { context.delete(saved) }
         for holiday in holidays {
             // Updates the saved holiday with the same key, if there is one.
             context.insert(
                 PublicHoliday(
-                    regionCode: regionCode, externalID: holiday.id, title: holiday.title, firstDay: holiday.firstDay,
-                    lastDay: holiday.lastDay, notes: holiday.notes, downloadedAt: now))
+                    regionCode: country.code, externalID: holiday.id, title: holiday.title,
+                    firstDay: holiday.firstDay, lastDay: holiday.lastDay, notes: holiday.notes, downloadedAt: now))
         }
         try context.saveOrRollBack()
+    }
+
+    /// Nil without saved holidays.
+    private func lastDownload(of country: Country) -> Date? {
+        let code = country.code
+        var anyHoliday = FetchDescriptor<PublicHoliday>(predicate: #Predicate { $0.regionCode == code })
+        anyHoliday.fetchLimit = 1
+        return try? container.mainContext.fetch(anyHoliday).first?.downloadedAt
+    }
+
+    private func delete(_ holidays: [PublicHoliday]) throws {
+        guard !holidays.isEmpty else { return }
+        for holiday in holidays { container.mainContext.delete(holiday) }
+        try container.mainContext.saveOrRollBack()
     }
 }

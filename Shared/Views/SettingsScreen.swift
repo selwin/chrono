@@ -9,6 +9,9 @@ struct SettingsScreen: View {
         var remove: (Account) -> Void = { _ in }
         /// Asks for access, or opens System Settings if macOS won't ask again.
         var changeContactsAccess: () -> Void = {}
+        /// Adds or removes the country.
+        var toggleCountry: (Country) -> Void = { _ in }
+        var retryDownloads: () -> Void = {}
         var close: () -> Void = {}
     }
 
@@ -17,6 +20,8 @@ struct SettingsScreen: View {
     var errorMessage: GoogleAuth.ErrorMessage?
     let browsers: JoinApp.Choices
     let contactsAccess: AddressBook.Access
+    let chosenCountries: [Country]
+    var downloadStates: [String: PublicHolidayService.DownloadState] = [:]
     @Binding var preferredBundleID: String?
     var actions = Actions()
     @State var confirmingRemove: Account?
@@ -31,7 +36,7 @@ struct SettingsScreen: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             // Fits four accounts. With more, the window would outgrow a small screen.
-            .frame(maxHeight: 500)
+            .frame(maxHeight: 600)
             // Otherwise the parts scroll under the title.
             .clipped()
             // Outside the scroll view, so it is always in reach.
@@ -75,6 +80,11 @@ struct SettingsScreen: View {
             SettingsHeading("Accounts").padding(.bottom, 4)
             if let errorMessage { notice(errorMessage) }
             accountsPart
+            // Always shown, because holidays need no account.
+            SettingsHeading("Public holidays").padding(.top, 24).padding(.bottom, 2)
+            CountryRow(
+                chosen: chosenCountries, downloadStates: downloadStates, toggle: actions.toggleCountry,
+                retry: actions.retryDownloads)
             if status.showsOtherParts {
                 SettingsHeading("Video calls").padding(.top, 24).padding(.bottom, 2)
                 BrowserRow(browsers: browsers, preferredBundleID: $preferredBundleID)
@@ -290,6 +300,44 @@ private struct BrowserRow: View {
     private var shownBundleID: Binding<String?> {
         Binding(
             get: { browsers.availableApp(for: preferredBundleID)?.bundleID }, set: { preferredBundleID = $0 })
+    }
+}
+
+private struct CountryRow: View {
+    let chosen: [Country]
+    let downloadStates: [String: PublicHolidayService.DownloadState]
+    let toggle: (Country) -> Void
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("Show holidays in").accessibilityHidden(true)
+            Spacer(minLength: 0)
+            CountryPicker(chosen: chosen, downloadStates: downloadStates, toggle: toggle)
+        }
+        .frame(minHeight: 44)
+        if let failureText = CountryList.failureText(for: countriesWithDownloadErrors) {
+            HStack(spacing: 12) {
+                Text(failureText).font(.callout).foregroundStyle(.problemText).lineLimit(1)
+                Spacer(minLength: 0)
+                if downloadStates.values.contains(.retryingSlowly) {
+                    DownloadingLabel()
+                } else {
+                    Button("Try again", action: retry)
+                        .font(.callout.weight(.medium))
+                        // Not dimmed, because that would flicker during a quick attempt.
+                        .buttonStyle(TintedButtonStyle(isDimmedWhenDisabled: false))
+                        .fixedSize()
+                        .disabled(downloadStates.values.contains(.retrying))
+                }
+            }
+            .frame(minHeight: 38)
+        }
+    }
+
+    /// Includes the ones being tried again.
+    private var countriesWithDownloadErrors: [Country] {
+        chosen.filter { country in downloadStates[country.code].map { $0 != .downloading } ?? false }
     }
 }
 

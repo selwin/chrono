@@ -7,6 +7,7 @@
         enum State: CaseIterable {
             case severalAccounts, manyAccounts, noAccounts, waitingForSignIn, signInFailed, confirmRemove, notSetUp
             case contactsAllowed, contactsOff
+            case threeCountries, noCountries, longCountryNames, downloadFailed, downloadsFailed, retryingDownload
         }
 
         private let state: State
@@ -53,10 +54,29 @@
                         JoinApp(bundleID: "com.google.Chrome", displayName: "Google Chrome"),
                         JoinApp(bundleID: "com.apple.Safari", displayName: "Safari"),
                     ]),
-                contactsAccess: contactsAccess, preferredBundleID: $preferredBundleID,
+                contactsAccess: contactsAccess, chosenCountries: countryCodes.compactMap(Country.withCode),
+                downloadStates: downloadStates, preferredBundleID: $preferredBundleID,
                 confirmingRemove: state == .confirmRemove ? accounts[2] : nil
             )
             .modelContainer(container)
+        }
+
+        private var countryCodes: [String] {
+            switch state {
+            case .noCountries: []
+            case .longCountryNames: ["VC", "MP"]
+            case .threeCountries, .downloadFailed, .downloadsFailed, .retryingDownload: ["ID", "SG", "JP"]
+            default: ["ID", "SG"]
+            }
+        }
+
+        private var downloadStates: [String: PublicHolidayService.DownloadState] {
+            switch state {
+            case .downloadFailed: ["JP": .failed]
+            case .downloadsFailed: ["SG": .failed, "JP": .failed]
+            case .retryingDownload: ["JP": .retryingSlowly]
+            default: [:]
+            }
         }
 
         private var contactsAccess: AddressBook.Access {
@@ -65,6 +85,25 @@
             case .contactsOff: .refused
             default: .notAsked
             }
+        }
+    }
+
+    /// The list of countries in each of its states.
+    struct CountryChoicesPreview: View {
+        @State var codes = ["ID", "SG"]
+        var downloadStates: [String: PublicHolidayService.DownloadState] = [:]
+        var searchText = ""
+
+        var body: some View {
+            CountryChoices(
+                chosen: codes.compactMap(Country.withCode), downloadStates: downloadStates, searchText: searchText,
+                toggle: { country in
+                    if codes.contains(country.code) {
+                        codes.removeAll { $0 == country.code }
+                    } else {
+                        codes.append(country.code)
+                    }
+                }, close: {})
         }
     }
 
@@ -77,4 +116,20 @@
     #Preview("Sign-in not set up") { SettingsPreview(.notSetUp) }
     #Preview("Contacts allowed") { SettingsPreview(.contactsAllowed) }
     #Preview("Contacts turned off") { SettingsPreview(.contactsOff) }
+    #Preview("Three countries") { SettingsPreview(.threeCountries) }
+    #Preview("No countries") { SettingsPreview(.noCountries) }
+    #Preview("Long country names") { SettingsPreview(.longCountryNames) }
+    #Preview("Download failed") { SettingsPreview(.downloadFailed) }
+    #Preview("Two downloads failed") { SettingsPreview(.downloadsFailed) }
+    #Preview("Trying again") { SettingsPreview(.retryingDownload) }
+    #Preview("Choosing countries") { CountryChoicesPreview() }
+    #Preview("Choosing the first country") { CountryChoicesPreview(codes: []) }
+    #Preview("Searching countries") { CountryChoicesPreview(searchText: "kor") }
+    #Preview("No country found") { CountryChoicesPreview(searchText: "atlantis") }
+    #Preview("Downloading") {
+        CountryChoicesPreview(codes: ["ID", "SG", "JP"], downloadStates: ["JP": .downloading], searchText: "jap")
+    }
+    #Preview("Download failed, in the list") {
+        CountryChoicesPreview(codes: ["ID", "SG", "JP"], downloadStates: ["JP": .failed])
+    }
 #endif

@@ -6,6 +6,7 @@ struct ChronoApp: App {
     private let container: ModelContainer
     private let calendarSync: CalendarSyncService
     private let addressBook = AddressBook()
+    private let publicHolidays: PublicHolidayService
     @State private var auth: GoogleAuth
     @State private var meetingsViewModel: MeetingsViewModel
     @State private var newMeeting: NewMeetingViewModel
@@ -40,6 +41,7 @@ struct ChronoApp: App {
         let calendarSync = CalendarSyncService(container: container, getAccessToken: auth.getAccessToken)
         self.calendarSync = calendarSync
         let publicHolidays = PublicHolidayService(container: container)
+        self.publicHolidays = publicHolidays
         // Not started by a view, so it goes on while every window is closed.
         Task { await publicHolidays.refreshPeriodically() }
         meetingsViewModel = MeetingsViewModel(container: container, getAccessToken: auth.getAccessToken)
@@ -73,7 +75,8 @@ struct ChronoApp: App {
             #endif
         }
         Settings {
-            SettingsView(auth: auth, addressBook: addressBook).modelContainer(container)
+            SettingsView(auth: auth, addressBook: addressBook, publicHolidays: publicHolidays)
+                .modelContainer(container)
         }
     }
 

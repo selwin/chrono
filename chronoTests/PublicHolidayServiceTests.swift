@@ -4,15 +4,25 @@ import Testing
 
 extension GoogleTests {
     @MainActor
-    struct PublicHolidayServiceTests {
+    final class PublicHolidayServiceTests {
         private let container: ModelContainer
-        private let service: PublicHolidayService
+        private let defaultsName = "chronoTests.\(UUID())"
+        private let japan = Country.withCode("JP")!
+        private let singapore = Country.withCode("SG")!
+        private let unitedKingdom = Country.withCode("GB")!
 
         init() throws {
             container = try ModelContainer(
                 for: PublicHoliday.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
-            service = PublicHolidayService(
-                container: container, api: PublicHolidayAPI(session: CalendarEndpoint.session()))
+        }
+
+        isolated deinit { UserDefaults().removePersistentDomain(forName: defaultsName) }
+
+        /// Starts without a chosen country, unless one was saved before or `region` has holidays.
+        private func makeService(region: String? = nil) -> PublicHolidayService {
+            PublicHolidayService(
+                container: container, api: PublicHolidayAPI(session: CalendarEndpoint.session()),
+                defaults: UserDefaults(suiteName: defaultsName)!, regionCode: region, progressDelay: .zero)
         }
 
         /// A calendar with these holidays, by ID.
@@ -37,30 +47,122 @@ extension GoogleTests {
             Set(try container.mainContext.holidays(in: regionCode).map(\.title))
         }
 
-        @Test func updatingReplacesOnlyThatRegionsHolidays() async throws {
-            CalendarEndpoint.install(
-                calendar(["1": "New Year"]), calendar(["1": "New Year", "2": "Boxing Day"]),
-                calendar(["1": "New Year’s Day", "3": "Coronation"]))
-            try await service.updateHolidays(in: "SG")
-            try await service.updateHolidays(in: "GB")
-            try await service.updateHolidays(in: "GB")
-            #expect(try titles("GB") == ["New Year’s Day", "Coronation"])
-            #expect(try titles("SG") == ["New Year"])
-        }
-
-        @Test func aFailedUpdateKeepsTheSavedHolidays() async throws {
-            CalendarEndpoint.install(
-                calendar(["1": "New Year"]), .failure(.notConnectedToInternet), .json(500, "<html></html>"),
-                .json(200, "BEGIN:VCALENDAR"), calendar(["1": "New Year"], kind: "Renamed by Google"))
-            try await service.updateHolidays(in: "GB")
-            for _ in 1...4 {
-                await #expect(throws: (any Error).self) { try await service.updateHolidays(in: "GB") }
+        /// Progress is shown by a task of its own, so this waits for it.
+        private func waitForState(
+            _ state: PublicHolidayService.DownloadState, of country: Country, in service: PublicHolidayService
+        ) async throws {
+            for _ in 1...200 where service.downloadStates[country.code] != state {
+                try await Task.sleep(for: .milliseconds(10))
             }
-            #expect(CalendarEndpoint.requests.count == 5)
-            #expect(try titles("GB") == ["New Year"])
+            #expect(service.downloadStates[country.code] == state)
         }
 
-        @Test func aCalendarWithAnIncompleteEventKeepsTheSavedHolidays() async throws {
+        private func refresh(_ service: PublicHolidayService, afterDays days: Double) async {
+            await service.refreshHolidays(at: .now.addingTimeInterval(days * 24 * 60 * 60))
+        }
+
+        // MARK: Choosing
+
+        @Test func theFirstTimeChoosesTheMacsRegion() {
+            #expect(makeService(region: "ID").chosenCountries.map(\.code) == ["ID"])
+            // After that, the Mac's region doesn't matter.
+            #expect(makeService(region: "SG").chosenCountries.map(\.code) == ["ID"])
+        }
+
+        @Test func aRegionWithoutACalendarChoosesNothing() {
+            #expect(makeService(region: "AQ").chosenCountries.isEmpty)
+            #expect(makeService(region: "ID").chosenCountries.isEmpty)
+        }
+
+        @Test func removingEveryCountryIsRemembered() {
+            makeService(region: "ID").toggle(Country.withCode("ID")!)
+            #expect(makeService(region: "ID").chosenCountries.isEmpty)
+        }
+
+        @Test func countriesKeepTheirOrderAndUnknownOnesAreIgnored() {
+            UserDefaults(suiteName: defaultsName)!
+                .set(["SG", "XX", "GB"], forKey: PublicHolidayService.chosenCodesKey)
+            #expect(makeService().chosenCountries == [singapore, unitedKingdom])
+        }
+
+        @Test func removingACountryKeepsTheHolidaysOfOthers() async throws {
+            CalendarEndpoint.install(calendar(["1": "New Year"]), calendar(["1": "New Year’s Day"]))
+            let service = makeService()
+            await service.toggle(singapore)?.value
+            await service.toggle(unitedKingdom)?.value
+            #expect(try titles("SG") == ["New Year"])
+            #expect(try titles("GB") == ["New Year’s Day"])
+
+            service.toggle(singapore)
+            #expect(service.chosenCountries == [unitedKingdom])
+            #expect(try titles("SG").isEmpty)
+            #expect(try titles("GB") == ["New Year’s Day"])
+        }
+
+        @Test func aLateDownloadOfARemovedCountrySavesNothing() async throws {
+            let held = HeldReply()
+            CalendarEndpoint.install(.held(held, calendar(["1": "New Year"])))
+            let service = makeService()
+            let download = service.toggle(japan)
+            try await held.waitForRequest()
+            try await waitForState(.downloading, of: japan, in: service)
+            service.toggle(japan)
+            #expect(service.downloadStates.isEmpty)
+            held.release()
+            await download?.value
+            #expect(try titles("JP").isEmpty)
+            #expect(service.downloadStates.isEmpty)
+        }
+
+        @Test func holidaysOfCountriesThatArentChosenAreDeleted() async throws {
+            CalendarEndpoint.install(calendar(["1": "New Year"]), calendar(["1": "New Year"]))
+            let service = makeService()
+            await service.toggle(singapore)?.value
+            await service.toggle(japan)?.value
+            UserDefaults(suiteName: defaultsName)!.set(["JP"], forKey: PublicHolidayService.chosenCodesKey)
+            try makeService().deleteLeftovers()
+            #expect(try titles("SG").isEmpty)
+            #expect(try titles("JP") == ["New Year"])
+        }
+
+        // MARK: Downloading
+
+        @Test func failedDownloadsCanBeTriedAgain() async throws {
+            let held = HeldReply()
+            CalendarEndpoint.install(
+                calendar(["1": "New Year"]), .failure(.notConnectedToInternet), .failure(.notConnectedToInternet),
+                .held(held, calendar(["1": "New Year"])), .failure(.notConnectedToInternet))
+            let service = makeService()
+            for country in [singapore, japan, unitedKingdom] { await service.toggle(country)?.value }
+            #expect(service.downloadStates == ["JP": .failed, "GB": .failed])
+
+            // Removing a country also removes its failure.
+            service.toggle(unitedKingdom)
+            #expect(service.downloadStates == ["JP": .failed])
+
+            let retry = Task.immediate { await service.retryFailedDownloads() }
+            // At once, so that Try again can't be clicked twice.
+            #expect(service.downloadStates == ["JP": .retrying])
+            try await held.waitForRequest()
+            try await waitForState(.retryingSlowly, of: japan, in: service)
+            held.release()
+            await retry.value
+            #expect(service.downloadStates.isEmpty)
+            #expect(try titles("JP") == ["New Year"])
+            // Three countries and one retry: Singapore wasn't downloaded again.
+            #expect(CalendarEndpoint.requests.count == 4)
+        }
+
+        @Test func updatingReplacesTheSavedHolidays() async throws {
+            CalendarEndpoint.install(
+                calendar(["1": "New Year", "2": "Boxing Day"]), calendar(["1": "New Year’s Day", "3": "Coronation"]))
+            let service = makeService()
+            await service.toggle(unitedKingdom)?.value
+            await refresh(service, afterDays: 2)
+            #expect(try titles("GB") == ["New Year’s Day", "Coronation"])
+        }
+
+        @Test func aFailedUpdateKeepsTheSavedHolidaysAndShowsNothing() async throws {
             let partial = """
                 BEGIN:VCALENDAR
                 BEGIN:VEVENT
@@ -74,42 +176,47 @@ extension GoogleTests {
                 UID:2
                 END:VCALENDAR
                 """
-            CalendarEndpoint.install(calendar(["1": "New Year", "2": "Boxing Day"]), .json(200, partial))
-            try await service.updateHolidays(in: "GB")
-            await #expect(throws: URLError.self) { try await service.updateHolidays(in: "GB") }
+            CalendarEndpoint.install(
+                calendar(["1": "New Year", "2": "Boxing Day"]), .failure(.notConnectedToInternet),
+                .json(500, "<html></html>"), .json(200, "BEGIN:VCALENDAR"),
+                calendar(["1": "New Year"], kind: "Renamed by Google"), .json(200, partial))
+            let service = makeService()
+            await service.toggle(unitedKingdom)?.value
+            for _ in 1...5 {
+                await refresh(service, afterDays: 2)
+                #expect(service.downloadStates.isEmpty)
+            }
+            #expect(CalendarEndpoint.requests.count == 6)
             #expect(try titles("GB") == ["New Year", "Boxing Day"])
         }
 
         @Test func refreshesOnceADayAndTriesAgainAfterAFailure() async throws {
             CalendarEndpoint.install(
                 calendar(["1": "New Year"]), .failure(.notConnectedToInternet), calendar(["1": "New Year’s Day"]))
+            let service = makeService(region: "GB")
             let start = Date.now
-            func refresh(afterHours hours: Double) async throws {
-                try await service.refreshHolidaysIfNeeded(in: "GB", at: start.addingTimeInterval(hours * 60 * 60))
+            func refresh(afterHours hours: Double) async {
+                await service.refreshHolidays(at: start.addingTimeInterval(hours * 60 * 60))
             }
-            try await refresh(afterHours: 0)
-            try await refresh(afterHours: 23)
+            await refresh(afterHours: 0)
+            await refresh(afterHours: 23)
             #expect(CalendarEndpoint.requests.count == 1)
 
-            await #expect(throws: URLError.self) { try await refresh(afterHours: 24) }
+            await refresh(afterHours: 24)
             #expect(try titles("GB") == ["New Year"])
-            try await refresh(afterHours: 24.25)
+            await refresh(afterHours: 24.25)
             #expect(try titles("GB") == ["New Year’s Day"])
             // A day after the second download, not the first.
-            try await refresh(afterHours: 47)
+            await refresh(afterHours: 47)
             #expect(CalendarEndpoint.requests.count == 3)
         }
 
-        @Test func eachRegionHasItsOwnCalendar() {
-            func name(_ regionCode: String) -> String? {
-                PublicHolidayAPI.calendarURL(for: regionCode)?.pathComponents.first { $0.hasPrefix("en.") }
-            }
-            #expect(name("TH") == "en.th#holiday@group.v.calendar.google.com")
-            #expect(name("GB") == "en.uk#holiday@group.v.calendar.google.com")
-            // Google uses Saudi Arabia's code for South Africa.
-            #expect(name("ZA") == "en.sa#holiday@group.v.calendar.google.com")
-            #expect(name("SA") == "en.saudiarabian#holiday@group.v.calendar.google.com")
-            #expect(name("AQ") == nil)
+        @Test func downloadsTheCountrysOfficialCalendar() async {
+            CalendarEndpoint.install(calendar(["1": "New Year"]))
+            await makeService().toggle(unitedKingdom)?.value
+            #expect(
+                CalendarEndpoint.requests.map { $0.url.pathComponents.first { $0.hasPrefix("en.") } }
+                    == ["en.uk.official#holiday@group.v.calendar.google.com"])
         }
     }
 }
