@@ -1,10 +1,8 @@
 import SwiftUI
 
-/// A floating panel that blurs the lake behind it.
+/// A floating panel of Liquid Glass, which lets the lake show through.
 private struct Panel: ViewModifier {
     let cornerRadius: CGFloat
-    /// Of the layer over the blur, from the top left to the bottom right.
-    let whiteOpacity: (from: Double, to: Double)
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -13,24 +11,19 @@ private struct Panel: ViewModifier {
         content.background {
             ZStack {
                 if reduceTransparency {
-                    shape.fill(.white)
+                    shape.fill(.white).shadow(color: .black.opacity(0.14), radius: 14, y: 6)
                 } else {
-                    shape.fill(.ultraThinMaterial)
-                    shape.fill(
-                        LinearGradient(
-                            colors: [.white.opacity(whiteOpacity.from), .white.opacity(whiteOpacity.to)],
-                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                    Color.clear.glassEffect(.regular, in: shape)
                 }
-                shape.strokeBorder(contrast == .increased ? Color.heading : .white.opacity(0.7))
+                if contrast == .increased { shape.strokeBorder(.heading) }
             }
-            .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
         }
     }
 }
 
 extension View {
-    func panel(cornerRadius: CGFloat, whiteOpacity: (from: Double, to: Double)) -> some View {
-        modifier(Panel(cornerRadius: cornerRadius, whiteOpacity: whiteOpacity))
+    func panel(cornerRadius: CGFloat) -> some View {
+        modifier(Panel(cornerRadius: cornerRadius))
     }
 
     /// For a list that opens over the form.

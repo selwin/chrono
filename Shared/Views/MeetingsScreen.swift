@@ -96,8 +96,9 @@ struct MeetingsScreen: View {
                     .padding(.vertical, 16)
                     // Hidden rather than removed, so it is still scrolled to the link when the other card closes.
                     .opacity(isExpanded ? 0 : 1)
-                    // Solid until the other card covers it, and again as soon as that starts to leave.
-                    .animation(isExpanded ? .smooth(duration: 0.15).delay(0.25) : nil, value: isExpanded)
+                    // Gone before the other card settles, because its glass would show this text. Solid again as soon
+                    // as that card starts to leave.
+                    .animation(isExpanded ? .smooth(duration: 0.15).delay(0.12) : nil, value: isExpanded)
                     .disabled(isExpanded)
                     .accessibilityHidden(isExpanded)
                     if isExpanded, let expandedCard {
@@ -190,7 +191,7 @@ struct MeetingsScreen: View {
     /// Suggests the details behind the card.
     private var edgeBehindCard: some View {
         Button(action: closeExpandedCard) {
-            Color.clear.frame(height: 40).panel(cornerRadius: 18, whiteOpacity: (0.93, 0.86)).opacity(0.8)
+            Color.clear.frame(height: 40).panel(cornerRadius: 18).opacity(0.8)
         }
         .buttonStyle(.plain)
         .focusable(false)

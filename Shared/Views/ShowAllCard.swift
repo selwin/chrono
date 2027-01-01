@@ -29,7 +29,7 @@ struct ShowAllCard<Content: View>: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 18)
         }
-        .panel(cornerRadius: 20, whiteOpacity: (0.93, 0.86))
+        .panel(cornerRadius: 20)
     }
 
     private var header: some View {

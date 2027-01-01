@@ -33,7 +33,7 @@ What is left to build and check. `README.md` explains how chrono works now, and 
 - **Notes look as they do now.** They are one text, so they have no extra space between paragraphs and no indent for wrapped bullets. Splitting them up would stop selection from crossing paragraphs.
 - **Guests stay above the notes**, with attachments between them, because the layout isn't part of this stage.
 - **The lower part of the details card still scrolls** in a window too short for it, now with the guests included. At 960 x 600, ten guests, six lines and a few attachments don't fit.
-- **The card slides up 50 points and fades in** over 0.4 seconds, and back in 0.3. The details stay solid behind it, because with both cards fading they seemed to vanish and come back.
+- **The card slides up 50 points and fades in** over 0.4 seconds, and back in 0.3. The details stay solid for the first 0.12 seconds, because with both cards fading they seemed to vanish and come back. Then they fade, or their text would show through the glass.
 - **A Done button at the bottom right closes the card**, as in Settings. A round close button at the top is an iPhone and iPad habit.
 - **Opening the card doesn't focus Done**, and closing it doesn't focus the link, so no focus ring appears. Both can still be reached with Tab when Keyboard navigation is on.
 
