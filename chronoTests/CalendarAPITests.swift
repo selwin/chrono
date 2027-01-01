@@ -155,13 +155,12 @@ extension GoogleTests {
         }
 
         /// One that can't be read would make the whole load fail.
-        @Test func anAllDayEventStartsAtMidnight() async throws {
+        @Test func anAllDayEventHasDaysInsteadOfTimes() async throws {
             CalendarEndpoint.install(
                 .page(),
                 .page(.json(200, #"{"id": "a", "start": {"date": "2026-12-31"}, "end": {"date": "2027-01-01"}}"#)))
             let events = try await listEvents()
-            let midnight = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 31))
-            #expect(events.first?.start?.date == midnight)
+            #expect(events.first?.start?.date == "2026-12-31")
             #expect(events.first?.isAllDay == true)
         }
 

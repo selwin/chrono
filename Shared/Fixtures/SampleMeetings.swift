@@ -73,11 +73,14 @@
             ]
 
             let dentist = event("Dentist", from: personal, day: 1, hour: 11, kind: .other)
-            let birthday = event("Dina’s birthday", from: personal, day: 1, hour: 0, kind: .birthday, lastingDays: 1)
+            // One row, because it is in both accounts.
+            let birthdays = [personal, work].map { account in
+                event("Dina’s birthday", from: account, day: 1, hour: 0, kind: .birthday, lastingDays: 1)
+            }
             // Already running, and ends tomorrow.
             let offsite = event("Team offsite", from: work, day: -1, hour: 0, guests: [budi, dina], lastingDays: 3)
 
-            let others = [dentist, birthday, offsite]
+            let others = [dentist, offsite] + birthdays
             for event in [retro, crit, review, interview, vendor, planning, club, roadmap, townHall] + huddles + others
             {
                 context.insert(event)
@@ -91,10 +94,12 @@
         ) -> CalendarEvent {
             let today = Calendar.current.startOfDay(for: .now)
             let start = Calendar.current.date(byAdding: DateComponents(day: day, hour: hour), to: today)!
-            let allDayEnd = days.flatMap { Calendar.current.date(byAdding: .day, value: $0, to: start) }
+            let firstDay = days.map { _ in PlainDay.text(for: start, in: .current) }
+            let lastDay = days.flatMap { days in firstDay.flatMap { PlainDay.adding(days - 1, to: $0) } }
             return CalendarEvent(
-                account: account, externalID: id ?? title, title: title, kind: kind, start: start,
-                end: allDayEnd ?? start.addingTimeInterval(1800), isAllDay: days != nil, guests: guests,
+                account: account, externalID: id ?? title, title: title, kind: kind,
+                start: days == nil ? start : nil, end: days == nil ? start.addingTimeInterval(1800) : nil,
+                firstDay: firstDay, lastDay: lastDay, guests: guests,
                 calendarURL: URL(string: "https://calendar.google.com/calendar/"))
         }
     }

@@ -186,8 +186,25 @@ extension GoogleTests {
             // Another context reads what was saved, not what is in memory.
             let events = try ModelContext(container).fetch(FetchDescriptor<CalendarEvent>())
             #expect(events.first { $0.externalID == "a" }?.kind == kind)
-            #expect(events.first { $0.externalID == "a" }?.isAllDay == true)
-            #expect(events.first { $0.externalID == "b" }?.isAllDay == false)
+        }
+
+        @Test func anAllDayEventIsSavedWithItsFirstAndLastDay() async throws {
+            // Saved by an older version, which kept midnight instead of the days.
+            try addEvent("a").isAllDay = true
+            try context.save()
+            let days = #""start": {"date": "2026-12-31"}, "end": {"date": "2027-01-03"}"#
+            CalendarEndpoint.install(
+                .page(),
+                .page(.json(200, #"{"id": "a", "organizer": {"self": true}, \#(days)}"#), .event(id: "b")))
+            await makeService().syncAccounts()
+            // Another context reads what was saved, not what is in memory.
+            let events = try ModelContext(container).fetch(CalendarEvent.bySoonest)
+            let allDay = try #require(events.first)
+            #expect(allDay.firstDay == "2026-12-31" && allDay.lastDay == "2027-01-02")
+            #expect(allDay.isAllDay && allDay.start == nil && allDay.end == nil)
+            let timed = try #require(events.last)
+            #expect(!timed.isAllDay && timed.firstDay == nil && timed.lastDay == nil)
+            #expect(timed.start != nil && timed.end != nil)
         }
 
         @Test func notesAndSecureAttachmentsAreSavedAndLaterRemoved() async throws {

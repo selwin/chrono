@@ -26,19 +26,21 @@ struct CalendarEventTests {
         addEvent("later", start: now.addingTimeInterval(60))
         addEvent("b", start: now)
         addEvent("a", start: now)
-        #expect(try context.fetch(CalendarEvent.bySoonest).map(\.title) == ["a", "b", "later"])
+        for (id, day) in [("tomorrow", "2026-12-29"), ("today", "2026-12-28")] {
+            context.insert(CalendarEvent(account: account, externalID: id, title: id, firstDay: day, lastDay: day))
+        }
+        #expect(
+            try context.fetch(CalendarEvent.bySoonest).map(\.title) == ["today", "tomorrow", "a", "b", "later"])
     }
 
     @Test func meetingsLeaveTheListADayAfterTheyEnd() {
         let end = Date.now
-        let event = CalendarEvent(account: account, externalID: "1", title: "Sync", start: end, end: end)
         let day: TimeInterval = 24 * 60 * 60
-        #expect(event.isListed(at: end.addingTimeInterval(day - 1)))
-        #expect(!event.isListed(at: end.addingTimeInterval(day + 1)))
+        #expect(CalendarEvent.isListed(endingAt: end, at: end.addingTimeInterval(day - 1)))
+        #expect(!CalendarEvent.isListed(endingAt: end, at: end.addingTimeInterval(day + 1)))
 
         // Google can leave the times out of a cancelled event.
-        event.end = nil
-        #expect(event.isListed(at: end.addingTimeInterval(day + 1)))
+        #expect(CalendarEvent.isListed(endingAt: nil, at: end))
     }
 
     @Test func removingAnAccountRemovesOnlyItsMeetings() throws {
@@ -72,7 +74,7 @@ struct CalendarEventTests {
             ])
         #expect(events.allSatisfy { !$0.guests.isEmpty && $0.account != nil })
         #expect(events.allSatisfy { $0.selfAttendeeEmail == nil && $0.recurringEventID == nil && $0.iCalUID == nil })
-        #expect(events.allSatisfy { $0.kind == nil && !$0.isAllDay })
+        #expect(events.allSatisfy { $0.kind == nil && !$0.isAllDay && $0.firstDay == nil })
         let crit = try #require(events.first { $0.title == "Design crit" })
         #expect(crit.attachments.map(\.title) == ["Brand guide"])
         #expect(events.map(\.isRecurringOccurrence) == [false, false, false, false, false, true, false])

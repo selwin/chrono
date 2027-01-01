@@ -27,7 +27,7 @@ struct ProviderEvent: Decodable {
     var isCancelled: Bool { status == "cancelled" }
     var isCreatedByChrono: Bool { extendedProperties?.private?["createdBy"] == CalendarAPI.createdBy }
     var isDeclined: Bool { attendees?.contains { $0.isSelf == true && $0.responseStatus == "declined" } == true }
-    var isAllDay: Bool { start?.isAllDay == true }
+    var isAllDay: Bool { start?.date != nil }
     /// A repeating event or one of its occurrences.
     var isPartOfSeries: Bool { recurrence?.isEmpty == false || recurringEventId != nil }
 
@@ -39,26 +39,9 @@ struct ProviderEvent: Decodable {
     }
 
     struct Time: Decodable {
-        /// An all-day event has only a day, read as midnight in the Mac's time zone.
-        let date: Date
-        let isAllDay: Bool
-
-        private enum CodingKeys: CodingKey {
-            case date
-            case dateTime
-        }
-
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            if let dateTime = try container.decodeIfPresent(Date.self, forKey: .dateTime) {
-                date = dateTime
-                isAllDay = false
-            } else {
-                let day = try container.decode(String.self, forKey: .date)
-                date = try Date(day, strategy: Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
-                isAllDay = true
-            }
-        }
+        /// The day, for an all-day event. The end is the day after the last one.
+        let date: String?
+        let dateTime: Date?
     }
 
     struct Organizer: Decodable {
@@ -125,7 +108,8 @@ extension ProviderEvent {
     func makeCalendarEvent(for account: Account) -> CalendarEvent {
         CalendarEvent(
             account: account, externalID: id, title: summary ?? "(No title)", kind: kind,
-            start: start?.date, end: end?.date, isAllDay: isAllDay,
+            start: start?.dateTime, end: end?.dateTime, firstDay: start?.date,
+            lastDay: end?.date.flatMap { PlainDay.adding(-1, to: $0) } ?? start?.date,
             guests: (attendees ?? []).filter { $0.resource != true }.compactMap(\.guest),
             state: status.flatMap(CalendarEvent.State.init) ?? .confirmed,
             meetingState: meetingState, meetingURL: meetingURL, calendarURL: htmlLink,

@@ -26,35 +26,42 @@ struct InvitationTests {
         response: CalendarEvent.Guest.Response, needsReply: Bool, isDeclined: Bool
     ) {
         let event = invitation(response)
-        #expect(event.needsReply(at: now) == needsReply)
+        #expect(event.needsReply(at: now, in: .gmt) == needsReply)
         #expect(event.isDeclined() == isDeclined)
     }
 
     @Test func onlyAnInvitationThatCanStillBeAnsweredNeedsAReply() {
         let ending = invitation(.needsAction)
-        #expect(ending.needsReply(at: now.addingTimeInterval(1799)))
-        #expect(!ending.needsReply(at: now.addingTimeInterval(1800)))
+        #expect(ending.needsReply(at: now.addingTimeInterval(1799), in: .gmt))
+        #expect(!ending.needsReply(at: now.addingTimeInterval(1800), in: .gmt))
 
         // An answer can be changed for as long.
         ending.setOwnResponse(.accepted)
-        #expect(ending.changeableResponse(at: now.addingTimeInterval(1799)) == .accepted)
-        #expect(ending.changeableResponse(at: now.addingTimeInterval(1800)) == nil)
+        #expect(ending.changeableResponse(at: now.addingTimeInterval(1799), in: .gmt) == .accepted)
+        #expect(ending.changeableResponse(at: now.addingTimeInterval(1800), in: .gmt) == nil)
+
+        // An all-day one until its last day ends where you are.
+        let allDay = invitation(.needsAction)
+        (allDay.start, allDay.end, allDay.firstDay, allDay.lastDay) = (nil, nil, "2026-12-28", "2026-12-28")
+        #expect(allDay.needsReply(at: now, in: .gmt))
+        let kiritimati = TimeZone(secondsFromGMT: 14 * 60 * 60)!
+        #expect(!allDay.needsReply(at: now.addingTimeInterval(9 * 60 * 60), in: kiritimati))
 
         let cancelled = invitation(.needsAction)
         cancelled.state = .cancelled
-        #expect(!cancelled.needsReply(at: now))
+        #expect(!cancelled.needsReply(at: now, in: .gmt))
 
         // Such as when a group was invited, or the meeting was saved before chrono kept this.
         let unmarked = invitation(.needsAction)
         unmarked.selfAttendeeEmail = nil
-        #expect(!unmarked.needsReply(at: now))
+        #expect(!unmarked.needsReply(at: now, in: .gmt))
     }
 
     @Test(arguments: [CalendarEvent.Guest.Response.needsAction, .declined])
     func yourOwnMeetingIsNoInvitation(response: CalendarEvent.Guest.Response) {
         let event = invitation(response)
         event.isOrganizer = true
-        #expect(!event.needsReply(at: now) && !event.isDeclined())
+        #expect(!event.needsReply(at: now, in: .gmt) && !event.isDeclined())
     }
 
     @Test func answeringChangesOnlyYourOwnAnswer() {
@@ -65,7 +72,7 @@ struct InvitationTests {
 
     @Test func aPendingAnswerIsShownInsteadOfTheSavedOne() {
         let event = invitation(.needsAction)
-        #expect(!event.needsReply(at: now, pending: .declined))
+        #expect(!event.needsReply(at: now, in: .gmt, pending: .declined))
         #expect(event.isDeclined(pending: .declined))
         #expect(event.invitedGuests(pending: .declined).map(\.response) == [.declined, .accepted])
 
