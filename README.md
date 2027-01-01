@@ -168,7 +168,7 @@ An invitation you haven't answered shows a picture and "Are you attending?" with
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, meetings with their notes and links to attachments, the addresses each account has invited, and an invite history. The addresses and the history exist only on this Mac |
+| `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, public holidays, meetings with their notes and links to attachments, the addresses each account has invited, and an invite history. The addresses and the history exist only on this Mac |
 | Keychain | Each account's sign-in tokens. Never in the file above, because it isn't encrypted |
 | App preferences | The last account used to create a meeting, the last four time zones picked, and the app chosen for joining video calls |
 
@@ -188,8 +188,8 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `AccountService`, `AccountKeychain` | Keep saved accounts in step with their tokens |
 | `CalendarAPI`, `ProviderEvent` | Google Calendar's requests, and its events as Google sends them |
 | `CalendarSyncService` | Saves what Google returns, removes what is gone, and sends replies to invitations |
-| `PublicHolidayAPI`, `ProviderHoliday` | Download Google's public holiday calendars, and read the files. Nothing in the app calls them yet |
-| `PublicHolidayService` | Replaces one region's saved holidays, and keeps them if the download fails or can't be read |
+| `PublicHolidayAPI`, `ProviderHoliday` | Download Google's public holiday calendars, and read the files |
+| `PublicHolidayService` | Keeps the public holidays of the Mac's region up to date while chrono is open, even without a window. It checks every 15 minutes, and downloads them if the last successful download was at least 24 hours ago. If one fails or can't be read, the saved holidays stay and the next check tries again |
 | `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a prompt, then turn them into values. `EventParts` works out the title from the rest |
 | `EventDraft`, `NewMeetingViewModel` | The meeting being written, and creating it |
 | `TimeZoneList` | Decides which time zones are listed, and finds the others |

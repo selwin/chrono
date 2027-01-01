@@ -80,6 +80,26 @@ extension GoogleTests {
             #expect(try titles("GB") == ["New Year", "Boxing Day"])
         }
 
+        @Test func refreshesOnceADayAndTriesAgainAfterAFailure() async throws {
+            CalendarEndpoint.install(
+                calendar(["1": "New Year"]), .failure(.notConnectedToInternet), calendar(["1": "New Year’s Day"]))
+            let start = Date.now
+            func refresh(afterHours hours: Double) async throws {
+                try await service.refreshHolidaysIfNeeded(in: "GB", at: start.addingTimeInterval(hours * 60 * 60))
+            }
+            try await refresh(afterHours: 0)
+            try await refresh(afterHours: 23)
+            #expect(CalendarEndpoint.requests.count == 1)
+
+            await #expect(throws: URLError.self) { try await refresh(afterHours: 24) }
+            #expect(try titles("GB") == ["New Year"])
+            try await refresh(afterHours: 24.25)
+            #expect(try titles("GB") == ["New Year’s Day"])
+            // A day after the second download, not the first.
+            try await refresh(afterHours: 47)
+            #expect(CalendarEndpoint.requests.count == 3)
+        }
+
         @Test func eachRegionHasItsOwnCalendar() {
             func name(_ regionCode: String) -> String? {
                 PublicHolidayAPI.calendarURL(for: regionCode)?.pathComponents.first { $0.hasPrefix("en.") }

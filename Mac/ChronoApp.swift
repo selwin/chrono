@@ -39,6 +39,9 @@ struct ChronoApp: App {
         self.auth = auth
         let calendarSync = CalendarSyncService(container: container, getAccessToken: auth.getAccessToken)
         self.calendarSync = calendarSync
+        let publicHolidays = PublicHolidayService(container: container)
+        // Not started by a view, so it goes on while every window is closed.
+        Task { await publicHolidays.refreshPeriodically() }
         meetingsViewModel = MeetingsViewModel(container: container, getAccessToken: auth.getAccessToken)
         newMeeting = NewMeetingViewModel(
             container: container, onCreate: { accountKey in Task { await calendarSync.syncAgain(accountKey) } },

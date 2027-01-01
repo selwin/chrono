@@ -17,14 +17,21 @@ final class PublicHoliday {
     var lastDay: String
     /// What Google calls the description. Names the places if only part of the country has the holiday.
     var notes: String
+    /// When the last successful download started. The same for every holiday in a region, because each download replaces
+    /// all of them.
+    var downloadedAt: Date
 
-    init(regionCode: String, externalID: String, title: String, firstDay: String, lastDay: String, notes: String) {
+    init(
+        regionCode: String, externalID: String, title: String, firstDay: String, lastDay: String, notes: String,
+        downloadedAt: Date
+    ) {
         key = Self.key(regionCode, externalID)
         self.regionCode = regionCode
         self.title = title
         self.firstDay = firstDay
         self.lastDay = lastDay
         self.notes = notes
+        self.downloadedAt = downloadedAt
     }
 }
 
