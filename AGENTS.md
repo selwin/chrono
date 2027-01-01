@@ -11,7 +11,7 @@ chrono uses lightweight MVVM: SwiftUI views, a few `@Observable` view models, an
 
 `Shared` has a folder for each kind of file:
 
-- `Views`: screens, each next to its view model
+- `Views`: screens, each next to its view model. `Helpers` holds the structs and enums that work out what a view shows, such as `EventList`. Only views use them, and they don't draw anything
 - `Models`: saved data, plain data such as `EventDraft`, and SwiftData helpers
 - `Fixtures`: sample data for the Debug menu and the tests, in debug builds only
 - `Services`: the services and their helpers, such as `GoogleClient` and `AccessToken`. `EventParsing` holds the ones that understand a typed title
