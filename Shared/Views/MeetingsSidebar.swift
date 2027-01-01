@@ -311,9 +311,6 @@ private struct MeetingRow: View {
                     .frame(height: 18)
                     .background(.pine, in: .capsule)
                     .accessibilityLabel("needs your reply")
-            } else if let count = event.replyCount(pending: pendingResponse) {
-                Text("\(count.accepted)/\(count.total)")
-                    .accessibilityLabel("\(count.accepted) of \(count.total) accepted")
             }
         }
         .font(.subheadline)

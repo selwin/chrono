@@ -89,7 +89,7 @@ The organizer must find out and other guests must get no email. `CalendarAPI.rep
 - **Tests**: a database saved by the current version, with sample meetings only, is added to the tests, and every record in it can still be read.
 
 **Pending replies**
-- **`CalendarSyncService` sends replies and keeps the unconfirmed ones in memory.** The row, the card, the guests, the count and Up next show a pending answer over the saved one. Saved meetings hold only what Google confirmed, so a sync can't undo an answer on screen, and quitting halfway leaves nothing wrong.
+- **`CalendarSyncService` sends replies and keeps the unconfirmed ones in memory.** The row, the card, the guests and Up next show a pending answer over the saved one. Saved meetings hold only what Google confirmed, so a sync can't undo an answer on screen, and quitting halfway leaves nothing wrong.
 - **One reply at a time for each account and series**, or for each meeting that doesn't repeat. Until it is done, the buttons are disabled on every meeting of that series. The pencil isn't, or it would flicker after every answer.
 - **One meeting**: once Google confirms, wait for any running sync, which may have read the old answer. Then save the confirmed answer and drop the pending one. No refresh is needed.
 - **A series**: only the open meeting shows the pending answer. Once Google confirms, `syncAgain` waits for the running sync and refreshes the account, and each meeting takes the answer Google returns. Then the pending one is dropped.

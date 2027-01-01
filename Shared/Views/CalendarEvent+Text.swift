@@ -55,15 +55,6 @@ extension CalendarEvent {
         return [you] + guests
     }
 
-    /// How many guests accepted. Nil until someone replies.
-    func replyCount(pending: Guest.Response? = nil) -> (accepted: Int, total: Int)? {
-        let responses = guestsWithoutOrganizer.map { guest in
-            guest.email == selfAttendeeEmail ? pending ?? guest.response : guest.response
-        }
-        guard responses.contains(where: { $0 != .needsAction }) else { return nil }
-        return (responses.count { $0 == .accepted }, responses.count)
-    }
-
     /// The link to join or copy. Nil disables both.
     var joinURL: URL? { isCancelled ? nil : meetingURL }
 

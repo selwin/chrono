@@ -50,28 +50,6 @@ struct CalendarEventTextTests {
         #expect(event(startsIn: 900, lasts: 90).dayText(in: timeZone) == "\(monday) - \(tuesday)")
     }
 
-    @Test func countsAcceptedGuestsOnceSomeoneReplies() throws {
-        func count(_ responses: CalendarEvent.Guest.Response...) -> [Int]? {
-            // Google can list the organizer too.
-            let organizer = CalendarEvent.Guest(email: "Selwin@example.com", response: .accepted)
-            let guests = responses.enumerated().map { index, response in
-                CalendarEvent.Guest(email: "guest\(index)@example.com", response: response)
-            }
-            return event(guests: [organizer] + guests).replyCount().map { [$0.accepted, $0.total] }
-        }
-        #expect(count() == nil)
-        #expect(count(.needsAction, .needsAction) == nil)
-        #expect(count(.accepted, .tentative, .needsAction) == [1, 3])
-        #expect(count(.declined, .declined) == [0, 2])
-
-        // Your own answer to someone else's meeting counts too.
-        let invitation = event(guests: [CalendarEvent.Guest(email: "selwin@example.com", response: .accepted)])
-        invitation.isOrganizer = false
-        invitation.selfAttendeeEmail = "selwin@example.com"
-        let replies = try #require(invitation.replyCount())
-        #expect(replies == (accepted: 1, total: 1))
-    }
-
     @Test(arguments: [
         (CalendarEvent.MeetingState?.none, nil, nil),
         (.pending, nil, "Creating link…"),

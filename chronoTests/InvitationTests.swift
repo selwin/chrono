@@ -68,7 +68,6 @@ struct InvitationTests {
         #expect(!event.needsReply(at: now, pending: .declined))
         #expect(event.isDeclined(pending: .declined))
         #expect(event.invitedGuests(pending: .declined).map(\.response) == [.declined, .accepted])
-        #expect(event.replyCount(pending: .accepted)?.accepted == 2)
 
         let list = MeetingList(
             [event], pendingReplies: [event.replyGroupKey: PendingReply(eventKey: event.key, response: .declined)],
