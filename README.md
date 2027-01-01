@@ -183,10 +183,13 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | Type | What it does |
 |---|---|
 | `Account`, `CalendarEvent`, `Contact`, `PastInvite` | The saved data: accounts, their meetings, the people they have invited, and who was invited to each meeting |
+| `PublicHoliday` | A saved public holiday, with its country or region as an ISO code, such as "GB" |
 | `GoogleAuth`, `BrowserSignIn` | Connect, check and reconnect accounts, and supply access tokens |
 | `AccountService`, `AccountKeychain` | Keep saved accounts in step with their tokens |
 | `CalendarAPI`, `ProviderEvent` | Google Calendar's requests, and its events as Google sends them |
 | `CalendarSyncService` | Saves what Google returns, removes what is gone, and sends replies to invitations |
+| `PublicHolidayAPI`, `ProviderHoliday` | Download Google's public holiday calendars, and read the files. Nothing in the app calls them yet |
+| `PublicHolidayService` | Replaces one region's saved holidays, and keeps them if the download fails or can't be read |
 | `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a prompt, then turn them into values. `EventParts` works out the title from the rest |
 | `EventDraft`, `NewMeetingViewModel` | The meeting being written, and creating it |
 | `TimeZoneList` | Decides which time zones are listed, and finds the others |
@@ -207,6 +210,8 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 - **All-day events have `firstDay` and `lastDay`, and no `start` or `end`.** A `Date` is a moment, so a saved midnight falls on another day in some time zones. The days are text such as "2026-12-31", which means the same everywhere and sorts in date order. `lastDay` is the last day itself, although Google sends the day after. `startDate(in:)` and `endDate(in:)` work for every event, including all-day events from older versions, which have a `start` and `end` until the next sync.
 - **The filter applies before copies of an all-day event are grouped**, because someone can add guests to only one of them, which makes the copies different kinds.
 - **All-day events aren't a model of their own**, because they come from the same place as other events, can have guests, replies and links too, and keep their ID when someone gives them a time in Google Calendar.
+- **Google's holiday calendars have their own names**, which it doesn't document. Most are the region's code, such as `en.th`, but 47 aren't, such as `en.uk`. Beware of `en.sa`: it is South Africa, not Saudi Arabia. `PublicHolidayAPI` lists the 232 regions whose calendars had public holidays on 1 January 2027.
+- **Only public holidays are saved**, not observances such as Halloween. Google marks them only in the English description, so chrono always downloads the English calendar.
 - **`firstDay` has no index.** chrono loads every saved event and groups them in memory, so nothing searches by day.
 - **SwiftUI can redraw a view after its model is deleted**, and reading that model crashes. Check `modelContext != nil` first.
 - **Never rename** the bundle ID, the Keychain service or the event tag `meeting-invite-app`. That would sign everyone out or hide existing meetings.
