@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The floating panel on the left, with Up next and the events that the filter shows.
-struct MeetingsSidebar: View {
+/// Up next and the events that the filter shows.
+struct MeetingsList: View {
     @Binding var filter: EventFilter
     let list: EventList
     let problem: SyncProblem?
@@ -11,6 +11,10 @@ struct MeetingsSidebar: View {
     let copied: MeetingsScreen.CopiedLink?
     let isSample: Bool
     let isFormShown: Bool
+    /// False while another section hides it.
+    let isShown: Bool
+    /// Whether the list takes the arrow keys when it is shown again.
+    let takesFocus: Bool
     let selectedKey: String?
     /// Also called for the meeting that is already selected.
     let onSelectMeeting: (CalendarEvent) -> Void
@@ -33,7 +37,7 @@ struct MeetingsSidebar: View {
                     }
                 )
                 .padding(.horizontal, 14)
-                .padding(.top, 19)
+                .padding(.top, 14)
             }
             EventFilterButtons(filter: $filter)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -42,17 +46,11 @@ struct MeetingsSidebar: View {
             events
             if let problem { footer(problem) }
         }
-        // The window buttons sit here.
-        .padding(.top, 48)
         .frame(maxHeight: .infinity, alignment: .top)
-        .panel(cornerRadius: 18)
     }
 
     private var titleRow: some View {
-        HStack {
-            Text(filter.title).font(.title2.bold()).foregroundStyle(.ink)
-                .accessibilityAddTraits(.isHeader)
-            Spacer()
+        SectionTitle(text: filter.title) {
             Button(action: actions.create) {
                 HStack(spacing: 7) {
                     Image(systemName: "plus")
@@ -62,13 +60,9 @@ struct MeetingsSidebar: View {
                 .font(.body.weight(.medium))
             }
             .buttonStyle(.tinted)
-            .keyboardShortcut("n")
             .disabled(isSample)
             .accessibilityLabel("New meeting")
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 14)
-        .padding(.top, 7)
     }
 
     private var emptyState: some View {
@@ -105,7 +99,8 @@ struct MeetingsSidebar: View {
             Color.clear.focusable().focused($isListFocused).focusEffectDisabled().accessibilityHidden(true)
         }
         // Not while the form is open, which would interrupt typing.
-        .onChange(of: isFormShown, initial: true) { if !isFormShown { isListFocused = true } }
+        .onChange(of: isFormShown, initial: true) { if !isFormShown && isShown { isListFocused = true } }
+        .onChange(of: isShown) { if isShown && takesFocus && !isFormShown { isListFocused = true } }
         .onMoveCommand { direction in
             switch direction {
             case .up: moveSelection(by: -1)
@@ -189,11 +184,7 @@ private struct UpNextCard: View {
             }
         }
         .padding(.trailing, 10)
-        .frame(height: 90)
-        .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.78))
-                .shadow(color: .black.opacity(0.1), radius: 8, y: 3)
-        }
+        .upNextCard()
     }
 }
 
@@ -239,11 +230,7 @@ private struct DayList: View {
 
     private func section(_ day: EventList.DaySection) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(day.heading).font(.callout.weight(.semibold)).foregroundStyle(.heading)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.leading, 10)
-                .padding(.top, 14)
-                .padding(.bottom, 4)
+            ListHeading(text: day.heading).padding(.leading, 10)
             ForEach(day.rows) { row in
                 let event = row.event
                 MeetingRow(

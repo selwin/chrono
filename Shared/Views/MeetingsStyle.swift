@@ -26,6 +26,15 @@ extension View {
         modifier(Panel(cornerRadius: cornerRadius))
     }
 
+    /// The white card above a list.
+    func upNextCard() -> some View {
+        frame(height: 90)
+            .background {
+                RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.78))
+                    .shadow(color: .black.opacity(0.1), radius: 8, y: 3)
+            }
+    }
+
     /// For a list that opens over the form.
     func popupBackground() -> some View {
         background {
@@ -43,6 +52,35 @@ extension View {
             .padding(.vertical, 11)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.noticeBackground, in: .rect(cornerRadius: 11, style: .continuous))
+    }
+}
+
+/// The title above a list, level with the first icon of the sidebar.
+struct SectionTitle<Trailing: View>: View {
+    let text: String
+    @ViewBuilder let trailing: Trailing
+
+    var body: some View {
+        HStack {
+            Text(text).font(.title2.bold()).foregroundStyle(.ink).accessibilityAddTraits(.isHeader)
+            Spacer()
+            trailing
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 14)
+        .frame(height: 42)
+    }
+}
+
+/// The heading of a day or month in a list.
+struct ListHeading: View {
+    let text: String
+
+    var body: some View {
+        Text(text).font(.callout.weight(.semibold)).foregroundStyle(.heading)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
     }
 }
 

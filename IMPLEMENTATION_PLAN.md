@@ -20,7 +20,7 @@ What is left to build. `README.md` explains how chrono works now and why, and Gi
 | Step | Build | Smoke test |
 |---|---|---|
 | 20.1 Dates | `firstDay` and `lastDay` replace `start` and `end` for all-day events. `README.md` has the reasons | Sync, quit, go offline, change the Mac's time zone and reopen: a birthday is still on its day. |
-| 20.2 Grouping | `EventList` groups all-day events with the same title and dates into one row, which says "2 calendars" on the right. Rows become a plain struct instead of a `CalendarEvent`, so that Stage 21 can add holidays. The details list the address of each account under "Calendars" | Add the same all-day event to two accounts: there is one row, and the details name both accounts. Rename one: there are two rows. |
+| 20.2 Grouping | `EventList` groups all-day events with the same title and dates into one row, which says "2 calendars" on the right. Rows become a plain struct instead of a `CalendarEvent`. The details list the address of each account under "Calendars" | Add the same all-day event to two accounts: there is one row, and the details name both accounts. Rename one: there are two rows. |
 
 - **The label is text, not an icon**, because every icon in a row is something to click.
 
@@ -40,28 +40,30 @@ What is left to build. `README.md` explains how chrono works now and why, and Gi
 | 19.5 Details | Place for other events and birthdays, and Place for a meeting without a link | Open one of each kind. |
 | 19.6 Final check | A preview for each state, compared with its picture | Go through the checklist with a real account. |
 
-- **Holidays are Stage 21**, because they come from a separate public calendar.
+- **Holidays have their own section**, which is Stage 21, because they come from a separate public calendar.
 - **Your other accounts count as guests**, like anyone else, to keep the rule simple.
 
 ## Stage 21: Public holidays
-**Goal**: The list shows the public holidays of the countries you choose, without another permission.
-**Success Criteria**: Holidays are all-day events under All and Other Events, listed once however many accounts are connected. Adding a country adds its holidays, and removing it removes only those.
-**Tests**: Reading a calendar file (long lines split in two, escaped commas, the end date not included), leaving out observances, refreshing only after a day, replacing one country's saved holidays without touching another's, and keeping them when its download fails or can't be read.
-**Design**: `10-holiday-open` in `chrono-event-filter` shows one open. Settings has no design yet.
-**Status**: Not Started
+**Goal**: A Holidays section, opened from a slim sidebar, lists the upcoming public holidays of the countries you choose, without another permission.
+**Success Criteria**: Holidays appear only in their own section, and can be scrolled but not selected. Adding a country adds its holidays, and removing it removes only those.
+**Tests**: Reading a calendar file (long lines split in two, escaped commas, the end date not included), leaving out observances, refreshing only after a day, replacing one country's saved holidays without touching another's, and keeping them when its download fails or can't be read. Which holidays are listed, their rows, and the empty states.
+**Design**: `holidays.md` in `chrono-holidays`, with the app's own text sizes, row heights and button heights instead of the design's. Settings is `holiday-countries.md` in `chrono-holiday-countries`.
+**Status**: In Progress (built, and waits for its smoke tests)
 
 | Step | Build | Smoke test |
 |---|---|---|
-| 21.1 Load | A service downloads the calendar of each chosen country, at first only the Mac's region, and returns plain structs. They are saved as `PublicHoliday`, a new SwiftData model with a country, title, first and last day, and description. The list shows them with the other events, and a small details card of their own has no Delete. Each country is refreshed once a day while chrono is open, or when it next opens | The next public holiday within 30 days is in the list, also after reopening chrono offline. |
-| 21.2 Settings | A "Public holidays" section lists the chosen countries, each with a button to remove it, and a button to add another. It starts with the Mac's region, or empty if Google has no calendar for it. A new country downloads at once | Add a second country, then remove both: the list follows each time. Reopen chrono: none come back. |
+| 21.1 Load | Each country's holidays are downloaded once a day, and saved for two years ahead. | The next public holiday is in the list, also after reopening chrono offline. |
+| 21.2 Settings | A "Public holidays" section with one setting, "Show holidays in", that opens a searchable list where you check countries. It starts with the Mac's region, or empty if Google has no calendar for it. A new country downloads at once | Add a second country, then remove both: the list follows each time. Reopen chrono: none come back. |
+| 21.3 Holidays | A sidebar with two icons switches between Events and Holidays. Holidays has Up next, a list by month, and a text when there is nothing to show. | Switch to Holidays and back: the same event is open. Scroll to the last holiday. Click a row: nothing happens. |
+| 21.4 vacanza | A second source of holidays, `VacanzaHolidayAPI`, which returns the same `ProviderHoliday` as Google's. | Covered by 21.5. |
+| 21.5 Source | One setting chooses vacanza, the default, or Google for every country. Changing it downloads them all again at once, without waiting a day. | With Indonesia chosen, 26 December 2027 is listed. Switch to Google: it goes. Switch back: it appears. |
 
-- **Google's public calendar files need no sign-in**, such as `https://calendar.google.com/calendar/ical/en.uk%23holiday%40group.v.calendar.google.com/public/basic.ics`. The holiday calendars people chose in Google Calendar would need another permission, so everyone would have to sign in again.
-- **Google doesn't seem to document these addresses**, so chrono needs its own list of countries. If an address stops working, the saved holidays stay and nothing else is affected.
-- **Only public holidays.** The descriptions start with "Public holiday" or "Observance", and observances such as Pancake Day would fill the list. Holidays in only part of a country are included, and the details say where.
+- **Google's public calendar files need no sign-in**, such as `https://calendar.google.com/calendar/ical/en.uk.official%23holiday%40group.v.calendar.google.com/public/basic.ics`. The holiday calendars people chose in Google Calendar would need another permission, so everyone would have to sign in again.
+- **Google doesn't seem to document these addresses**, so chrono has its own list of countries, `Country.all`. If an address stops working, the saved holidays stay and nothing else is affected.
+- **Only public holidays.** Observances such as Pancake Day would fill the list. Holidays in only part of a country are included, with the name Google gives them, such as "Easter Monday (regional holiday)".
 - **Holidays have their own model** because `CalendarEvent` is built around an account: its key, sync and removal all depend on one. Most of its fields, such as guests, replies and links, mean nothing for a holiday.
-- **Needs Stage 20**, for its plain days and for its rows, which can hold a holiday.
-- **A holiday in several countries** is one row, such as "2 calendars" for Christmas Day, by the rule in Stage 20. So is one that is also in your own calendar. Countries that name a holiday differently get a row each.
-- **The details name the country**, such as "Holidays in Singapore" under "Calendar".
+- **Needs Stage 20**, for its plain days.
+- **A holiday in several countries** is one row, such as "2 countries" for Christmas Day. Countries that name a holiday differently get a row each.
 
 ## Stage 17: Show all notes and guests
 **Goal**: Finish the card that shows all notes or guests.

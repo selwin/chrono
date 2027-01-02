@@ -9,6 +9,11 @@ struct SettingsScreen: View {
         var remove: (Account) -> Void = { _ in }
         /// Asks for access, or opens System Settings if macOS won't ask again.
         var changeContactsAccess: () -> Void = {}
+        /// Adds or removes the country.
+        var toggleCountry: (Country) -> Void = { _ in }
+        var retryDownloads: () -> Void = {}
+        var changeHolidaySource: (PublicHolidaySource) -> Void = { _ in }
+        var refreshHolidays: () -> Void = {}
         var close: () -> Void = {}
     }
 
@@ -17,6 +22,14 @@ struct SettingsScreen: View {
     var errorMessage: GoogleAuth.ErrorMessage?
     let browsers: JoinApp.Choices
     let contactsAccess: AddressBook.Access
+    let chosenCountries: [Country]
+    var downloadStates: [String: PublicHolidayService.DownloadState] = [:]
+    let holidaySource: PublicHolidaySource
+    /// Nil before the first sync.
+    var lastHolidaySyncText: String?
+    var isDownloadingHolidays = false
+    /// Names the countries that the last click on the refresh button couldn't download.
+    var refreshFailureMessage: String?
     @Binding var preferredBundleID: String?
     var actions = Actions()
     @State var confirmingRemove: Account?
@@ -31,7 +44,7 @@ struct SettingsScreen: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             // Fits four accounts. With more, the window would outgrow a small screen.
-            .frame(maxHeight: 500)
+            .frame(maxHeight: 644)
             // Otherwise the parts scroll under the title.
             .clipped()
             // Outside the scroll view, so it is always in reach.
@@ -75,6 +88,12 @@ struct SettingsScreen: View {
             SettingsHeading("Accounts").padding(.bottom, 4)
             if let errorMessage { notice(errorMessage) }
             accountsPart
+            // Always shown, because holidays need no account.
+            holidaysHeading.padding(.top, 18)
+            CountryRow(
+                chosen: chosenCountries, downloadStates: downloadStates, toggle: actions.toggleCountry,
+                retry: actions.retryDownloads)
+            HolidaySourceRow(source: holidaySource, change: actions.changeHolidaySource)
             if status.showsOtherParts {
                 SettingsHeading("Video calls").padding(.top, 24).padding(.bottom, 2)
                 BrowserRow(browsers: browsers, preferredBundleID: $preferredBundleID)
@@ -82,6 +101,23 @@ struct SettingsScreen: View {
                 ContactsRow(access: contactsAccess, change: actions.changeContactsAccess)
             }
         }
+    }
+
+    private var holidaysHeading: some View {
+        HStack {
+            SettingsHeading("Public holidays")
+            Spacer()
+            if let lastHolidaySyncText {
+                Text(lastHolidaySyncText).font(.callout).foregroundStyle(.secondaryInk).lineLimit(1)
+            }
+            if !chosenCountries.isEmpty {
+                RefreshButton(
+                    subject: "holidays", isRefreshing: isDownloadingHolidays, failureMessage: refreshFailureMessage,
+                    refresh: actions.refreshHolidays)
+            }
+        }
+        // The button's height, so that nothing moves when the first country is chosen.
+        .frame(height: 28)
     }
 
     /// Drawn over the title bar, which is the top safe area.
@@ -130,7 +166,7 @@ struct SettingsScreen: View {
                     account: account, reconnect: { actions.connect(account) },
                     remove: { confirmingRemove = account })
             }
-            Button("Connect another Google account") { actions.connect(nil) }
+            Button("Connect another account") { actions.connect(nil) }
                 .font(.body.weight(.medium))
                 .buttonStyle(.tinted)
                 .padding(.top, 12)
@@ -262,6 +298,15 @@ private struct InfoButton: View {
     }
 }
 
+extension View {
+    fileprivate func settingsMenu() -> some View {
+        pickerStyle(.menu)
+            .labelsHidden()
+            .controlSize(.large)
+            .buttonBorderShape(.roundedRectangle(radius: 9))
+    }
+}
+
 private struct BrowserRow: View {
     let browsers: JoinApp.Choices
     @Binding var preferredBundleID: String?
@@ -276,11 +321,8 @@ private struct BrowserRow: View {
                 Divider()
                 ForEach(browsers.apps, id: \.bundleID) { Text($0.displayName).tag(Optional($0.bundleID)) }
             }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .controlSize(.large)
+            .settingsMenu()
             .buttonSizing(.flexible)
-            .buttonBorderShape(.roundedRectangle(radius: 9))
             .frame(width: 220)
         }
         .frame(minHeight: 44)
@@ -290,6 +332,63 @@ private struct BrowserRow: View {
     private var shownBundleID: Binding<String?> {
         Binding(
             get: { browsers.availableApp(for: preferredBundleID)?.bundleID }, set: { preferredBundleID = $0 })
+    }
+}
+
+private struct CountryRow: View {
+    let chosen: [Country]
+    let downloadStates: [String: PublicHolidayService.DownloadState]
+    let toggle: (Country) -> Void
+    let retry: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("Show holidays in").accessibilityHidden(true)
+            Spacer(minLength: 0)
+            CountryPicker(chosen: chosen, downloadStates: downloadStates, toggle: toggle)
+        }
+        .frame(minHeight: 44)
+        if let failureText = CountryList.failureText(for: countriesWithDownloadErrors) {
+            HStack(spacing: 12) {
+                Text(failureText).font(.callout).foregroundStyle(.problemText).lineLimit(1)
+                Spacer(minLength: 0)
+                if downloadStates.values.contains(.retryingSlowly) {
+                    DownloadingLabel()
+                } else {
+                    Button("Try again", action: retry)
+                        .font(.callout.weight(.medium))
+                        // Not dimmed, because that would flicker during a quick attempt.
+                        .buttonStyle(TintedButtonStyle(isDimmedWhenDisabled: false))
+                        .fixedSize()
+                        .disabled(downloadStates.values.contains(.retrying))
+                }
+            }
+            .frame(minHeight: 38)
+        }
+    }
+
+    /// Includes the ones being tried again.
+    private var countriesWithDownloadErrors: [Country] {
+        chosen.filter { country in downloadStates[country.code].map { $0 != .downloading } ?? false }
+    }
+}
+
+private struct HolidaySourceRow: View {
+    let source: PublicHolidaySource
+    let change: (PublicHolidaySource) -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("Get holidays from").accessibilityHidden(true)
+            Spacer(minLength: 0)
+            Picker("Get holidays from", selection: Binding(get: { source }, set: { change($0) })) {
+                Text("Google").tag(PublicHolidaySource.google)
+                Text("Vacanza").tag(PublicHolidaySource.vacanza)
+            }
+            .settingsMenu()
+            .fixedSize()
+        }
+        .frame(minHeight: 44)
     }
 }
 

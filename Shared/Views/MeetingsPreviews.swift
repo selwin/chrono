@@ -94,7 +94,7 @@
             .modelContainer(container)
             .environment(\.timeZone, Self.timeZone)
             .preferredColorScheme(.light)
-            .frame(idealWidth: 1000, idealHeight: 800)
+            .frame(idealWidth: 1046, idealHeight: 800)
         }
 
         private var selectedTitle: String {

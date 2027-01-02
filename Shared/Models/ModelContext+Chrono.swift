@@ -14,6 +14,10 @@ extension ModelContext {
         try fetch(FetchDescriptor(predicate: #Predicate { $0.key == key })).first
     }
 
+    func holidays(in regionCode: String) throws -> [PublicHoliday] {
+        try fetch(FetchDescriptor(predicate: #Predicate { $0.regionCode == regionCode }))
+    }
+
     /// Removes this address from the contacts and past invites of every account.
     func forgetGuest(_ email: String) throws {
         let normalizedEmail = email.lowercased()

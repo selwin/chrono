@@ -7,7 +7,7 @@
     enum SampleMeetings {
         static func makeContainer() throws -> ModelContainer {
             let container = try ModelContainer(
-                for: Account.self,
+                for: Account.self, PublicHoliday.self,
                 configurations: ModelConfiguration(isStoredInMemoryOnly: true))
             try reset(container.mainContext)
             return container
@@ -15,6 +15,7 @@
 
         static func reset(_ context: ModelContext) throws {
             for account in try context.fetch(FetchDescriptor<Account>()) { context.delete(account) }
+            for holiday in try context.fetch(FetchDescriptor<PublicHoliday>()) { context.delete(holiday) }
             // Saved before inserting, or the old and new meetings would share keys.
             try context.save()
 
@@ -85,7 +86,33 @@
             {
                 context.insert(event)
             }
+            for holiday in holidays(from: PlainDay.text(for: .now, in: .current)) { context.insert(holiday) }
             try context.save()
+        }
+
+        /// About a year of holidays in Indonesia and Singapore, starting in four days.
+        private static func holidays(from today: String) -> [PublicHoliday] {
+            func holiday(_ title: String, _ codes: [String], _ offset: Int) -> [PublicHoliday] {
+                guard let day = PlainDay.adding(offset, to: today) else { return [] }
+                return codes.map { code in
+                    PublicHoliday(
+                        regionCode: code, externalID: "\(title) \(offset)", title: title, day: day,
+                        notes: "Public holiday", downloadedAt: .now)
+                }
+            }
+            return [
+                holiday("New Year’s Day", ["ID", "SG"], 4), holiday("Isra Mikraj", ["ID"], 8),
+                holiday("Chinese New Year", ["ID", "SG"], 40), holiday("Chinese New Year", ["SG"], 41),
+                holiday("Chinese New Year", ["SG"], 42),
+                holiday("Bali’s Day of Silence and Hindu New Year (Nyepi)", ["ID"], 70),
+                holiday("Eid al-Fitr", ["ID", "SG"], 72), holiday("Eid al-Fitr", ["ID"], 73),
+                holiday("Good Friday", ["ID", "SG"], 88), holiday("Labor Day", ["ID", "SG"], 124),
+                holiday("Ascension Day", ["ID"], 129), holiday("Eid al-Adha", ["ID", "SG"], 140),
+                holiday("Vesak", ["ID", "SG"], 143), holiday("Pancasila Day", ["ID"], 155),
+                holiday("National Day", ["SG"], 224), holiday("Independence Day", ["ID"], 232),
+                holiday("Deepavali", ["SG"], 304), holiday("Christmas", ["ID", "SG"], 362),
+            ]
+            .flatMap(\.self)
         }
 
         private static func event(

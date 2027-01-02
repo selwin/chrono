@@ -1,6 +1,6 @@
 import Foundation
 
-/// Why some meetings may be out of date. The sidebar shows one problem at a time.
+/// Why some meetings may be out of date. The list shows one problem at a time.
 struct SyncProblem {
     let title: String
     let lastLoadedText: String?

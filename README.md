@@ -141,6 +141,16 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 - A meeting that several of your accounts are invited to is listed once for each, with its own answer.
 - Invitations that Google keeps off your calendar aren't listed. It can do that for unknown senders, until you answer by email.
 
+### Listing public holidays
+
+- The sidebar switches between Events and Holidays. chrono always opens on Events, which stays as you left it while Holidays is showing.
+- **Holidays appear only in Holidays**, never in Events. Nothing in the list can be selected.
+- It lists every saved holiday of the countries chosen in Settings until its day has passed. chrono saves them up to two years ahead, or less if the source lists less.
+- **Settings chooses the source**, Vacanza (the default) or Google, for every country. Changing it deletes the saved holidays and downloads them again at once, so the list never mixes the two.
+- **The refresh button in Settings** downloads every chosen country at once, without waiting for the daily refresh. If one fails, its saved holidays stay, and the button shows an exclamation mark with the countries that failed in its tooltip. Beside it is the time of the last sync, which is the oldest one if the countries differ.
+- **One row** covers the same name on the same days in several countries. Capital letters and the style of apostrophes don't matter, but other differences do, so "Idul Fitri" and "Hari Raya Puasa" each have a row.
+- **Longer holidays have a row for each day**, because Google and vacanza list each day separately. A saved holiday therefore has one `day`.
+
 ### Replying to invitations
 
 An invitation you haven't answered shows a picture and "Are you attending?" with **Yes**, **No** and **Maybe**. Your answer then takes their place, with a pencil to change it. The question and the answer both go once the meeting ends.
@@ -168,9 +178,9 @@ An invitation you haven't answered shows a picture and "Are you attending?" with
 
 | Where | What |
 |---|---|
-| `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, meetings with their notes and links to attachments, the addresses each account has invited, and an invite history. The addresses and the history exist only on this Mac |
+| `~/Library/Application Support/com.selwin.chrono/chrono.store` | Accounts, public holidays, meetings with their notes and links to attachments, the addresses each account has invited, and an invite history. The addresses and the history exist only on this Mac |
 | Keychain | Each account's sign-in tokens. Never in the file above, because it isn't encrypted |
-| App preferences | The last account used to create a meeting, the last four time zones picked, and the app chosen for joining video calls |
+| App preferences | The last account used to create a meeting, the last four time zones picked, the app chosen for joining video calls, the codes of the countries whose holidays are shown, and where the holidays come from |
 
 **The invite history** has the title, guests, start time and confirmation time of each meeting chrono created with guests. The confirmation time is when chrono first knew the meeting exists, which can be later than Google created it. It shows who is often invited together. It is kept for a year, even if the meeting is deleted, and goes when its account is removed. Older entries are deleted when chrono opens and after it saves a new meeting. The limit covers only this history, so someone you last invited longer ago can still be suggested.
 
@@ -183,18 +193,29 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | Type | What it does |
 |---|---|
 | `Account`, `CalendarEvent`, `Contact`, `PastInvite` | The saved data: accounts, their meetings, the people they have invited, and who was invited to each meeting |
+| `PublicHoliday` | A saved public holiday, with its country or region as an ISO code, such as "GB" |
 | `GoogleAuth`, `BrowserSignIn` | Connect, check and reconnect accounts, and supply access tokens |
 | `AccountService`, `AccountKeychain` | Keep saved accounts in step with their tokens |
 | `CalendarAPI`, `ProviderEvent` | Google Calendar's requests, and its events as Google sends them |
 | `CalendarSyncService` | Saves what Google returns, removes what is gone, and sends replies to invitations |
+| `Country` | A country or region that Google has public holidays for, and the list of all of them |
+| `PublicHolidayAPI`, `ProviderHoliday` | What every source of public holidays does, and the holidays it returns |
+| `GoogleHolidayAPI`, `VacanzaHolidayAPI` | Download and read the public holidays of Google, and of [vacanza/holidays](https://github.com/vacanza/holidays) |
+| `PublicHolidaySource` | Which of the two is chosen in Settings. Vacanza is the default |
+| `PublicHolidayService` | Keeps the list of selected countries and the source, saves their upcoming public holidays for two years ahead, and refreshes their public holidays while chrono is open, even without a window. The Mac's region is used only on first launch, as the first selected country. It checks every 15 minutes, and downloads a country's holidays if the last successful download was at least 24 hours ago. If one fails or can't be read, the saved holidays stay, and chrono tries again at the next check or when you switch to it. A failure shows only for a country without upcoming holidays |
 | `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a prompt, then turn them into values. `EventParts` works out the title from the rest |
 | `EventDraft`, `NewMeetingViewModel` | The meeting being written, and creating it |
 | `TimeZoneList` | Decides which time zones are listed, and finds the others |
+| `CountryList` | Decides which countries are listed in Settings, and in which order |
 | `AddressBook` | Reads Apple Contacts |
 | `GuestSuggester` | Decides who to offer as a guest, and in which order |
 | `MeetingLinkOpener` | Opens meeting links in the app chosen in Settings, or in the default browser if none is chosen or it can't be opened. Other links use SwiftUI's `openURL` |
 | `MeetingsView`, `MeetingsScreen` | Load the meetings, and draw the window. They are separate so previews can show every state |
 | `PlainDay` | A day without a time or time zone, for all-day events |
+| `AppSection`, `SectionButtons` | The sections of the window, and the icons that switch between them |
+| `HolidaysView`, `HolidaysScreen` | Load the public holidays, and draw their section |
+| `RefreshButton` | The button beside "Public holidays" in Settings, whose arrow turns while they download |
+| `HolidayList` | Groups the public holidays into rows and months, and picks Up next or the reason there is none |
 | `EventFilter` | The choices for what the list shows |
 | `EventList` | Applies the filter, groups the events by day, puts copies of an all-day event in one row, and picks Up next |
 | `Invitation.swift` | When to ask for an answer, and which picture to show |
@@ -207,6 +228,11 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 - **All-day events have `firstDay` and `lastDay`, and no `start` or `end`.** A `Date` is a moment, so a saved midnight falls on another day in some time zones. The days are text such as "2026-12-31", which means the same everywhere and sorts in date order. `lastDay` is the last day itself, although Google sends the day after. `startDate(in:)` and `endDate(in:)` work for every event, including all-day events from older versions, which have a `start` and `end` until the next sync.
 - **The filter applies before copies of an all-day event are grouped**, because someone can add guests to only one of them, which makes the copies different kinds.
 - **All-day events aren't a model of their own**, because they come from the same place as other events, can have guests, replies and links too, and keep their ID when someone gives them a time in Google Calendar.
+- **Google's holiday calendars have their own names**, which it doesn't document. Most are the region's code, such as `en.th`, but 47 aren't, such as `en.uk`. Beware of `en.sa`: it is South Africa, not Saudi Arabia. `Country.all` lists the 232 regions whose calendars had public holidays on 1 January 2027.
+- **Only public holidays are saved**, not observances such as Halloween. Google marks them only in the English description, so chrono always downloads the English calendar. Addresses with `.official` leave observances out, which makes the files smaller. chrono still checks the description, because Google doesn't document this.
+- **vacanza's main files leave out holidays in only part of a country**, such as Easter Monday in the UK. Those are in a file for each region, which chrono doesn't download.
+- **Indonesia needs two of vacanza's files**, because the joint holidays (cuti bersama) are in `government`. Together they match the government's list for 2027. Other countries use only `public`, because `government` can mean days off only for state workers.
+- **The Mac's region is chosen only the first time.** After that, an empty list of countries is a choice too, so removed countries don't come back.
 - **`firstDay` has no index.** chrono loads every saved event and groups them in memory, so nothing searches by day.
 - **SwiftUI can redraw a view after its model is deleted**, and reading that model crashes. Check `modelContext != nil` first.
 - **Never rename** the bundle ID, the Keychain service or the event tag `meeting-invite-app`. That would sign everyone out or hide existing meetings.
@@ -225,10 +251,10 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 
 ### Design
 
-- **Cards float over the lake**: the list on the left, and one card beside it for the details or the form. They are Liquid Glass, or solid white with Reduce Transparency. The app is always light, because the lake has no dark version.
-- **The smallest window is 960 x 600.** In a short window, the guests, attachments and notes scroll together, and the rest of the details stay in place.
+- **Cards float over the lake**: the sidebar and the list on the left, as one card, and one card beside it for the details or the form. They are Liquid Glass, or solid white with Reduce Transparency. The app is always light, because the lake has no dark version.
+- **The smallest window is 1006 x 600.** In a short window, the guests, attachments and notes scroll together, and the rest of the details stay in place.
 - **Buttons are quiet**: pine text on a pale tint, or gray for the less important one. Buttons and one-line fields are 28 points high.
-- **The guest matches and time zones are drawn over the form**, not in a popover, because a Mac popover has an arrow. The date and time pickers still use one.
+- **The guest matches and time zones are drawn over the form**, not in a popover, because a Mac popover has an arrow. The date and time pickers still use one, and so does the list of countries in Settings, because it reaches past the bottom of the window.
 - **The Show all card fades in over the details**, which stay solid for the first 0.12 seconds. With both fading at once, they seemed to vanish and come back. Then they go, or their text would show through the glass.
 - **Your answer is the label of the button you clicked**, which slides into place. The picture folds away only after that.
 - **Notes are one `NSTextView`**, because SwiftUI's text can't change the pointer over a link, and selection couldn't cross separate paragraphs.

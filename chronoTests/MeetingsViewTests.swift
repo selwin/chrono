@@ -8,6 +8,8 @@ struct MeetingsViewTests {
     /// Reading a deleted model crashes, so this fails by crashing.
     @Test func removingAccountsWhileTheirMeetingsAreShownDoesNotCrash() async throws {
         let container = try SampleMeetings.makeContainer()
+        let defaultsName = "chronoTests.\(UUID())"
+        defer { UserDefaults().removePersistentDomain(forName: defaultsName) }
         let accountService = AccountService(
             container: container, keychain: AccountKeychain(service: "com.selwin.chronoTests"))
         let auth = GoogleAuth(client: nil, accountService: accountService) { _, _ in throw CancellationError() }
@@ -16,6 +18,8 @@ struct MeetingsViewTests {
             viewModel: MeetingsViewModel(container: container) { _, _ in throw CancellationError() },
             newMeeting: NewMeetingViewModel(container: container) { _, _ in throw CancellationError() },
             calendarSync: CalendarSyncService(container: container) { _, _ in throw CancellationError() },
+            publicHolidays: PublicHolidayService(
+                container: container, defaults: UserDefaults(suiteName: defaultsName)!, regionCode: nil),
             isSample: true)
         let window = show(NSHostingView(rootView: view.modelContainer(container)))
         defer { window.close() }

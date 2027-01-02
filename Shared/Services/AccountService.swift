@@ -14,12 +14,12 @@ final class AccountService {
     /// SwiftData's default file is shared by every app outside the sandbox.
     static let defaultURL = URL.applicationSupportDirectory.appending(path: "com.selwin.chrono/chrono.store")
 
-    /// SwiftData finds the other models through `Account`'s relationships.
+    /// SwiftData finds the models that aren't listed here through `Account`'s relationships.
     static func openContainer(at url: URL = defaultURL) throws -> ModelContainer {
         try FileManager.default.createDirectory(
             at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         return try ModelContainer(
-            for: Account.self, configurations: ModelConfiguration(url: url))
+            for: Account.self, PublicHoliday.self, configurations: ModelConfiguration(url: url))
     }
 
     /// Updates an existing account itself, because inserting another with the same key

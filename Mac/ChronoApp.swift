@@ -6,6 +6,7 @@ struct ChronoApp: App {
     private let container: ModelContainer
     private let calendarSync: CalendarSyncService
     private let addressBook = AddressBook()
+    private let publicHolidays: PublicHolidayService
     @State private var auth: GoogleAuth
     @State private var meetingsViewModel: MeetingsViewModel
     @State private var newMeeting: NewMeetingViewModel
@@ -39,6 +40,10 @@ struct ChronoApp: App {
         self.auth = auth
         let calendarSync = CalendarSyncService(container: container, getAccessToken: auth.getAccessToken)
         self.calendarSync = calendarSync
+        let publicHolidays = PublicHolidayService(container: container)
+        self.publicHolidays = publicHolidays
+        // Not started by a view, so it goes on while every window is closed.
+        Task { await publicHolidays.refreshPeriodically() }
         meetingsViewModel = MeetingsViewModel(container: container, getAccessToken: auth.getAccessToken)
         newMeeting = NewMeetingViewModel(
             container: container, onCreate: { accountKey in Task { await calendarSync.syncAgain(accountKey) } },
@@ -48,8 +53,8 @@ struct ChronoApp: App {
     var body: some Scene {
         WindowGroup {
             meetings
-                // The title bar adds 52 points, so the smallest window is 960 by 600.
-                .frame(minWidth: 960, minHeight: 548)
+                // The title bar adds 52 points, so the smallest window is 1006 by 600.
+                .frame(minWidth: 1006, minHeight: 548)
                 // The lake has no dark version yet.
                 .preferredColorScheme(.light)
                 // An empty toolbar makes the title bar taller, which moves the window buttons inside the sidebar.
@@ -57,9 +62,9 @@ struct ChronoApp: App {
                 .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 1000, height: 800)
+        .defaultSize(width: 1046, height: 800)
         .commands {
-            CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .newItem) { NewMeetingCommand() }
             #if DEBUG
                 CommandMenu("Debug") {
                     Toggle("Lose Next Response", isOn: $newMeeting.losesNextResponse)
@@ -70,7 +75,8 @@ struct ChronoApp: App {
             #endif
         }
         Settings {
-            SettingsView(auth: auth, addressBook: addressBook).modelContainer(container)
+            SettingsView(auth: auth, addressBook: addressBook, publicHolidays: publicHolidays)
+                .modelContainer(container)
         }
     }
 
@@ -79,7 +85,7 @@ struct ChronoApp: App {
             if showsSampleData {
                 MeetingsView(
                     auth: auth, addressBook: addressBook, viewModel: meetingsViewModel, newMeeting: newMeeting,
-                    calendarSync: calendarSync, isSample: true
+                    calendarSync: calendarSync, publicHolidays: publicHolidays, isSample: true
                 )
                 .modelContainer(sampleContainer)
             } else {
@@ -93,12 +99,27 @@ struct ChronoApp: App {
     private var realMeetings: some View {
         MeetingsView(
             auth: auth, addressBook: addressBook, viewModel: meetingsViewModel, newMeeting: newMeeting,
-            calendarSync: calendarSync
+            calendarSync: calendarSync, publicHolidays: publicHolidays
         )
         .modelContainer(container)
         .task {
             let activations = NotificationCenter.default.notifications(named: NSApplication.didBecomeActiveNotification)
-            for await _ in activations { await calendarSync.syncAccounts() }
+            for await _ in activations {
+                // Separate, because either can wait long for an answer. Downloads only what failed or is a day old.
+                Task { await publicHolidays.refreshHolidays() }
+                await calendarSync.syncAccounts()
+            }
         }
+    }
+}
+
+/// Off without a window to show the form in.
+private struct NewMeetingCommand: View {
+    @FocusedValue(\.createMeeting) private var createMeeting
+
+    var body: some View {
+        Button("New Meeting") { createMeeting?() }
+            .keyboardShortcut("n")
+            .disabled(createMeeting == nil)
     }
 }
