@@ -2,19 +2,18 @@ import Foundation
 
 /// The public holidays that aren't over yet, by month.
 struct HolidayList {
-    /// One holiday as Google lists it, which can be in several countries.
+    /// One holiday, which can be in several countries.
     struct Row: Identifiable {
         let title: String
-        /// The days, as in `PlainDay`.
-        let firstDay: String
-        let lastDay: String
+        /// As in `PlainDay`.
+        let date: String
         /// From A to Z.
         let countries: [Country]
 
-        var id: [String] { [firstDay, lastDay, title] + countries.map(\.code) }
+        var id: [String] { [date, title] + countries.map(\.code) }
 
         fileprivate static func comesBefore(_ a: Row, _ b: Row) -> Bool {
-            if a.firstDay != b.firstDay { return a.firstDay < b.firstDay }
+            if a.date != b.date { return a.date < b.date }
             if a.title != b.title { return a.title < b.title }
             return a.countries.map(\.name).lexicographicallyPrecedes(b.countries.map(\.name))
         }
@@ -47,8 +46,8 @@ struct HolidayList {
         _ holidays: [PublicHoliday], in countries: [Country], today: String,
         downloadStates: [String: PublicHolidayService.DownloadState] = [:], isDownloading: Bool = false
     ) {
-        let rows = Self.rows(for: holidays.filter { $0.lastDay >= today }, in: countries)
-        months = Dictionary(grouping: rows) { String($0.firstDay.prefix(7)) }
+        let rows = Self.rows(for: holidays.filter { $0.date >= today }, in: countries)
+        months = Dictionary(grouping: rows) { String($0.date.prefix(7)) }
             .map { Month(id: $0.key, rows: $0.value) }
             .sorted { $0.id < $1.id }
         upNext = rows.first
@@ -66,19 +65,18 @@ struct HolidayList {
             }
     }
 
-    /// Puts holidays with the same name and days in one row, whatever their countries.
+    /// Puts holidays with the same name and day in one row, whatever their countries.
     private static func rows(for holidays: [PublicHoliday], in countries: [Country]) -> [Row] {
         let holidays = holidays.compactMap { holiday in
             countries.first { $0.code == holiday.regionCode }.map { (holiday: holiday, country: $0) }
         }
         return Dictionary(grouping: holidays) {
-            [normalizedTitle($0.holiday.title), $0.holiday.firstDay, $0.holiday.lastDay]
+            [normalizedTitle($0.holiday.title), $0.holiday.date]
         }
         .values.map { copies in
             let copies = copies.sorted { $0.country.name < $1.country.name }
             return Row(
-                title: copies[0].holiday.title, firstDay: copies[0].holiday.firstDay,
-                lastDay: copies[0].holiday.lastDay,
+                title: copies[0].holiday.title, date: copies[0].holiday.date,
                 countries: copies.map(\.country).reduce(into: []) { if !$0.contains($1) { $0.append($1) } })
         }
         .sorted(by: Row.comesBefore)

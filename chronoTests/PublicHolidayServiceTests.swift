@@ -21,7 +21,7 @@ extension GoogleTests {
         /// Starts without a chosen country, unless one was saved before or `region` has holidays.
         private func makeService(region: String? = nil) -> PublicHolidayService {
             PublicHolidayService(
-                container: container, api: PublicHolidayAPI(session: CalendarEndpoint.session()),
+                container: container, api: GoogleHolidayAPI(session: CalendarEndpoint.session()),
                 defaults: UserDefaults(suiteName: defaultsName)!, regionCode: region, progressDelay: .zero)
         }
 
@@ -30,21 +30,18 @@ extension GoogleTests {
             -> CalendarEndpoint.Reply
         {
             let day = PlainDay.text(for: .now.addingTimeInterval(30 * 24 * 60 * 60), in: .current)
-            return calendar(titles.map { event(id: $0, $1, kind: kind, from: day, to: day) })
+            return calendar(titles.map { event(id: $0, $1, kind: kind, on: day) })
         }
 
         private func calendar(_ events: [String]) -> CalendarEndpoint.Reply {
             .json(200, (["BEGIN:VCALENDAR"] + events + ["END:VCALENDAR"]).joined(separator: "\n"))
         }
 
-        /// `lastDay` is included, unlike in Google's file.
-        private func event(
-            id: String, _ title: String, kind: String = "Public holiday", from firstDay: String, to lastDay: String
-        ) -> String {
+        private func event(id: String, _ title: String, kind: String = "Public holiday", on date: String) -> String {
             """
             BEGIN:VEVENT
-            DTSTART;VALUE=DATE:\(firstDay.replacing("-", with: ""))
-            DTEND;VALUE=DATE:\(PlainDay.adding(1, to: lastDay)!.replacing("-", with: ""))
+            DTSTART;VALUE=DATE:\(date.replacing("-", with: ""))
+            DTEND;VALUE=DATE:\(PlainDay.adding(1, to: date)!.replacing("-", with: ""))
             UID:\(id)
             DESCRIPTION:\(kind)
             SUMMARY:\(title)
@@ -173,13 +170,12 @@ extension GoogleTests {
 
         @Test func savesUpcomingHolidaysForTwoYears() async throws {
             let days = [
-                "over": ("2027-06-14", "2027-06-14"), "running": ("2027-06-14", "2027-06-15"),
-                "last": ("2029-06-14", "2029-06-16"), "too far": ("2029-06-15", "2029-06-15"),
+                "over": "2027-06-14", "today": "2027-06-15", "last": "2029-06-14", "too far": "2029-06-15",
             ]
-            CalendarEndpoint.install(calendar(days.map { event(id: $0, $0, from: $1.0, to: $1.1) }))
+            CalendarEndpoint.install(calendar(days.map { event(id: $0, $0, on: $1) }))
             let noon = try #require(PlainDay.startOfDay("2027-06-15", in: .current)).addingTimeInterval(12 * 60 * 60)
             await makeService(region: "GB").refreshHolidays(at: noon)
-            #expect(try titles("GB") == ["running", "last"])
+            #expect(try titles("GB") == ["today", "last"])
         }
 
         @Test func aFailedUpdateKeepsTheSavedHolidaysAndShowsNothing() async throws {

@@ -2,27 +2,19 @@ import Foundation
 
 /// How the Holidays list shows a holiday. Days are read and written in GMT, so that none moves to another day.
 extension HolidayList.Row {
-    /// "Fri 1", or "7 - 8" for several days.
+    /// Such as "Fri 1".
     func dayText(locale: Locale = .current) -> String {
-        guard firstDay == lastDay else { return "\(Self.number(firstDay)) - \(Self.number(lastDay))" }
-        return "\(Self.text(firstDay, Self.style(locale).weekday(.abbreviated))) \(Self.number(firstDay))"
+        "\(Self.text(date, Self.style(locale).weekday(.abbreviated))) \(Self.number(date))"
     }
 
     /// "Up next, today", "Up next, tomorrow" or "Up next, in 4 days".
     func upNextText(today: String) -> String {
-        let days = Self.date(firstDay).days(after: Self.date(today), in: .gmt)
-        // Less than 0 if it is already running.
-        return days <= 0 ? "Up next, today" : days == 1 ? "Up next, tomorrow" : "Up next, in \(days) days"
+        let days = Self.date(date).days(after: Self.date(today), in: .gmt)
+        return days == 0 ? "Up next, today" : days == 1 ? "Up next, tomorrow" : "Up next, in \(days) days"
     }
 
-    /// In the region's order, such as "Friday, 1 Jan", or "Sat 6 - Mon 8 Feb" for several days.
-    func dateText(locale: Locale = .current) -> String {
-        guard firstDay != lastDay else { return Self.date(firstDay).dayText(in: .gmt, locale: locale) }
-        let style = Date.IntervalFormatStyle(locale: locale, calendar: .gregorian(in: .gmt), timeZone: .gmt)
-            .weekday(.abbreviated).day().month(.abbreviated)
-        // It puts narrow spaces around a longer dash.
-        return style.format(Self.date(firstDay)..<Self.date(lastDay)).replacing(/\s*–\s*/, with: " - ")
-    }
+    /// In the region's order, such as "Friday, 1 Jan".
+    func dateText(locale: Locale = .current) -> String { Self.date(date).dayText(in: .gmt, locale: locale) }
 
     /// Nil if only one country is chosen, because every holiday is then in that one.
     func countryText(chosenCount: Int) -> String? {
@@ -39,9 +31,8 @@ extension HolidayList.Row {
     /// For VoiceOver, such as "Friday, 1 January, New Year's Day, Indonesia and Singapore".
     func spokenText(chosenCount: Int, locale: Locale = .current) -> String {
         let style = Self.style(locale).weekday(.wide).day().month(.wide)
-        let days = [firstDay, lastDay].map { Self.text($0, style) }
-        let when = firstDay == lastDay ? days[0] : "\(days[0]) to \(days[1])"
-        return [when, title, chosenCount < 2 ? nil : countryNames].compactMap(\.self).joined(separator: ", ")
+        return [Self.text(date, style), title, chosenCount < 2 ? nil : countryNames].compactMap(\.self).joined(
+            separator: ", ")
     }
 
     /// Saved days are always valid, so the fallback is never shown.

@@ -1,9 +1,9 @@
 import Foundation
 import Testing
 
-struct ProviderHolidayTests {
+struct GoogleHolidayAPITests {
     private func parse(_ lines: String...) throws -> [ProviderHoliday] {
-        try ProviderHoliday.parse(Data(lines.joined(separator: "\r\n").utf8))
+        try GoogleHolidayAPI.parse(Data(lines.joined(separator: "\r\n").utf8))
     }
 
     @Test func readsPublicHolidaysAndLeavesOutObservances() throws {
@@ -16,12 +16,14 @@ struct ProviderHolidayTests {
             #"DESCRIPTION:Public holiday in England\, Wal"#, #" es\nDate: may change"#, "SUMMARY:New Year",
             "END:VEVENT",
             "END:VCALENDAR", "")
+        // One for each day.
         #expect(
-            holidays == [
-                ProviderHoliday(
-                    id: "new-year", title: "New Year", firstDay: "2027-12-31", lastDay: "2028-01-01",
-                    notes: "Public holiday in England, Wales\nDate: may change")
-            ])
+            holidays
+                == ["2027-12-31", "2028-01-01"].map {
+                    ProviderHoliday(
+                        id: "new-year \($0)", title: "New Year", date: $0,
+                        notes: "Public holiday in England, Wales\nDate: may change")
+                })
     }
 
     private func event(start: String = "20270501", end: String = "20270502", title: String = "May Day") -> String {

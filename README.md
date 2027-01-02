@@ -145,9 +145,9 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 
 - The sidebar switches between Events and Holidays. chrono always opens on Events, which stays as you left it while Holidays is showing.
 - **Holidays appear only in Holidays**, never in Events. Nothing in the list can be selected.
-- It lists every saved holiday of the countries chosen in Settings until its last day has passed. chrono saves them up to two years ahead, or less if Google lists less.
+- It lists every saved holiday of the countries chosen in Settings until its day has passed. chrono saves them up to two years ahead, or less if Google lists less.
 - **One row** covers the same name on the same days in several countries. Capital letters and the style of apostrophes don't matter, but other differences do, so "Idul Fitri" and "Hari Raya Puasa" each have a row.
-- **Longer holidays have a row for each day**, because Google lists each day separately.
+- **Longer holidays have a row for each day**, because Google and vacanza list each day separately. A saved holiday therefore has one `date`.
 
 ### Replying to invitations
 
@@ -197,7 +197,8 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `CalendarAPI`, `ProviderEvent` | Google Calendar's requests, and its events as Google sends them |
 | `CalendarSyncService` | Saves what Google returns, removes what is gone, and sends replies to invitations |
 | `Country` | A country or region that Google has public holidays for, and the list of all of them |
-| `PublicHolidayAPI`, `ProviderHoliday` | Download Google's public holiday calendars, and read the files |
+| `PublicHolidayAPI`, `ProviderHoliday` | What every source of public holidays does, and the holidays it returns |
+| `GoogleHolidayAPI`, `VacanzaHolidayAPI` | Download and read the public holidays of Google, which chrono uses, and of [vacanza/holidays](https://github.com/vacanza/holidays), which can't be chosen yet |
 | `PublicHolidayService` | Keeps the list of selected countries, saves their upcoming public holidays for two years ahead, and refreshes their public holidays while chrono is open, even without a window. The Mac's region is used only on first launch, as the first selected country. It checks every 15 minutes, and downloads a country's holidays if the last successful download was at least 24 hours ago. If one fails or can't be read, the saved holidays stay, and chrono tries again at the next check or when you switch to it. A failure shows only for a country without upcoming holidays |
 | `EventParser`, `RegexEventParser`, `DateResolver` | Find the words for a day or time in a prompt, then turn them into values. `EventParts` works out the title from the rest |
 | `EventDraft`, `NewMeetingViewModel` | The meeting being written, and creating it |
@@ -225,6 +226,8 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 - **All-day events aren't a model of their own**, because they come from the same place as other events, can have guests, replies and links too, and keep their ID when someone gives them a time in Google Calendar.
 - **Google's holiday calendars have their own names**, which it doesn't document. Most are the region's code, such as `en.th`, but 47 aren't, such as `en.uk`. Beware of `en.sa`: it is South Africa, not Saudi Arabia. `Country.all` lists the 232 regions whose calendars had public holidays on 1 January 2027.
 - **Only public holidays are saved**, not observances such as Halloween. Google marks them only in the English description, so chrono always downloads the English calendar. Addresses with `.official` leave observances out, which makes the files smaller. chrono still checks the description, because Google doesn't document this.
+- **vacanza's main files leave out holidays in only part of a country**, such as Easter Monday in the UK. Those are in a file for each region, which chrono doesn't download.
+- **Indonesia needs two of vacanza's files**, because the joint holidays (cuti bersama) are in `government`. Together they match the government's list for 2027. Other countries use only `public`, because `government` can mean days off only for state workers.
 - **The Mac's region is chosen only the first time.** After that, an empty list of countries is a choice too, so removed countries don't come back.
 - **`firstDay` has no index.** chrono loads every saved event and groups them in memory, so nothing searches by day.
 - **SwiftUI can redraw a view after its model is deleted**, and reading that model crashes. Check `modelContext != nil` first.

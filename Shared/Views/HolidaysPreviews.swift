@@ -48,7 +48,7 @@
         private static func holiday(_ title: String, in codes: [String], _ day: String) -> [PublicHoliday] {
             codes.map { code in
                 PublicHoliday(
-                    regionCode: code, externalID: title + day, title: title, firstDay: day, lastDay: day,
+                    regionCode: code, externalID: title + day, title: title, date: day,
                     notes: "Public holiday", downloadedAt: now)
             }
         }

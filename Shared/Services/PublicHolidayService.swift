@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SwiftData
 
-/// Keeps the chosen countries, and saves the public holidays that Google lists for them.
+/// Keeps the chosen countries, and saves their public holidays.
 @MainActor @Observable
 final class PublicHolidayService {
     /// A country without upcoming holidays. One that has some shows nothing, because they stay until a download works.
@@ -24,7 +24,7 @@ final class PublicHolidayService {
     private var downloads: [String: Task<Void, Never>] = [:]
     var isDownloading: Bool { !downloads.isEmpty }
     private let container: ModelContainer
-    private let api: PublicHolidayAPI
+    private let api: any PublicHolidayAPI
     private let defaults: UserDefaults
     private let progressDelay: Duration
 
@@ -33,7 +33,7 @@ final class PublicHolidayService {
 
     /// Chooses the Mac's region the first time.
     init(
-        container: ModelContainer, api: PublicHolidayAPI = PublicHolidayAPI(), defaults: UserDefaults = .standard,
+        container: ModelContainer, api: any PublicHolidayAPI = GoogleHolidayAPI(), defaults: UserDefaults = .standard,
         regionCode: String? = Locale.current.region?.identifier, progressDelay: Duration = .milliseconds(300)
     ) {
         self.container = container
@@ -153,16 +153,16 @@ final class PublicHolidayService {
             context.insert(
                 PublicHoliday(
                     regionCode: country.code, externalID: holiday.id, title: holiday.title,
-                    firstDay: holiday.firstDay, lastDay: holiday.lastDay, notes: holiday.notes, downloadedAt: now))
+                    date: holiday.date, notes: holiday.notes, downloadedAt: now))
         }
         try context.saveOrRollBack()
     }
 
-    /// Not over yet, and up to two years ahead, of the five that Google lists.
+    /// Not over yet, and up to two years ahead, although sources list more.
     private static func isSaved(_ holiday: ProviderHoliday, at now: Date) -> Bool {
         guard let end = Calendar.gregorian(in: .current).date(byAdding: .year, value: 2, to: now) else { return false }
-        return holiday.lastDay >= PlainDay.text(for: now, in: .current)
-            && holiday.firstDay < PlainDay.text(for: end, in: .current)
+        return holiday.date >= PlainDay.text(for: now, in: .current)
+            && holiday.date < PlainDay.text(for: end, in: .current)
     }
 
     /// Whether any saved holiday isn't over yet.
@@ -170,7 +170,7 @@ final class PublicHolidayService {
         let code = country.code
         let today = PlainDay.text(for: now, in: .current)
         let upcoming = FetchDescriptor<PublicHoliday>(
-            predicate: #Predicate { $0.regionCode == code && $0.lastDay >= today })
+            predicate: #Predicate { $0.regionCode == code && $0.date >= today })
         return ((try? container.mainContext.fetchCount(upcoming)) ?? 0) > 0
     }
 

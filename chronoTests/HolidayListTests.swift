@@ -7,12 +7,10 @@ struct HolidayListTests {
     private let indonesia = Country.withCode("ID")!
     private let singapore = Country.withCode("SG")!
 
-    private func holiday(_ title: String, in code: String = "ID", _ firstDay: String, to lastDay: String? = nil)
-        -> PublicHoliday
-    {
+    private func holiday(_ title: String, in code: String = "ID", _ date: String) -> PublicHoliday {
         PublicHoliday(
-            regionCode: code, externalID: title + firstDay, title: title, firstDay: firstDay,
-            lastDay: lastDay ?? firstDay, notes: "Public holiday", downloadedAt: .now)
+            regionCode: code, externalID: title + date, title: title, date: date, notes: "Public holiday",
+            downloadedAt: .now)
     }
 
     private func list(_ holidays: [PublicHoliday], today: String = "2026-12-28") -> HolidayList {
@@ -29,14 +27,9 @@ struct HolidayListTests {
         }
     }
 
-    @Test func listsHolidaysUntilTheirLastDayHasPassed() {
-        let holidays = [
-            holiday("Ended yesterday", "2027-02-04", to: "2027-02-05"), holiday("Today", "2027-02-06"),
-            holiday("Still running", "2027-02-05", to: "2027-02-06"),
-        ]
-        #expect(
-            lines(list(holidays, today: "2027-02-06"))
-                == ["Feb 2027", "5 - 6 Still running, Indonesia", "Sat 6 Today, Indonesia"])
+    @Test func listsHolidaysUntilTheirDayHasPassed() {
+        let holidays = [holiday("Yesterday", "2027-02-05"), holiday("Today", "2027-02-06")]
+        #expect(lines(list(holidays, today: "2027-02-06")) == ["Feb 2027", "Sat 6 Today, Indonesia"])
         // Not chosen, so not listed even if it is still saved.
         #expect(list([holiday("New Year", in: "JP", "2027-01-01")]).months.isEmpty)
     }
@@ -74,7 +67,7 @@ struct HolidayListTests {
         #expect(row.spokenText(chosenCount: 1, locale: Self.locale) == "Friday, 1 January, New Year's Day")
     }
 
-    @Test func eachDayThatGoogleListsHasItsOwnRow() {
+    @Test func eachDayOfALongerHolidayHasItsOwnRow() {
         let newYear = ["2027-02-06", "2027-02-07"].map { holiday("Chinese New Year", in: "SG", $0) }
         #expect(
             lines(list(newYear))
@@ -82,7 +75,7 @@ struct HolidayListTests {
     }
 
     @Test func upNextSaysWhen() throws {
-        let holidays = [holiday("New Year’s Day", "2027-01-01"), holiday("Long", "2027-02-06", to: "2027-02-08")]
+        let holidays = [holiday("New Year’s Day", "2027-01-01"), holiday("Nyepi", "2027-03-08")]
         func upNext(_ today: String) -> [String]? {
             list(holidays, today: today).upNext.map {
                 [$0.upNextText(today: today), $0.title, $0.dateText(locale: Self.locale)]
@@ -91,8 +84,8 @@ struct HolidayListTests {
         #expect(upNext("2026-12-28") == ["Up next, in 4 days", "New Year’s Day", "Friday, 1 Jan"])
         #expect(upNext("2026-12-31")?.first == "Up next, tomorrow")
         #expect(upNext("2027-01-01")?.first == "Up next, today")
-        #expect(upNext("2027-02-07") == ["Up next, today", "Long", "Sat 6 - Mon 8 Feb"])
-        #expect(upNext("2027-02-09") == nil)
+        #expect(upNext("2027-01-02")?[1] == "Nyepi")
+        #expect(upNext("2027-03-09") == nil)
     }
 
     @Test func statusSaysWhyThereIsNothingToShow() {

@@ -96,8 +96,8 @@
                 guard let date = PlainDay.adding(day, to: today) else { return [] }
                 return codes.map { code in
                     PublicHoliday(
-                        regionCode: code, externalID: "\(title) \(day)", title: title, firstDay: date,
-                        lastDay: date, notes: "Public holiday", downloadedAt: .now)
+                        regionCode: code, externalID: "\(title) \(day)", title: title, date: date,
+                        notes: "Public holiday", downloadedAt: .now)
                 }
             }
             return [
