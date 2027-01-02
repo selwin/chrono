@@ -209,7 +209,7 @@ final class NewMeetingViewModel {
     func checkPendingLinks() async {
         let meetings = (try? container.mainContext.fetch(CalendarEvent.bySoonest)) ?? []
         let pending = meetings.filter {
-            $0.meetingState == .pending && $0.state != .cancelled && ($0.endDate(in: .current) ?? .distantFuture) > .now
+            $0.meetingState == .pending && ($0.endDate(in: .current) ?? .distantFuture) > .now
         }
         let checks = Dictionary(grouping: pending, by: \.account).compactMap { account, meetings in
             account.map { account in

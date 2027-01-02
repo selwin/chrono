@@ -1,0 +1,130 @@
+{
+  "items": [
+    {
+      "conferenceData": {
+        "conferenceId": "abc-defg-hij",
+        "conferenceSolution": {
+          "iconUri": "https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v6/web-512dp/logo_meet_2020q4_color_2x_web_512dp.png",
+          "key": {
+            "type": "hangoutsMeet"
+          },
+          "name": "Google Meet"
+        },
+        "createRequest": {
+          "conferenceSolutionKey": {
+            "type": "hangoutsMeet"
+          },
+          "requestId": "chronosync1",
+          "status": {
+            "statusCode": "success"
+          }
+        },
+        "entryPoints": [
+          {
+            "entryPointType": "video",
+            "label": "meet.google.com/abc-defg-hij",
+            "uri": "https://meet.google.com/abc-defg-hij"
+          }
+        ]
+      },
+      "end": {
+        "dateTime": "2027-01-03T12:00:00+07:00",
+        "timeZone": "Asia/Jakarta"
+      },
+      "eventType": "default",
+      "extendedProperties": {
+        "private": {
+          "createdBy": "meeting-invite-app"
+        }
+      },
+      "hangoutLink": "https://meet.google.com/abc-defg-hij",
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "iCalUID": "chronosync1@google.com",
+      "id": "chronosync1_20270103T040000Z",
+      "organizer": {
+        "email": "a@example.com",
+        "self": true
+      },
+      "recurringEventId": "chronosync1",
+      "start": {
+        "dateTime": "2027-01-03T11:00:00+07:00",
+        "timeZone": "Asia/Jakarta"
+      },
+      "status": "confirmed",
+      "summary": "Chrono sync test"
+    },
+    {
+      "end": {
+        "dateTime": "2027-01-03T11:00:00+07:00",
+        "timeZone": "UTC"
+      },
+      "eventType": "default",
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "iCalUID": "chronosync1@google.com",
+      "id": "chronosync1_20270103T030000Z",
+      "organizer": {
+        "email": "a@example.com",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2027-01-03T10:00:00+07:00",
+        "timeZone": "UTC"
+      },
+      "status": "cancelled",
+      "summary": "CANCELLED"
+    },
+    {
+      "conferenceData": {
+        "conferenceId": "abc-defg-hij",
+        "conferenceSolution": {
+          "iconUri": "https://fonts.gstatic.com/s/i/productlogos/meet_2020q4/v6/web-512dp/logo_meet_2020q4_color_2x_web_512dp.png",
+          "key": {
+            "type": "hangoutsMeet"
+          },
+          "name": "Google Meet"
+        },
+        "createRequest": {
+          "conferenceSolutionKey": {
+            "type": "hangoutsMeet"
+          },
+          "requestId": "chronosync1",
+          "status": {
+            "statusCode": "success"
+          }
+        },
+        "entryPoints": [
+          {
+            "entryPointType": "video",
+            "label": "meet.google.com/abc-defg-hij",
+            "uri": "https://meet.google.com/abc-defg-hij"
+          }
+        ]
+      },
+      "end": {
+        "dateTime": "2027-01-17T11:00:00+07:00",
+        "timeZone": "Asia/Jakarta"
+      },
+      "eventType": "default",
+      "extendedProperties": {
+        "private": {
+          "createdBy": "meeting-invite-app"
+        }
+      },
+      "hangoutLink": "https://meet.google.com/abc-defg-hij",
+      "htmlLink": "https://www.google.com/calendar/event?eid=1",
+      "iCalUID": "chronosync1@google.com",
+      "id": "chronosync1_20270117T030000Z",
+      "organizer": {
+        "email": "a@example.com",
+        "self": true
+      },
+      "start": {
+        "dateTime": "2027-01-17T10:00:00+07:00",
+        "timeZone": "Asia/Jakarta"
+      },
+      "status": "cancelled",
+      "summary": "Chrono sync test"
+    }
+  ],
+  "nextSyncToken": "sync-token"
+}

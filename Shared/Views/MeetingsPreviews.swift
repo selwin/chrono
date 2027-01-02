@@ -7,7 +7,7 @@
         enum State: CaseIterable {
             case normal, invitations, replyFailed, longInvitedAddress, mixedReplies, pastMeetings, manyGuests,
                 longOrganizer, notes, longNotes
-            case creatingLink, linkFailed, noLink, cancelled
+            case creatingLink, linkFailed, noLink
             case confirmDelete, deleting, deleteFailed
             case signedOut, refreshFailed, empty, copied
             case allDay, allDayMeeting
@@ -102,7 +102,6 @@
             case .manyGuests, .longNotes: "Quarterly planning with every regional team"
             case .mixedReplies, .notes, .confirmDelete, .deleting, .deleteFailed: "Project sync"
             case .creatingLink, .linkFailed, .noLink: "Year-end review"
-            case .cancelled: "Vendor catch-up"
             case .longOrganizer: "Call with Lisbon"
             case .invitations, .replyFailed, .longInvitedAddress: "Developer morning huddle with everyone"
             case .allDay: "Ines’s birthday"
@@ -200,7 +199,6 @@
             case .creatingLink: (review.meetingState, review.meetingURL) = (.pending, nil)
             case .linkFailed: (review.meetingState, review.meetingURL) = (.failed, nil)
             case .noLink: (review.meetingState, review.meetingURL) = (nil, nil)
-            case .cancelled: vendor.state = .cancelled
             case .allDay, .allDayMeeting:
                 func allDayEvent(
                     _ title: String, in account: Account, kind: CalendarEvent.Kind, _ firstDay: String,
@@ -259,7 +257,6 @@
     #Preview("Creating the link") { MeetingsPreview(.creatingLink) }
     #Preview("Link failed") { MeetingsPreview(.linkFailed) }
     #Preview("No Meet link") { MeetingsPreview(.noLink) }
-    #Preview("Cancelled") { MeetingsPreview(.cancelled) }
     #Preview("Confirm delete") { MeetingsPreview(.confirmDelete) }
     #Preview("Deleting") { MeetingsPreview(.deleting) }
     #Preview("Delete failed") { MeetingsPreview(.deleteFailed) }

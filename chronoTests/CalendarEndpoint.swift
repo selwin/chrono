@@ -27,6 +27,12 @@ final class CalendarEndpoint: StubEndpoint {
 
     static var requests: [Request] { state.withLock { $0.requests } }
     static var methods: [String] { requests.map(\.method) }
+    static var queries: [[String: String]] {
+        requests.map { request in
+            let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            return Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
+        }
+    }
 
     /// Used in order. Any request after them fails.
     static func install(_ replies: Reply...) { install(replies) }
@@ -60,7 +66,8 @@ extension CalendarEndpoint.Reply {
     /// Someone else organizes it unless chrono created it. `response` is the account's own, if it is a guest.
     static func event(
         id: String = "event1", title: String = "Sync", meet: String? = "success", hasHangoutLink: Bool = true,
-        isCreatedByChrono: Bool = true, response: String? = nil
+        isCreatedByChrono: Bool = true, response: String? = nil,
+        start: Date = Date(timeIntervalSince1970: 1_798_700_400)
     ) -> Self {
         let url = "https://meet.google.com/abc-defg-hij"
         let link = meet == "success" && hasHangoutLink ? #""hangoutLink": "\#(url)","# : ""
@@ -85,20 +92,25 @@ extension CalendarEndpoint.Reply {
             {
               "id": "\(id)", "status": "confirmed", "summary": "\(title)", \(link) \(conference) \(origin)
               "htmlLink": "https://www.google.com/calendar/event?eid=1",
-              "start": {"dateTime": "2026-12-31T14:00:00+07:00", "timeZone": "Asia/Jakarta"},
-              "end": {"dateTime": "2026-12-31T14:30:00+07:00", "timeZone": "Asia/Jakarta"},
+              "start": {"dateTime": "\(start.ISO8601Format())", "timeZone": "Asia/Jakarta"},
+              "end": {"dateTime": "\((start + 1800).ISO8601Format())", "timeZone": "Asia/Jakarta"},
               "attendees": [{"email": "ana@example.com", "responseStatus": "accepted"}\(me)]
             }
             """)
     }
 
     /// One page of a list. Each item is an `event` reply or `cancelled`.
-    static func page(_ items: Self..., next: String? = nil) -> Self {
+    /// Google sends the sync token only on the last page.
+    static func page(
+        _ items: Self..., next: String? = nil, syncToken: String? = nil, timeZone: String = "Asia/Jakarta"
+    ) -> Self {
         let bodies = items.compactMap { item in
             if case .json(_, let body) = item { body } else { nil }
         }
-        let token = next.map { #", "nextPageToken": "\#($0)""# } ?? ""
-        return .json(200, #"{"items": [\#(bodies.joined(separator: ","))]\#(token)}"#)
+        let token =
+            (next.map { #", "nextPageToken": "\#($0)""# } ?? "")
+            + (syncToken.map { #", "nextSyncToken": "\#($0)""# } ?? "")
+        return .json(200, #"{"timeZone": "\#(timeZone)", "items": [\#(bodies.joined(separator: ","))]\#(token)}"#)
     }
 
     /// With only the fields Google guarantees.

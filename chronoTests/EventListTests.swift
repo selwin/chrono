@@ -64,23 +64,31 @@ struct EventListTests {
         #expect(EventList(events, now: now, timeZone: losAngeles).currentDays.map(\.heading) == ["Today"])
     }
 
-    @Test func cancelledMeetingsWithoutATimeComeLast() throws {
-        let list = try list(
-            [event("undated", nil, state: .cancelled), event("a", "2026-12-28 09:00")], at: "2026-12-28 08:20")
+    @Test func eventsWithoutATimeComeLast() throws {
+        let list = try list([event("undated", nil), event("a", "2026-12-28 09:00")], at: "2026-12-28 08:20")
         #expect(list.currentDays.map(\.heading) == ["Today", "No date"])
+        #expect(list.upNext?.title == "a")
+    }
+
+    /// An older version saved it, and no sync has removed it yet.
+    @Test func cancelledEventsAreNotListed() throws {
+        let events = [
+            try event("cancelled", "2026-12-28 08:30", state: .cancelled), try event("a", "2026-12-28 09:00"),
+        ]
+        let list = try list(events, at: "2026-12-28 08:20")
+        #expect(list.rows.map(\.event.title) == ["a"])
         #expect(list.upNext?.title == "a")
     }
 
     @Test func upNextSkipsMeetingsThatEndedOrWontHappen() throws {
         let ended = try event("ended", "2026-12-28 07:30")
-        let cancelled = try event("cancelled", "2026-12-28 08:30", state: .cancelled)
         let deleting = try event("deleting", "2026-12-28 08:45")
         let declined = try event("declined", "2026-12-28 08:50")
         declined.isOrganizer = false
         declined.selfAttendeeEmail = account.email
         declined.guests = [CalendarEvent.Guest(email: account.email, response: .declined)]
         let next = try event("next", "2026-12-28 09:00")
-        let events = [ended, cancelled, deleting, declined, next]
+        let events = [ended, deleting, declined, next]
         #expect(try list(events, deleting: [deleting], at: "2026-12-28 08:20").upNext?.title == "next")
         // A running meeting stays until it ends.
         #expect(try list(events, at: "2026-12-28 09:29").upNext?.title == "next")
@@ -145,9 +153,6 @@ struct EventListTests {
         // Two in one account are one row in one calendar.
         let sameAccount = try self.list([first, copy("Ines’s birthday", in: account, id: "twice")], at: now)
         #expect(sameAccount.rows.map(\.calendars) == [["selwin@example.com"]])
-
-        first.state = .cancelled
-        #expect(try self.list([first, second], at: now).rows.count == 2)
     }
 
     /// Events with times can be different meetings with the same name.

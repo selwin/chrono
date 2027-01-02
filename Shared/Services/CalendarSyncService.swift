@@ -33,10 +33,10 @@ final class CalendarSyncService {
     }
 
     /// An account that fails keeps its saved meetings.
-    func syncAccounts() async {
+    func syncAccounts(at now: Date = .now) async {
         let accounts = (try? container.mainContext.fetch(FetchDescriptor<Account>())) ?? []
         // Separate, so one account can't hold back the others.
-        let tasks = accounts.map(syncTask)
+        let tasks = accounts.map { syncTask(for: $0, at: now) }
         for task in tasks { _ = await task.result }
     }
 
@@ -99,14 +99,15 @@ final class CalendarSyncService {
     }
 
     /// Joins the account's sync if one is running.
-    private func syncTask(for account: Account) -> Task<Void, any Error> {
+    private func syncTask(for account: Account, at now: Date = .now) -> Task<Void, any Error> {
         let key = account.key
         if let task = syncTasks[key] { return task }
         let task = Task {
             defer { syncTasks[key] = nil }
             do {
-                try await syncAccount(account)
-                failedKeys.remove(key)
+                try await syncAccount(account, at: now)
+                // Checked first, because removing nothing would still redraw the views.
+                if failedKeys.contains(key) { failedKeys.remove(key) }
             } catch {
                 // A cancelled sync says nothing about Google, because the account changed meanwhile.
                 if !(error is CancellationError) { failedKeys.insert(key) }
@@ -117,44 +118,96 @@ final class CalendarSyncService {
         return task
     }
 
-    private func syncAccount(_ account: Account) async throws {
+    private func syncAccount(_ account: Account, at now: Date) async throws {
         // The account can be removed while Google answers, so only these are used after that.
         let accountKey = account.key
+        // Also needed for changes, to tell a new event from one that is deleted in chrono meanwhile.
         let initialEventKeys = Set(account.events.map(\.key))
-        let now = Date.now
-        let windowStart = CalendarEvent.syncWindowStart(at: now)
-        let windowEnd = CalendarEvent.syncWindowEnd(at: now)
-        let events = try await withAccessToken(for: account, from: getAccessToken) {
-            try await api.listEvents(from: windowStart, to: windowEnd, accessToken: $0)
-        }
+        let window = CalendarEvent.syncWindowStart(at: now)..<CalendarEvent.syncWindowEnd(at: now)
+        let changes = try await loadChanges(for: account, at: now)
+        let reply = if let changes { changes } else { try await loadFullSync(for: account, window: window) }
         guard let account = try container.mainContext.account(accountKey) else { return }
-        try save(events, to: account, initialEventKeys: initialEventKeys)
+
+        let isFull = changes == nil
+        if isFull || !reply.events.isEmpty {
+            apply(reply, isFull: isFull, window: window, to: account, initialEventKeys: initialEventKeys)
+        } else if let loadedAt = account.eventsLoadedAt, now < loadedAt.addingTimeInterval(Self.unchangedSaveInterval) {
+            return
+        }
+        // Saved with the events, so quitting halfway repeats changes instead of losing them.
+        account.syncToken = reply.syncToken
+        account.eventsLoadedAt = now
+        if isFull { account.lastFullSyncAt = now }
+        try container.mainContext.saveOrRollBack()
     }
 
-    /// `initialEventKeys` are the meetings that were saved when the sync began.
-    private func save(
-        _ events: [ProviderEvent], to account: Account, initialEventKeys: Set<String>
-    ) throws {
+    /// Nil if it is time for a full sync.
+    private func loadChanges(for account: Account, at now: Date) async throws -> CalendarAPI.SyncReply? {
+        guard let syncToken = account.syncToken, let lastFullSyncAt = account.lastFullSyncAt,
+            now < lastFullSyncAt.addingTimeInterval(Self.fullSyncInterval)
+        else { return nil }
+        do {
+            return try await withAccessToken(for: account, from: getAccessToken) {
+                try await api.listChanges(since: syncToken, accessToken: $0)
+            }
+        } catch let response as CalendarAPI.ErrorResponse where response.status == 410 {
+            // Google no longer accepts the token.
+            return nil
+        }
+    }
+
+    private func loadFullSync(for account: Account, window: Range<Date>) async throws -> CalendarAPI.SyncReply {
+        // The account was removed while Google refused the token, and reading it would crash.
+        guard account.modelContext != nil else { throw CancellationError() }
+        return try await withAccessToken(for: account, from: getAccessToken) {
+            try await api.listEvents(in: window, accessToken: $0)
+        }
+    }
+
+    /// Brings in events that are now less than a year away, and removes old ones.
+    private static let fullSyncInterval: TimeInterval = 24 * 60 * 60
+    /// The views reload after every save, so a sync without changes is saved only this often. Until then, the older
+    /// token works just as well.
+    private static let unchangedSaveInterval: TimeInterval = 10 * 60
+
+    /// Changes the account's events to match the reply, for the caller to save. `initialEventKeys` are the ones that
+    /// were saved when the sync began.
+    private func apply(
+        _ reply: CalendarAPI.SyncReply, isFull: Bool, window: Range<Date>, to account: Account,
+        initialEventKeys: Set<String>
+    ) {
         let context = container.mainContext
-        let savedEventsByKey = Dictionary(uniqueKeysWithValues: account.events.map { ($0.key, $0) })
-        // Excludes meetings saved during the sync, because Google may have answered before they existed.
-        var missingKeys = initialEventKeys
-        for event in events {
+        var savedEventsByKey = Dictionary(uniqueKeysWithValues: account.events.map { ($0.key, $0) })
+        // Only a full sync shows that an event is gone by leaving it out. Excludes meetings saved during the sync,
+        // because Google may have answered before they existed.
+        var goneKeys = isFull ? initialEventKeys : []
+        for event in reply.events {
             let key = CalendarEvent.key(account, event.id)
+            // First, because a cancelled occurrence can name a series that is now a single event.
             if event.isCancelled {
-                missingKeys.remove(key)
-                // Google may send only the ID, so keep the title and times. Without an end, it would never
-                // leave the list. One that isn't saved stays out, as it may have been deleted in chrono.
-                savedEventsByKey[key]?.state = .cancelled
+                goneKeys.insert(key)
                 continue
             }
-            guard Self.shouldSave(event) else { continue }
-            missingKeys.remove(key)
-            // Deleted in chrono after Google answered, so it must not come back.
-            if savedEventsByKey[key] == nil, initialEventKeys.contains(key) { continue }
-            // Updates the saved meeting with the same key, if there is one.
-            let calendarEvent = event.makeCalendarEvent(for: account)
-            context.insert(calendarEvent)
+            // An event that starts to repeat gets a new ID for each occurrence, and Google doesn't say the old one is
+            // gone. A series itself is never saved.
+            if let seriesID = event.recurringEventId { goneKeys.insert(CalendarEvent.key(account, seriesID)) }
+            // Changes don't keep to the window of the full sync. A series without an end has years of them.
+            guard Self.shouldSave(event), isFull || event.isInSyncWindow(window, in: reply.timeZone) else {
+                goneKeys.insert(key)
+                continue
+            }
+            goneKeys.remove(key)
+            let calendarEvent: CalendarEvent
+            if let saved = savedEventsByKey[key] {
+                event.update(saved)
+                calendarEvent = saved
+            } else {
+                // Deleted in chrono after Google answered, so it must not come back.
+                if initialEventKeys.contains(key) { continue }
+                calendarEvent = event.makeCalendarEvent(for: account)
+                context.insert(calendarEvent)
+                savedEventsByKey[key] = calendarEvent
+            }
             // The reply arrived after all. One meeting's answer doesn't show that about a reply to its series.
             if let failed = failedReplies[key], failed.scope == .thisMeeting,
                 failed.response == calendarEvent.ownResponse
@@ -162,11 +215,9 @@ final class CalendarSyncService {
                 failedReplies[key] = nil
             }
         }
-        for key in missingKeys {
+        for key in goneKeys {
             if let event = savedEventsByKey[key] { context.delete(event) }
         }
-        account.eventsLoadedAt = .now
-        try context.saveOrRollBack()
     }
 
     /// Declined invitations are kept, so the answer can be changed, but not your own events that you declined.

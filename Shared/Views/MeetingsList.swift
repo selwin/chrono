@@ -178,7 +178,7 @@ private struct UpNextCard: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            if let url = event.joinURL {
+            if let url = event.meetingURL {
                 LinkIcons(
                     title: event.title, url: url, isCopied: isCopied, iconSize: 16, width: 39, copy: copy)
             }
@@ -210,12 +210,13 @@ private struct DayList: View {
         let opening = Opening(hasPastDays: !list.pastDays.isEmpty, firstDay: list.currentDays.first?.id)
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(list.pastDays, content: section)
                     ZStack(alignment: .top) {
                         // At least as tall as the list, so today can reach the top.
                         if opening.hasPastDays { Color.clear.containerRelativeFrame(.vertical) }
-                        VStack(spacing: 0) { ForEach(list.currentDays, content: section) }
+                        // Lazy, because a year of rows takes seconds to draw.
+                        LazyVStack(alignment: .leading, spacing: 0) { ForEach(list.currentDays, content: section) }
                     }
                     .id(opening)
                 }
@@ -228,22 +229,21 @@ private struct DayList: View {
         }
     }
 
-    private func section(_ day: EventList.DaySection) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ListHeading(text: day.heading).padding(.leading, 10)
-            ForEach(day.rows) { row in
-                let event = row.event
-                MeetingRow(
-                    event: event, calendarCount: row.calendars.count, now: now, isSelected: row.contains(selectedKey),
-                    pendingResponse: event.pendingResponse(in: pendingReplies),
-                    isDeleting: deletingKeys.contains(event.key), isCopied: event.key == copiedKey,
-                    copy: { copy(event) }, select: { select(event) }
-                )
-                .id(row.id)
-            }
+    /// Not in a stack of their own, or the list couldn't scroll to a row that isn't drawn yet.
+    @ViewBuilder private func section(_ day: EventList.DaySection) -> some View {
+        ListHeading(text: day.heading).padding(.leading, 10)
+        ForEach(day.rows) { row in
+            let event = row.event
+            MeetingRow(
+                event: event, calendarCount: row.calendars.count, now: now, isSelected: row.contains(selectedKey),
+                pendingResponse: event.pendingResponse(in: pendingReplies),
+                isDeleting: deletingKeys.contains(event.key), isCopied: event.key == copiedKey,
+                copy: { copy(event) }, select: { select(event) }
+            )
+            // Not above the heading, or the first one would be too far from the filter's buttons.
+            .padding(.bottom, row.id == day.rows.last?.id ? 8 : 0)
+            .id(row.id)
         }
-        // Not above the heading, or the first one would be too far from the filter's buttons.
-        .padding(.bottom, 8)
     }
 }
 
@@ -271,12 +271,12 @@ private struct MeetingRow: View {
                 HStack(spacing: 8) {
                     Text(event.startText(in: timeZone) ?? "").monospacedDigit()
                         .frame(width: 44, alignment: .leading)
-                    Text(event.title).strikethrough(event.isCancelled)
+                    Text(event.title)
                     Spacer(minLength: 0)
                     detail
                 }
                 .font(.body)
-                .foregroundStyle(event.isCancelled || isDeclined || isDeleting ? .secondaryInk : .ink)
+                .foregroundStyle(isDeclined || isDeleting ? .secondaryInk : .ink)
                 .lineLimit(1)
                 .padding(.leading, 10)
                 .padding(.trailing, hasTrailingIcons ? 7 : 12)
@@ -294,7 +294,7 @@ private struct MeetingRow: View {
     private var isDeclined: Bool { event.isDeclined(pending: pendingResponse) }
 
     private var hasTrailingIcons: Bool {
-        !isDeleting && !isDeclined && (event.isCreatingLink || event.joinURL != nil)
+        !isDeleting && !isDeclined && (event.isCreatingLink || event.meetingURL != nil)
     }
 
     /// What the row says after its title.
@@ -302,8 +302,6 @@ private struct MeetingRow: View {
         Group {
             if isDeleting {
                 Text("Deleting…")
-            } else if event.isCancelled {
-                Text("Cancelled")
             } else if isDeclined {
                 Text("Declined")
             } else if isCopied {
@@ -326,7 +324,7 @@ private struct MeetingRow: View {
     @ViewBuilder private var trailingIcons: some View {
         if event.isCreatingLink {
             ProgressView().controlSize(.small).frame(width: 40).accessibilityLabel("Creating link")
-        } else if let url = event.joinURL {
+        } else if let url = event.meetingURL {
             LinkIcons(title: event.title, url: url, isCopied: isCopied, iconSize: 13, width: 31, copy: copy)
                 .padding(.trailing, 5)
         }

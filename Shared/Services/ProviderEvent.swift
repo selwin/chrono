@@ -24,6 +24,15 @@ struct ProviderEvent: Decodable {
     let recurringEventId: String?
     let iCalUID: String?
 
+    /// What `listResponseFields` asks for. A new property doesn't compile until it has a case here.
+    private enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, status, eventType, summary, description, attachments, start, end, organizer, attendees, htmlLink
+        case hangoutLink, conferenceData, extendedProperties, recurrence, recurringEventId, iCalUID
+    }
+
+    /// The fields of each event in a list. Google leaves out the others.
+    static let listResponseFields = CodingKeys.allCases.map(\.rawValue).joined(separator: ",")
+
     var isCancelled: Bool { status == "cancelled" }
     var isCreatedByChrono: Bool { extendedProperties?.private?["createdBy"] == CalendarAPI.createdBy }
     var isDeclined: Bool { attendees?.contains { $0.isSelf == true && $0.responseStatus == "declined" } == true }
@@ -42,6 +51,11 @@ struct ProviderEvent: Decodable {
         /// The day, for an all-day event. The end is the day after the last one.
         let date: String?
         let dateTime: Date?
+
+        /// For an all-day event, when `date` begins in `timeZone`.
+        func moment(in timeZone: TimeZone) -> Date? {
+            dateTime ?? date.flatMap { PlainDay.startOfDay($0, in: timeZone) }
+        }
     }
 
     struct Organizer: Decodable {
@@ -106,17 +120,45 @@ struct ProviderEvent: Decodable {
 extension ProviderEvent {
     /// Not inserted, so the caller decides whether to save it.
     func makeCalendarEvent(for account: Account) -> CalendarEvent {
-        CalendarEvent(
-            account: account, externalID: id, title: summary ?? "(No title)", kind: kind,
-            start: start?.dateTime, end: end?.dateTime, firstDay: start?.date,
-            lastDay: end?.date.flatMap { PlainDay.adding(-1, to: $0) } ?? start?.date,
-            guests: (attendees ?? []).filter { $0.resource != true }.compactMap(\.guest),
-            state: status.flatMap(CalendarEvent.State.init) ?? .confirmed,
-            meetingState: meetingState, meetingURL: meetingURL, calendarURL: htmlLink,
-            isCreatedByChrono: isCreatedByChrono, isOrganizer: organizer?.isSelf == true,
-            organizerEmail: organizer?.email, isRecurringOccurrence: recurringEventId != nil,
-            recurringEventID: recurringEventId, selfAttendeeEmail: attendees?.first { $0.isSelf == true }?.email,
-            iCalUID: iCalUID, notes: description, attachments: (attachments ?? []).compactMap(\.saved))
+        let event = CalendarEvent(account: account, externalID: id, title: "")
+        update(event)
+        return event
+    }
+
+    /// Changes only the fields that differ. Saving thousands of unchanged events would freeze the app for seconds.
+    func update(_ event: CalendarEvent) {
+        func set<Value: Equatable>(_ field: ReferenceWritableKeyPath<CalendarEvent, Value>, _ value: Value) {
+            if event[keyPath: field] != value { event[keyPath: field] = value }
+        }
+        set(\.title, summary ?? "(No title)")
+        set(\.kind, kind)
+        set(\.start, start?.dateTime)
+        set(\.end, end?.dateTime)
+        set(\.isAllDay, isAllDay)
+        set(\.firstDay, start?.date)
+        set(\.lastDay, end?.date.flatMap { PlainDay.adding(-1, to: $0) } ?? start?.date)
+        set(\.guests, (attendees ?? []).filter { $0.resource != true }.compactMap(\.guest))
+        set(\.state, status.flatMap(CalendarEvent.State.init) ?? .confirmed)
+        set(\.meetingState, meetingState)
+        set(\.meetingURL, meetingURL)
+        set(\.calendarURL, htmlLink)
+        set(\.isCreatedByChrono, isCreatedByChrono)
+        set(\.isOrganizer, organizer?.isSelf == true)
+        set(\.organizerEmail, organizer?.email)
+        set(\.isRecurringOccurrence, recurringEventId != nil)
+        set(\.recurringEventID, recurringEventId)
+        set(\.selfAttendeeEmail, attendees?.first { $0.isSelf == true }?.email)
+        set(\.iCalUID, iCalUID)
+        set(\.notes, description)
+        set(\.attachments, (attachments ?? []).compactMap(\.saved))
+    }
+
+    /// Whether a full sync would return it. `timeZone` is the calendar's, which Google uses for all-day events.
+    func isInSyncWindow(_ window: Range<Date>, in timeZone: TimeZone) -> Bool {
+        if let end = end?.moment(in: timeZone), end <= window.lowerBound { return false }
+        // A one-off meeting made in chrono can be any time ahead.
+        if isCreatedByChrono, !isPartOfSeries { return true }
+        return start?.moment(in: timeZone).map { $0 < window.upperBound } ?? true
     }
 
     /// Google's type is "default" for meetings and for most other events.

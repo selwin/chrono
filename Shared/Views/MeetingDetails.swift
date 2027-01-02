@@ -52,7 +52,7 @@ struct MeetingDetails: View {
             }
             HStack(alignment: .top, spacing: 14) {
                 summary.frame(maxWidth: .infinity, alignment: .leading)
-                if !event.isCancelled { moreMenu.disabled(isDeleting) }
+                moreMenu.disabled(isDeleting)
             }
             if let response, let address = event.selfAttendeeEmail {
                 ReplyRow(
@@ -83,7 +83,6 @@ struct MeetingDetails: View {
                 // Gets the height that the rest of the card leaves. Last, because padding would hide it.
                 .layoutPriority(-1)
             }
-            if event.isCancelled { cancelledRow.padding(.top, 18) }
             if isDeleting {
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
@@ -157,8 +156,7 @@ struct MeetingDetails: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(event.title).font(.title.bold()).strikethrough(event.isCancelled)
-                .foregroundStyle(event.isCancelled ? .secondaryInk : .ink)
+            Text(event.title).font(.title.bold()).foregroundStyle(.ink)
                 .accessibilityAddTraits(.isHeader)
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 if let times = event.timeRangeText(in: timeZone) {
@@ -244,7 +242,7 @@ struct MeetingDetails: View {
                     ProgressView().controlSize(.small).padding(.trailing, 7)
                 }
                 Group {
-                    if let url = event.joinURL {
+                    if let url = event.meetingURL {
                         LinkButton(text: link, font: .body.weight(.semibold), height: 20) {
                             Task { await MeetingLinkOpener().open(url) }
                         }
@@ -257,7 +255,7 @@ struct MeetingDetails: View {
                 }
                 // Links from other services can be longer than the card.
                 .lineLimit(1).truncationMode(.middle).help(link)
-                if event.joinURL != nil { copyButton }
+                if event.meetingURL != nil { copyButton }
             }
             // Disabled rather than removed, or the link could change lines while deleting.
             .disabled(isDeleting)
@@ -327,20 +325,6 @@ struct MeetingDetails: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var cancelledRow: some View {
-        HStack {
-            Text("Cancelled").foregroundStyle(.ink)
-            Spacer()
-            if let calendarURL = event.calendarURL {
-                Button("Google Calendar", systemImage: "arrow.up.right") { openURL(calendarURL) }
-                    .buttonStyle(.tinted)
-                    .accessibilityLabel("Open in Google Calendar")
-            }
-        }
-        .font(.body.weight(.medium))
-        .frame(height: 28)
     }
 }
 

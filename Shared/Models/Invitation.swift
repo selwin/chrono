@@ -42,7 +42,7 @@ extension CalendarEvent {
 
     /// Your answer, for as long as you can give or change it.
     func changeableResponse(at now: Date, in timeZone: TimeZone, pending: Guest.Response? = nil) -> Guest.Response? {
-        guard !isOrganizer, state != .cancelled, let end = endDate(in: timeZone), end > now else { return nil }
+        guard !isOrganizer, let end = endDate(in: timeZone), end > now else { return nil }
         return pending ?? ownResponse
     }
 

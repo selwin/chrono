@@ -33,7 +33,7 @@ struct EventList {
     }
 
     struct DaySection: Identifiable {
-        /// The start of the day, or nil for cancelled meetings that Google returned without a time.
+        /// The start of the day, or nil for events without a time.
         let id: Date?
         let heading: String
         let rows: [Row]
@@ -45,7 +45,7 @@ struct EventList {
     let currentDays: [DaySection]
     /// In the order they are shown.
     let rows: [Row]
-    /// The soonest meeting that hasn't ended, unless it is cancelled, declined or being deleted. Never an all-day one,
+    /// The soonest meeting that hasn't ended, unless it is declined or being deleted. Never an all-day one,
     /// or another kind of event, because those can run for days and would hide the next meeting to join.
     /// The same for every filter.
     let upNext: CalendarEvent?
@@ -59,7 +59,10 @@ struct EventList {
         _ events: [CalendarEvent], filter: EventFilter = .all, deletingKeys: Set<String> = [],
         pendingReplies: [String: PendingReply] = [:], now: Date, timeZone: TimeZone
     ) {
-        let listed = events.filter { CalendarEvent.isListed(endingAt: $0.endDate(in: timeZone), at: now) }
+        let listed = events.filter {
+            // Older versions kept cancelled events, until the next sync.
+            $0.state != .cancelled && CalendarEvent.isListed(endingAt: $0.endDate(in: timeZone), at: now)
+        }
         let today = Calendar.gregorian(in: timeZone).startOfDay(for: now)
         let days = Self.days(of: listed, today: today, now: now, timeZone: timeZone)
         func sections(for filter: EventFilter) -> [DaySection] {
@@ -90,7 +93,7 @@ struct EventList {
             guard event.kind ?? .meeting == .meeting, !event.isAllDay, event.start != nil, let end = event.end else {
                 return false
             }
-            return end > now && event.state != .cancelled && !deletingKeys.contains(event.key)
+            return end > now && !deletingKeys.contains(event.key)
                 && !event.isDeclined(pending: event.pendingResponse(in: pendingReplies))
         }
     }
@@ -100,7 +103,7 @@ struct EventList {
         of events: [CalendarEvent], today: Date, now: Date, timeZone: TimeZone
     ) -> [(day: Date?, events: [CalendarEvent])] {
         let calendar = Calendar.gregorian(in: timeZone)
-        // Cancelled meetings that Google returned without a time have no day.
+        // Events without a time have no day.
         let eventsByDay = Dictionary(grouping: events) { event -> Date? in
             event.startDate(in: timeZone).map { start in
                 // One that is still running is shown today, not above it on the day it began.
@@ -119,8 +122,8 @@ struct EventList {
         var groups: [[CalendarEvent]] = []
         var indexes: [[String]: Int] = [:]
         for event in allDayEvents {
-            // A cancelled copy could hide one that is still on. Events from older versions have no days to compare.
-            guard event.state != .cancelled, let firstDay = event.firstDay, let lastDay = event.lastDay else {
+            // Events from older versions have no days to compare.
+            guard let firstDay = event.firstDay, let lastDay = event.lastDay else {
                 groups.append([event])
                 continue
             }

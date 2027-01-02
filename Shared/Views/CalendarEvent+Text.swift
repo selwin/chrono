@@ -2,8 +2,6 @@ import Foundation
 
 /// How the meetings screen shows an event.
 extension CalendarEvent {
-    var isCancelled: Bool { state == .cancelled }
-
     /// When it starts, for its row: "All day" or a time such as "09:00".
     func startText(in timeZone: TimeZone) -> String? {
         isAllDay ? "All day" : start?.timeText(in: timeZone)
@@ -63,14 +61,10 @@ extension CalendarEvent {
         return [you] + guests
     }
 
-    /// The link to join or copy. Nil disables both.
-    var joinURL: URL? { isCancelled ? nil : meetingURL }
-
-    var isCreatingLink: Bool { !isCancelled && meetingState == .pending }
+    var isCreatingLink: Bool { meetingState == .pending }
 
     /// The link, or the progress of the Meet link chrono asked for. Nil if there is nothing to show.
     var linkText: String? {
-        if isCancelled { return nil }
         if let meetingURL { return "\(meetingURL.host() ?? "")\(meetingURL.path())" }
         return switch meetingState {
         case .pending: "Creating link…"
