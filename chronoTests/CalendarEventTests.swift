@@ -39,7 +39,6 @@ struct CalendarEventTests {
         #expect(CalendarEvent.isListed(endingAt: end, at: end.addingTimeInterval(day - 1)))
         #expect(!CalendarEvent.isListed(endingAt: end, at: end.addingTimeInterval(day + 1)))
 
-        // Google can leave the times out of a cancelled event.
         #expect(CalendarEvent.isListed(endingAt: nil, at: end))
     }
 
@@ -78,7 +77,9 @@ struct CalendarEventTests {
         let crit = try #require(events.first { $0.title == "Design crit" })
         #expect(crit.attachments.map(\.title) == ["Brand guide"])
         #expect(events.map(\.isRecurringOccurrence) == [false, false, false, false, false, true, false])
-        #expect(try context.fetch(FetchDescriptor<Account>()).count == 2)
+        let accounts = try context.fetch(FetchDescriptor<Account>())
+        #expect(accounts.count == 2)
+        #expect(accounts.allSatisfy { $0.syncToken == nil && $0.lastFullSyncAt == nil })
         #expect(try context.fetch(FetchDescriptor<Contact>()).map(\.email) == ["budi@example.com"])
         #expect(try context.fetch(FetchDescriptor<PastInvite>()).map(\.guestEmails) == [["budi@example.com"]])
     }

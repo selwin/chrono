@@ -249,14 +249,14 @@ struct MeetingsScreen: View {
         withAnimation(.smooth(duration: 0.3)) { expandedCard = nil }
     }
 
-    /// Nil once a sync removes or cancels the meeting, which closes the alert.
+    /// Nil once a sync removes the meeting, which closes the alert.
     private var deleting: CalendarEvent? {
         // Reading a removed meeting crashes, so check that first.
         guard let event = confirmingDelete, event.modelContext != nil, event.canDelete else { return nil }
         return event
     }
 
-    /// The meeting to try again. Nil once it is removed or cancelled.
+    /// The meeting to try again. Nil once it is removed.
     private var failedEvent: CalendarEvent? { events.first { $0.key == failedDelete?.key && $0.canDelete } }
 
     /// Anchored to the right, so the sun and pier stay visible at every size.
@@ -270,7 +270,7 @@ struct MeetingsScreen: View {
     }
 
     private func copy(_ event: CalendarEvent, from place: CopiedLink.Place) {
-        guard let url = event.joinURL else { return }
+        guard let url = event.meetingURL else { return }
         Clipboard.copy(url)
         copied = CopiedLink(key: event.key, place: place)
         copyCount += 1

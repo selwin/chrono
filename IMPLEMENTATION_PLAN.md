@@ -14,7 +14,7 @@ What is left to build. `README.md` explains how chrono works now and why, and Gi
 ## Stage 20: All-day events
 **Goal**: An all-day event stays on its own day when the Mac's time zone changes, and is listed once when it is in several calendars.
 **Success Criteria**: After a time zone change, birthdays and trips keep their days in the list and in the details. A birthday in two accounts is one row that says "2 calendars".
-**Tests**: The right day far ahead of UTC and far behind it, the end date not included, all-day events still first in their day, and a record from the previous version still opens and shows its old dates. Grouping: the same title in different cases, a different title, first day or last day, two in one calendar, and a cancelled one.
+**Tests**: The right day far ahead of UTC and far behind it, the end date not included, all-day events still first in their day, and a record from the previous version still opens and shows its old dates. Grouping: the same title in different cases, a different title, first day or last day, and two in one calendar.
 **Status**: In Progress (built, and waits for its smoke tests)
 
 | Step | Build | Smoke test |
@@ -64,6 +64,16 @@ What is left to build. `README.md` explains how chrono works now and why, and Gi
 - **Holidays have their own model** because `CalendarEvent` is built around an account: its key, sync and removal all depend on one. Most of its fields, such as guests, replies and links, mean nothing for a holiday.
 - **Needs Stage 20**, for its plain days.
 - **A holiday in several countries** is one row, such as "2 countries" for Christmas Day. Countries that name a holiday differently get a row each.
+
+## Stage 23: Incremental sync
+**Goal**: Events lists a year, and the sync every minute loads only what changed.
+**Success Criteria**: A change in Google Calendar shows within a minute, and events that didn't change stay. The list scrolls smoothly with a year of events.
+**Tests**: A token is used after a full sync, an event that Google leaves out stays, cancelled and moved events, a refused token, a full sync after a day, and a sync without changes that saves nothing.
+**Status**: In Progress (built, and waits for its smoke test. `README.md` has the reasons)
+
+| Step | Build | Smoke test |
+|---|---|---|
+| 23.1 Sync | `CalendarSyncService` loads everything once a day and only the changes in between, with Google's sync token. The list draws only the rows near the visible ones | Scroll to next December. Rename, move and delete an event in Google Calendar, then one and all events of a series without an end: each change shows within a minute, and deleted events leave the list. Reopen chrono the next day: nothing is missing. |
 
 ## Stage 17: Show all notes and guests
 **Goal**: Finish the card that shows all notes or guests.

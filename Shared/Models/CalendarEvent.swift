@@ -12,8 +12,7 @@ final class CalendarEvent {
     var title: String
     /// Nil means a meeting, saved by an older version and not synced since. Without the optional, reading one crashes.
     var kind: Kind?
-    /// Nil for an all-day event, and for a cancelled event that Google returned without times. To cover all-day events
-    /// too, use `startDate(in:)` and `endDate(in:)`.
+    /// Nil for an all-day event. To cover those too, use `startDate(in:)` and `endDate(in:)`.
     var start: Date?
     var end: Date?
     var isAllDay: Bool = false
@@ -95,6 +94,7 @@ extension CalendarEvent {
     enum State: String, Codable {
         case confirmed
         case tentative
+        /// Only on events saved by an older version, until the next sync removes them.
         case cancelled
     }
 
@@ -141,13 +141,15 @@ extension CalendarEvent {
     }
 
     /// Deleting someone else's meeting would only remove it from this calendar.
-    var canDelete: Bool { isOrganizer && state != .cancelled }
+    var canDelete: Bool { isOrganizer }
 
     /// Google's ID, the last part of `key`.
     var externalID: String { String(key[(key.lastIndex(of: ":").map(key.index(after:)) ?? key.startIndex)...]) }
 
-    /// How far ahead meetings made outside chrono are loaded.
-    static func syncWindowEnd(at now: Date = .now) -> Date { now.addingTimeInterval(30 * 24 * 60 * 60) }
+    /// How far ahead events are loaded, except one-off meetings made in chrono. A year, so every birthday is included.
+    static func syncWindowEnd(at now: Date = .now) -> Date {
+        Calendar.gregorian(in: .gmt).date(byAdding: .year, value: 1, to: now) ?? now
+    }
 
     /// Meetings that ended before this are neither loaded nor listed.
     static func syncWindowStart(at now: Date = .now) -> Date { now.addingTimeInterval(-24 * 60 * 60) }

@@ -118,9 +118,9 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 
 ### Listing events
 
-- chrono asks Google every 60 seconds while its window is open, when you switch to it, and after creating a meeting.
-- It loads each account's primary calendar, from 24 hours ago to 30 days ahead. Meetings made in chrono are also loaded beyond that, or a sync would remove one just created for two months ahead.
-- It lists every event except your own that you declined. Only links that Google supplies can be joined.
+- chrono asks Google every 60 seconds while its window is open, when you switch to it, and after creating a meeting or answering for a whole series. See [Syncing events](#syncing-events).
+- It loads and lists each account's primary calendar, from 24 hours ago to a year ahead. One-off meetings made in chrono are also loaded beyond that, or a sync would remove one just created for two years ahead.
+- It lists every event except cancelled ones and your own that you declined. An event leaves the list as soon as a sync finds that it was cancelled or deleted. Only links that Google supplies can be joined.
 - **Each event is one of three kinds**:
 
   | `CalendarEvent.Kind` | What it covers |
@@ -133,7 +133,7 @@ Guests are listed below the Guests field, with their name if Apple Contacts has 
 - **The choice changes only the list.** The open event stays open even if the list no longer shows it, and Up next stays the same. Creating a meeting doesn't change the choice, so Other Events and Birthdays don't show the new one.
 - **Up next is always a meeting with a time.** Other kinds and all-day events can run for days, and would hide the next meeting to join.
 - **An all-day event** comes before the day's other events. One that lasts several days is listed once, under its first day and then under Today until it ends. After a sync, it keeps its day when the Mac's time zone changes. Until then, one saved by an older version can show on the wrong day.
-- **The same all-day event in several accounts** is one row that says "2 calendars", and the details name the accounts. Events are the same if they have the same title, ignoring upper and lower case, and the same first and last day, because Google gives the copies of a birthday no ID in common. Cancelled events keep their own row, so they can't hide one that is still on.
+- **The same all-day event in several accounts** is one row that says "2 calendars", and the details name the accounts. Events are the same if they have the same title, ignoring upper and lower case, and the same first and last day, because Google gives the copies of a birthday no ID in common.
 - **Replying and deleting work on the copy that is open.** Clicking the row opens one you can delete, or else the first. Every copy stays saved, so removing an account doesn't lose the other's.
 - An invitation you haven't answered is marked **Reply** until it ends, if Google identifies you as one of its guests. It doesn't when only a group was invited. One you declined stays listed as **Declined**, but is never Up next.
 - An account that fails to load keeps its saved meetings, and the problem shows below the list.
@@ -197,7 +197,7 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 | `GoogleAuth`, `BrowserSignIn` | Connect, check and reconnect accounts, and supply access tokens |
 | `AccountService`, `AccountKeychain` | Keep saved accounts in step with their tokens |
 | `CalendarAPI`, `ProviderEvent` | Google Calendar's requests, and its events as Google sends them |
-| `CalendarSyncService` | Saves what Google returns, removes what is gone, and sends replies to invitations |
+| `CalendarSyncService` | Saves what Google returns, removes what is gone, and sends replies to invitations. See [Syncing events](#syncing-events) |
 | `Country` | A country or region that Google has public holidays for, and the list of all of them |
 | `PublicHolidayAPI`, `ProviderHoliday` | What every source of public holidays does, and the holidays it returns |
 | `GoogleHolidayAPI`, `VacanzaHolidayAPI` | Download and read the public holidays of Google, and of [vacanza/holidays](https://github.com/vacanza/holidays) |
@@ -239,6 +239,20 @@ One SwiftUI app for macOS 27, in Swift 6, with saved data in SwiftData. AppAuth,
 - **App Sandbox is off.** Turning it on needs incoming and outgoing connections, and access to Contacts.
 - **Debug builds have a Debug menu** with sample meetings and a lost reply from Google, to see rare states without emailing anyone.
 
+### Syncing events
+
+- **A full sync** loads the events in the sync window, which is from 24 hours ago to a year ahead, and the one-off meetings made in chrono after it. It removes the saved events that Google leaves out. It runs on an account's first sync, at the first check a day after the last one, and when Google no longer accepts the sync token (error 410).
+- **Every other sync** loads only what changed, with the sync token from the previous one. An event that Google leaves out is unchanged, so it stays.
+- **chrono checks the window again for changes**, because the token doesn't keep it. All-day events are checked in the calendar's time zone, as Google does, not the Mac's. In a test on 2 January 2027, making an event weekly without an end brought 730 occurrences, up to 2040. A changed event outside the window is removed, or not saved.
+- **An event that starts to repeat is removed**, because each occurrence gets a new ID, and Google doesn't say the old one is gone.
+- **When a whole series moves**, each occurrence gets a new ID, and Google sends the old ones as cancelled. It does the same with the later ones when a series ends early. Showing cancelled events would leave about 50 such rows after moving a weekly meeting. `chronoTests/Fixtures/Sync` has a real reply, shortened and with personal details replaced.
+- **The year moves on once a day**, with the full sync. Until then, an event that is now less than a year away can be missing.
+- **The token comes only from the request for the year**, because Google allows no `privateExtendedProperty` with one.
+- **Lists ask for only the fields that `ProviderEvent` reads**, because a change to a series can bring hundreds of events. Google allows no end date with a token.
+- **The token is saved together with the events**, so quitting halfway repeats changes instead of losing them.
+- **Only what differs is saved**, because the screens reload after every save, and saving thousands of events again takes seconds. A sync for which Google sends no events is saved at most every 10 minutes. Until then, the older token works just as well, and "Last loaded" can be that much too early.
+- **The list draws only the rows near the visible ones.** With 3,000 events, drawing all of them took 4 seconds.
+
 ### Sending replies
 
 - **The request** changes only your own entry: a `PATCH` with `attendeesOmitted` and one attendee, you. The event is read first, because Google deletes your comment unless it is sent back. The `calendar.events.owned` permission is enough for this.
@@ -267,4 +281,4 @@ Before merging, open a database saved by the previous version and read every rec
 - A new field must be optional or have a default value. For an enum, use an optional: on macOS 27.3, reading a new non-optional one from an old record crashed even with a default.
 - A new `#Index` is added to an existing database only when a field, or its `hashModifier`, changes too.
 - SwiftData doesn't allow a field named `description`.
-- A sync replaces every field of a `CalendarEvent`. If one ever holds something that doesn't come from Google, update the record instead.
+- A sync changes only the fields set in `ProviderEvent.update`, so a new field that comes from Google must be added there.

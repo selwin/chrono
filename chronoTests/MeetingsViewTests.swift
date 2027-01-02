@@ -55,29 +55,25 @@ struct MeetingsViewTests {
         #expect(isDismissed)
     }
 
-    /// A sync can cancel a meeting while an alert about deleting it is open.
-    @Test func deleteAlertsCloseOnceTheirMeetingIsCancelled() async throws {
+    /// A sync can remove a meeting while chrono asks whether to delete it.
+    @Test func theDeleteAlertClosesOnceItsMeetingIsRemoved() async throws {
         let container = try SampleMeetings.makeContainer()
-        let event = try #require(try container.mainContext.fetch(CalendarEvent.bySoonest).first)
-        var isDismissed = false
-        let confirming = show(
-            NSHostingView(
-                rootView: MeetingsScreen(events: [event], accounts: [], now: .now, confirmingDelete: event)))
-        let retrying = show(
-            NSHostingView(
-                rootView: MeetingsScreen(
-                    events: [event], accounts: [], now: .now,
-                    failedDelete: .init(key: event.key, title: event.title, reason: "Not allowed."),
-                    actions: .init(dismissFailedDelete: { isDismissed = true }))))
-        defer { for window in [confirming, retrying] { window.close() } }
+        let context = container.mainContext
+        let event = try #require(try context.fetch(CalendarEvent.bySoonest).first)
+        func screen(_ events: [CalendarEvent]) -> MeetingsScreen {
+            MeetingsScreen(events: events, accounts: [], now: .now, confirmingDelete: event)
+        }
+        let content = NSHostingView(rootView: screen([event]))
+        let window = show(content)
+        defer { window.close() }
         try await Task.sleep(for: .milliseconds(500))
-        #expect(alertButtons(in: confirming) == ["Cancel", "Delete"])
-        #expect(alertButtons(in: retrying) == ["Cancel", "Try again"])
+        #expect(alertButtons(in: window) == ["Cancel", "Delete"])
 
-        event.state = .cancelled
+        context.delete(event)
+        try context.save()
+        content.rootView = screen([])
         try await Task.sleep(for: .milliseconds(500))
-        #expect(alertButtons(in: confirming).isEmpty)
-        #expect(isDismissed)
+        #expect(alertButtons(in: window).isEmpty)
     }
 
     private func show(_ content: NSView) -> NSWindow {

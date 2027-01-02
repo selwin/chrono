@@ -45,42 +45,60 @@ struct CalendarAPI: Sendable {
         }
     }
 
-    /// Every event from `start` to `end`, and the ones chrono created after that. Includes cancelled ones.
-    func listEvents(from start: Date, to end: Date, accessToken: String) async throws -> [ProviderEvent] {
+    /// The events in `window`, and the one-off meetings chrono created after it. Can include cancelled ones.
+    func listEvents(in window: Range<Date>, accessToken: String) async throws -> SyncReply {
         // Google compares `timeMin` with an event's end and `timeMax` with its start,
-        // so an event that is running at `end` is in both answers.
+        // so an event that is running at the end of the window is in both answers.
         let later = try await listPages(
             [
                 URLQueryItem(name: "privateExtendedProperty", value: "createdBy=\(Self.createdBy)"),
-                URLQueryItem(name: "showDeleted", value: "true"),
-                URLQueryItem(name: "timeMin", value: end.ISO8601Format()),
+                URLQueryItem(name: "timeMin", value: window.upperBound.ISO8601Format()),
             ], accessToken: accessToken)
         let current = try await listPages(
-            [
-                URLQueryItem(name: "singleEvents", value: "true"),
-                URLQueryItem(name: "showDeleted", value: "true"),
-                URLQueryItem(name: "timeMin", value: start.ISO8601Format()),
-                URLQueryItem(name: "timeMax", value: end.ISO8601Format()),
+            Self.syncQuery + [
+                URLQueryItem(name: "timeMin", value: window.lowerBound.ISO8601Format()),
+                URLQueryItem(name: "timeMax", value: window.upperBound.ISO8601Format()),
             ], accessToken: accessToken)
-        let currentIDs = Set(current.map(\.id))
+        let currentIDs = Set(current.events.map(\.id))
         // Without `singleEvents`, Google returns a repeating event with its first date, which can be long past,
         // and only the occurrences someone changed. All occurrences in the window are in `current`.
-        return later.filter { !$0.isPartOfSeries && !currentIDs.contains($0.id) } + current
+        let onlyLater = later.events.filter { !$0.isPartOfSeries && !currentIDs.contains($0.id) }
+        // Not the other request's token, because Google allows no `privateExtendedProperty` with one.
+        return SyncReply(
+            events: onlyLater + current.events, syncToken: current.syncToken, timeZone: current.timeZone)
     }
 
-    private func listPages(_ query: [URLQueryItem], accessToken: String) async throws -> [ProviderEvent] {
-        let url = Self.eventsURL.appending(queryItems: query)
+    /// Only the events that changed since Google gave `syncToken`. They can be outside its window.
+    func listChanges(since syncToken: String, accessToken: String) async throws -> SyncReply {
+        try await listPages(
+            Self.syncQuery + [URLQueryItem(name: "syncToken", value: syncToken)], accessToken: accessToken)
+    }
+
+    /// The options that a full sync's window request shares with the requests for changes, as Google asks. Only the
+    /// dates differ, because Google doesn't accept them with a token.
+    private static let syncQuery = [
+        URLQueryItem(name: "singleEvents", value: "true"),
+        // Google requires it with a token, to say which events are gone.
+        URLQueryItem(name: "showDeleted", value: "true"),
+        // The most Google allows, because a year of events would otherwise take many requests.
+        URLQueryItem(name: "maxResults", value: "2500"),
+    ]
+
+    private func listPages(_ query: [URLQueryItem], accessToken: String) async throws -> SyncReply {
+        let fields = "nextPageToken,nextSyncToken,timeZone,items(\(ProviderEvent.listResponseFields))"
+        let url = Self.eventsURL.appending(queryItems: query + [URLQueryItem(name: "fields", value: fields)])
         var events: [ProviderEvent] = []
-        var pageToken: String?
+        var page: EventPage
+        var pageItems: [URLQueryItem] = []
         repeat {
-            let pageItems = pageToken.map { [URLQueryItem(name: "pageToken", value: $0)] } ?? []
-            let page: EventPage = try await send(
-                URLRequest(url: url.appending(queryItems: pageItems)), accessToken: accessToken)
+            page = try await send(URLRequest(url: url.appending(queryItems: pageItems)), accessToken: accessToken)
             // Google can send an empty page before the last one.
             events += page.items ?? []
-            pageToken = page.nextPageToken
-        } while pageToken != nil
-        return events
+            pageItems = [URLQueryItem(name: "pageToken", value: page.nextPageToken)]
+        } while page.nextPageToken != nil
+        return SyncReply(
+            events: events, syncToken: page.nextSyncToken,
+            timeZone: page.timeZone.flatMap(TimeZone.init(identifier:)) ?? .current)
     }
 
     /// Emails the guests a cancellation. Succeeds if the event is already gone.
@@ -140,6 +158,15 @@ struct CalendarAPI: Sendable {
 }
 
 extension CalendarAPI {
+    /// Every page together.
+    struct SyncReply {
+        let events: [ProviderEvent]
+        /// For `listChanges`.
+        let syncToken: String?
+        /// The calendar's, which can differ from the Mac's.
+        let timeZone: TimeZone
+    }
+
     enum CreateResult {
         case created(ProviderEvent)
         /// Google refused it. Nil if the request never reached Google.
@@ -171,6 +198,9 @@ extension CalendarAPI {
     private struct EventPage: Decodable {
         let items: [ProviderEvent]?
         let nextPageToken: String?
+        /// Only on the last page.
+        let nextSyncToken: String?
+        let timeZone: String?
     }
 
     /// What `createEvent` sends for this draft. Nil while the draft has no day or time.

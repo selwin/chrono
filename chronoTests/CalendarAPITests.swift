@@ -4,6 +4,7 @@ import Testing
 extension GoogleTests {
     struct CalendarAPITests {
         private let api = CalendarAPI(session: CalendarEndpoint.session())
+        private let fields = "nextPageToken,nextSyncToken,timeZone,items(\(ProviderEvent.listResponseFields))"
 
         private func payload(zone: String, day: DateComponents, hour: Int) throws -> CalendarAPI.EventPayload {
             var draft = EventDraft()
@@ -91,28 +92,22 @@ extension GoogleTests {
 
         private func listEvents() async throws -> [ProviderEvent] {
             let start = Date(timeIntervalSince1970: 1_798_675_200)
-            return try await api.listEvents(from: start, to: start.addingTimeInterval(86400), accessToken: "token")
-        }
-
-        private func queries() -> [[String: String]] {
-            CalendarEndpoint.requests.map { request in
-                let items = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
-                return Dictionary(uniqueKeysWithValues: items.map { ($0.name, $0.value ?? "") })
-            }
+            return try await api.listEvents(in: start..<start.addingTimeInterval(86400), accessToken: "token")
+                .events
         }
 
         @Test func listAsksForEverythingInTheWindowAndOnlyItsOwnEventsAfterIt() async throws {
             CalendarEndpoint.install(.page(.event(id: "later")), .page(.event(id: "current")))
             #expect(try await listEvents().map(\.id) == ["later", "current"])
             #expect(
-                queries() == [
+                CalendarEndpoint.queries == [
                     [
-                        "privateExtendedProperty": "createdBy=meeting-invite-app", "showDeleted": "true",
-                        "timeMin": "2027-01-01T00:00:00Z",
+                        "privateExtendedProperty": "createdBy=meeting-invite-app",
+                        "timeMin": "2027-01-01T00:00:00Z", "fields": fields,
                     ],
                     [
                         "singleEvents": "true", "showDeleted": "true", "timeMin": "2026-12-31T00:00:00Z",
-                        "timeMax": "2027-01-01T00:00:00Z",
+                        "timeMax": "2027-01-01T00:00:00Z", "maxResults": "2500", "fields": fields,
                     ],
                 ])
         }
@@ -123,8 +118,33 @@ extension GoogleTests {
             let events = try await listEvents()
             #expect(events.map(\.id) == ["a", "b"])
             #expect(events.map(\.isCancelled) == [false, true])
-            #expect(queries().map { $0["pageToken"] } == [nil, nil, "2", "3"])
-            #expect(queries().dropFirst().allSatisfy { $0["singleEvents"] == "true" })
+            #expect(CalendarEndpoint.queries.map { $0["pageToken"] } == [nil, nil, "2", "3"])
+            #expect(CalendarEndpoint.queries.dropFirst().allSatisfy { $0["singleEvents"] == "true" })
+        }
+
+        @Test func changesAreAskedForWithTheTokenOnEveryPage() async throws {
+            CalendarEndpoint.install(
+                .page(.event(id: "a"), next: "2"), .page(.event(id: "b"), syncToken: "new"))
+            let reply = try await api.listChanges(since: "old", accessToken: "token")
+            #expect(reply.events.map(\.id) == ["a", "b"])
+            #expect(reply.syncToken == "new")
+            let query = [
+                "singleEvents": "true", "showDeleted": "true", "maxResults": "2500", "syncToken": "old",
+                "fields": fields,
+            ]
+            #expect(CalendarEndpoint.queries == [query, query.merging(["pageToken": "2"]) { $1 }])
+        }
+
+        /// Recorded from Google, and shortened: a weekly series moved from 10:00 to 11:00.
+        @Test func movingASeriesCancelsTheOldOccurrencesAndBringsNewOnes() async throws {
+            CalendarEndpoint.install(try .recorded("series-moved"))
+            let events = try await api.listChanges(since: "old", accessToken: "token").events
+            #expect(
+                events.map(\.id) == [
+                    "chronosync1_20270103T040000Z", "chronosync1_20270103T030000Z", "chronosync1_20270117T030000Z",
+                ])
+            #expect(events.map(\.isCancelled) == [false, true, true])
+            #expect(events.map(\.recurringEventId) == ["chronosync1", nil, nil])
         }
 
         /// Google returns an event that is running at the end of the window both times.

@@ -66,6 +66,153 @@ extension GoogleTests {
             #expect(account.eventsLoadedAt != nil)
         }
 
+        // MARK: Only the changes
+
+        /// 31 December 2026, 07:00 UTC, when `event` replies start by default.
+        private static let now = Date(timeIntervalSince1970: 1_798_700_400)
+        private static let day: TimeInterval = 24 * 60 * 60
+
+        /// As after a full sync that was `age` seconds ago.
+        private func setToken(_ token: String, age: TimeInterval = 60) throws {
+            account.syncToken = token
+            account.lastFullSyncAt = Self.now - age
+            account.eventsLoadedAt = Self.now
+            try context.save()
+        }
+
+        private func tokensSent() -> [String?] { CalendarEndpoint.queries.map { $0["syncToken"] } }
+
+        @Test func afterAFullSyncOnlyChangesAreLoaded() async throws {
+            CalendarEndpoint.install(
+                .page(syncToken: "not this one"),
+                .page(
+                    .event(id: "a", title: "Same"), .event(id: "b", title: "Old"),
+                    .event(id: "c", title: "Cancelled later"), syncToken: "1"),
+                .page(
+                    .event(id: "b", title: "Renamed"), .cancelled(id: "c"), .event(id: "d", title: "New"),
+                    syncToken: "2"),
+                .page(syncToken: "3"))
+            let service = makeService()
+            for _ in 1...3 { await service.syncAccounts(at: Self.now) }
+
+            #expect(tokensSent() == [nil, nil, "1", "2"])
+            // Google left out the first one because it is the same.
+            #expect(try titles() == ["New", "Renamed", "Same"])
+        }
+
+        /// The window is from 24 hours ago to a year ahead, and events last 30 minutes.
+        @Test func changesOutsideTheWindowAreRemovedOrNotSaved() async throws {
+            for id in ["ended", "at cutoff", "declined"] { try addEvent(id) }
+            try setToken("1")
+            let firstKept = Self.now - Self.day - 30 * 60 + 1
+            let cutoff = try Date("2027-12-31T07:00:00Z", strategy: .iso8601)
+            func theirs(_ title: String, _ start: Date) -> CalendarEndpoint.Reply {
+                .event(id: title, title: title, isCreatedByChrono: false, start: start)
+            }
+            CalendarEndpoint.install(
+                .page(
+                    theirs("ended", firstKept - 1), theirs("just running", firstKept),
+                    theirs("before cutoff", cutoff - 1), theirs("at cutoff", cutoff),
+                    theirs("new at cutoff", cutoff), .event(id: "declined", response: "declined"),
+                    // A one-off meeting made in chrono can be any time ahead.
+                    .event(id: "ours", title: "ours", start: cutoff), syncToken: "2"))
+            await makeService().syncAccounts(at: Self.now)
+            #expect(try titles() == ["before cutoff", "just running", "ours"])
+        }
+
+        /// At the cutoff, the day has begun in the first calendar but not in the second. No Mac is in both time zones.
+        @Test(arguments: [("Pacific/Kiritimati", true), ("Etc/GMT+12", false)])
+        func anAllDayEventStartsInTheTimeZoneOfItsCalendar(timeZone: String, isSaved: Bool) async throws {
+            try setToken("1")
+            let event = #"{"id": "a", "start": {"date": "2027-12-31"}, "end": {"date": "2028-01-01"}}"#
+            CalendarEndpoint.install(.page(.json(200, event), syncToken: "2", timeZone: timeZone))
+            await makeService().syncAccounts(at: Self.now)
+            #expect(try titles().isEmpty != isSaved)
+        }
+
+        /// Google then sends only the occurrences, each with a new ID.
+        @Test func anEventThatStartsToRepeatIsReplacedByItsOccurrences() async throws {
+            try addEvent("weekly")
+            try setToken("1")
+            let time = #"{"dateTime": "2026-12-31T07:00:00Z"}"#
+            let occurrence = #"{"id": "weekly_1", "recurringEventId": "weekly", "summary": "First", "start": \#(time)}"#
+            CalendarEndpoint.install(.page(.json(200, occurrence), syncToken: "2"))
+            await makeService().syncAccounts(at: Self.now)
+            #expect(try titles() == ["First"])
+        }
+
+        /// Google can name the former series on its cancelled occurrences. The event that stays has the series' ID.
+        @Test(arguments: [false, true])
+        func aSeriesThatBecomesOneEventKeepsIt(cancelledFirst: Bool) async throws {
+            try addEvent("weekly_1")
+            try setToken("1")
+            let event = CalendarEndpoint.Reply.event(id: "weekly", title: "Once")
+            let cancelled = CalendarEndpoint.Reply.json(
+                200, #"{"id": "weekly_1", "status": "cancelled", "recurringEventId": "weekly"}"#)
+            CalendarEndpoint.install(
+                cancelledFirst ? .page(cancelled, event, syncToken: "2") : .page(event, cancelled, syncToken: "2"))
+            await makeService().syncAccounts(at: Self.now)
+            #expect(try titles() == ["Once"])
+        }
+
+        /// Recorded from Google, and shortened: a weekly series moved from 10:00 to 11:00.
+        @Test func movingASeriesLeavesOnlyItsNewOccurrences() async throws {
+            for id in ["chronosync1_20270103T030000Z", "chronosync1_20270117T030000Z"] { try addEvent(id) }
+            try setToken("1")
+            CalendarEndpoint.install(try .recorded("series-moved"))
+            await makeService().syncAccounts(at: Self.now)
+            let events = try context.fetch(FetchDescriptor<CalendarEvent>())
+            #expect(events.map(\.externalID) == ["chronosync1_20270103T040000Z"])
+        }
+
+        @Test func aMeetingDeletedWhileChangesLoadStaysDeleted() async throws {
+            let deleted = try addEvent("event1")
+            try setToken("1")
+            let held = HeldReply()
+            CalendarEndpoint.install(.held(held, .page(.event(), syncToken: "2")))
+            let sync = Task { await makeService().syncAccounts(at: Self.now) }
+            try await held.waitForRequest()
+            context.delete(deleted)
+            try context.save()
+            held.release()
+            await sync.value
+            #expect(try titles().isEmpty)
+        }
+
+        @Test func aRefusedTokenLeadsToAFullSync() async throws {
+            try addEvent("gone")
+            try setToken("1")
+            CalendarEndpoint.install(.error(410), .page(), .page(.event(title: "Kept"), syncToken: "2"))
+            await makeService().syncAccounts(at: Self.now)
+            #expect(tokensSent() == ["1", nil, nil])
+            #expect(try titles() == ["Kept"])
+            #expect(account.syncToken == "2")
+            #expect(account.lastFullSyncAt == Self.now)
+        }
+
+        @Test func aFullSyncIsDueAfterExactlyADay() async throws {
+            try setToken("1", age: Self.day - 1)
+            CalendarEndpoint.install(.page(syncToken: "1"), .page(), .page(syncToken: "2"))
+            let service = makeService()
+            await service.syncAccounts(at: Self.now)
+            #expect(tokensSent() == ["1"])
+            await service.syncAccounts(at: Self.now + 1)
+            #expect(tokensSent() == ["1", nil, nil])
+        }
+
+        /// The views reload after every save.
+        @Test func aSyncWithoutChangesIsSavedEveryTenMinutes() async throws {
+            try setToken("1")
+            CalendarEndpoint.install(.page(syncToken: "2"), .page(syncToken: "3"))
+            let service = makeService()
+            await service.syncAccounts(at: Self.now + 599)
+            #expect(account.syncToken == "1" && account.eventsLoadedAt == Self.now)
+            await service.syncAccounts(at: Self.now + 600)
+            #expect(account.syncToken == "3" && account.eventsLoadedAt == Self.now + 600)
+        }
+
+        // MARK: Overlapping syncs
+
         /// Otherwise the first sync's older answer could arrive last and win.
         @Test func syncingDuringASyncWaitsForItInsteadOfAskingAgain() async throws {
             let held = HeldReply()
@@ -124,14 +271,11 @@ extension GoogleTests {
             #expect(try titles() == ["Third"])
         }
 
-        @Test func onlySavedMeetingsBecomeCancelled() async throws {
-            let event = try addEvent("saved")
+        @Test func cancelledEventsAreRemovedOrNotSaved() async throws {
+            try addEvent("saved")
             CalendarEndpoint.install(.page(), .page(.cancelled(id: "saved"), .cancelled(id: "unsaved")))
             await makeService().syncAccounts()
-            // Google sent only the ID, so the rest stays as it was.
-            #expect(try titles() == ["Saved saved"])
-            #expect(event.state == .cancelled)
-            #expect(event.start != nil && event.end != nil)
+            #expect(try titles().isEmpty)
         }
 
         @Test func everyEventIsSavedExceptYourOwnThatYouDeclined() async throws {

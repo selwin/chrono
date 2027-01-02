@@ -47,10 +47,6 @@ struct InvitationTests {
         let kiritimati = TimeZone(secondsFromGMT: 14 * 60 * 60)!
         #expect(!allDay.needsReply(at: now.addingTimeInterval(9 * 60 * 60), in: kiritimati))
 
-        let cancelled = invitation(.needsAction)
-        cancelled.state = .cancelled
-        #expect(!cancelled.needsReply(at: now, in: .gmt))
-
         // Such as when a group was invited, or the meeting was saved before chrono kept this.
         let unmarked = invitation(.needsAction)
         unmarked.selfAttendeeEmail = nil

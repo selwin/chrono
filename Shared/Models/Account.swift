@@ -17,8 +17,12 @@ final class Account {
     var errorCode: String?
     var errorDescription: String?
     @Relationship(deleteRule: .cascade, inverse: \CalendarEvent.account) var events: [CalendarEvent] = []
-    /// When `events` last loaded in full.
+    /// When `events` were last up to date. Can be a few minutes early, because a sync without changes is rarely saved.
     var eventsLoadedAt: Date?
+    /// When chrono last loaded all events in the sync window, not only the changes.
+    var lastFullSyncAt: Date?
+    /// Asks Google for only what changed since this was saved.
+    var syncToken: String?
     @Relationship(deleteRule: .cascade, inverse: \Contact.account) var contacts: [Contact] = []
     @Relationship(deleteRule: .cascade, inverse: \PastInvite.account) var pastInvites: [PastInvite] = []
 

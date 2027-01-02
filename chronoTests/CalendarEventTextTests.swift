@@ -75,15 +75,7 @@ struct CalendarEventTextTests {
     func showsTheLinkOrItsProgress(meetingState: CalendarEvent.MeetingState?, meetingURL: URL?, text: String?) {
         let event = event(meetingState: meetingState, meetingURL: meetingURL)
         #expect(event.linkText == text)
-        #expect(event.joinURL == meetingURL)
         #expect(event.isCreatingLink == (meetingState == .pending))
-    }
-
-    @Test func aCancelledMeetingHasNoLink() {
-        let ready = event(state: .cancelled, meetingState: .ready, meetingURL: Self.meetingURL)
-        #expect(ready.linkText == nil)
-        #expect(ready.joinURL == nil)
-        #expect(!event(state: .cancelled, meetingState: .pending).isCreatingLink)
     }
 
     @Test func deletingNamesUpToFiveGuests() {
