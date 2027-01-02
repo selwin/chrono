@@ -44,7 +44,7 @@ struct VacanzaHolidayAPI: PublicHolidayAPI {
             return day.name.split(separator: "; ").map { name in
                 // The file has no IDs.
                 ProviderHoliday(
-                    id: "\(day.date) \(name)", title: String(name), date: day.date, notes: "")
+                    id: "\(day.date) \(name)", title: String(name), day: day.date, notes: "")
             }
         }
     }

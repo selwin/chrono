@@ -12,7 +12,7 @@ final class PublicHoliday {
     private(set) var regionCode: String
     var title: String
     /// As in `PlainDay`. A longer holiday is saved once for each day.
-    var date: String
+    @Attribute(originalName: "date") var day: String
     /// What Google calls the description. Empty from other sources. Names the places if only part of the country has the holiday.
     var notes: String
     /// When the last successful download started. The same for every holiday in a region, because each download replaces
@@ -20,13 +20,13 @@ final class PublicHoliday {
     var downloadedAt: Date
 
     init(
-        regionCode: String, externalID: String, title: String, date: String, notes: String,
+        regionCode: String, externalID: String, title: String, day: String, notes: String,
         downloadedAt: Date
     ) {
         key = Self.key(regionCode, externalID)
         self.regionCode = regionCode
         self.title = title
-        self.date = date
+        self.day = day
         self.notes = notes
         self.downloadedAt = downloadedAt
     }

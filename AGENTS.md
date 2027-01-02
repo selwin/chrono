@@ -35,6 +35,6 @@ chrono uses lightweight MVVM: SwiftUI views, a few `@Observable` view models, an
 - **Pass dependencies through initializers.** Use `@Environment` only for what SwiftUI provides, such as `dismiss`. `MeetingLinkOpener`, `Clipboard` and `Image.contactsApp` are exceptions: views call them directly, so the views above don't have to pass them down.
 - **Use async/await**, not Combine.
 
-`GoogleAuth` is an exception: it is a service that also holds the accounts screen's state, which is shown in Settings. `CalendarSyncService` also keeps which accounts failed to sync, and the replies that are being sent or failed, which the meetings screen shows. `PublicHolidayService` keeps the chosen countries and the state of their downloads, for Settings and Holidays.
+`GoogleAuth` is an exception: it is a service that also holds the accounts screen's state, which is shown in Settings. `CalendarSyncService` also keeps which accounts failed to sync, and the replies that are being sent or failed, which the meetings screen shows. `PublicHolidayService` keeps the chosen countries, the source and the state of the downloads, for Settings and Holidays.
 
 `README.md` has the commands, how the app works and what the main types do. `IMPLEMENTATION_PLAN.md` has the work that remains.

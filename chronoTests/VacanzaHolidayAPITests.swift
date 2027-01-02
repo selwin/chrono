@@ -8,7 +8,7 @@ extension GoogleTests {
         private let newYear = CalendarEndpoint.Reply.json(200, #"[{"date": "2027-01-01", "name": "New Year's Day"}]"#)
 
         private func holiday(_ day: String, _ title: String) -> ProviderHoliday {
-            ProviderHoliday(id: "\(day) \(title)", title: title, date: day, notes: "")
+            ProviderHoliday(id: "\(day) \(title)", title: title, day: day, notes: "")
         }
 
         @Test func holidaysOnTheSameDayAreSeparate() async throws {

@@ -4,17 +4,17 @@ import Foundation
 extension HolidayList.Row {
     /// Such as "Fri 1".
     func dayText(locale: Locale = .current) -> String {
-        "\(Self.text(date, Self.style(locale).weekday(.abbreviated))) \(Self.number(date))"
+        "\(Self.text(day, Self.style(locale).weekday(.abbreviated))) \(Self.number(day))"
     }
 
     /// "Up next, today", "Up next, tomorrow" or "Up next, in 4 days".
     func upNextText(today: String) -> String {
-        let days = Self.date(date).days(after: Self.date(today), in: .gmt)
+        let days = Self.date(day).days(after: Self.date(today), in: .gmt)
         return days == 0 ? "Up next, today" : days == 1 ? "Up next, tomorrow" : "Up next, in \(days) days"
     }
 
     /// In the region's order, such as "Friday, 1 Jan".
-    func dateText(locale: Locale = .current) -> String { Self.date(date).dayText(in: .gmt, locale: locale) }
+    func dateText(locale: Locale = .current) -> String { Self.date(day).dayText(in: .gmt, locale: locale) }
 
     /// Nil if only one country is chosen, because every holiday is then in that one.
     func countryText(chosenCount: Int) -> String? {
@@ -31,7 +31,7 @@ extension HolidayList.Row {
     /// For VoiceOver, such as "Friday, 1 January, New Year's Day, Indonesia and Singapore".
     func spokenText(chosenCount: Int, locale: Locale = .current) -> String {
         let style = Self.style(locale).weekday(.wide).day().month(.wide)
-        return [Self.text(date, style), title, chosenCount < 2 ? nil : countryNames].compactMap(\.self).joined(
+        return [Self.text(day, style), title, chosenCount < 2 ? nil : countryNames].compactMap(\.self).joined(
             separator: ", ")
     }
 

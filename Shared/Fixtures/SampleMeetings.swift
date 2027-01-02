@@ -92,11 +92,11 @@
 
         /// About a year of holidays in Indonesia and Singapore, starting in four days.
         private static func holidays(from today: String) -> [PublicHoliday] {
-            func holiday(_ title: String, _ codes: [String], _ day: Int) -> [PublicHoliday] {
-                guard let date = PlainDay.adding(day, to: today) else { return [] }
+            func holiday(_ title: String, _ codes: [String], _ offset: Int) -> [PublicHoliday] {
+                guard let day = PlainDay.adding(offset, to: today) else { return [] }
                 return codes.map { code in
                     PublicHoliday(
-                        regionCode: code, externalID: "\(title) \(day)", title: title, date: date,
+                        regionCode: code, externalID: "\(title) \(offset)", title: title, day: day,
                         notes: "Public holiday", downloadedAt: .now)
                 }
             }

@@ -35,4 +35,20 @@ struct SettingsTests {
         #expect(browsers.availableApp(for: "com.example.missing") == nil)
         #expect(browsers.availableApp(for: nil) == nil)
     }
+
+    @Test func lastSyncIsTheOldestOfTheChosenCountries() throws {
+        let noon = try #require(PlainDay.startOfDay("2027-01-02", in: .gmt)).addingTimeInterval(12 * 60 * 60)
+        let holidays = [("SG", 0.0), ("ID", -1), ("JP", -2)].map { code, hours in
+            PublicHoliday(
+                regionCode: code, externalID: "1", title: "New Year", day: "2028-01-01", notes: "",
+                downloadedAt: noon.addingTimeInterval(hours * 60 * 60))
+        }
+        func text(_ codes: String...) -> String? {
+            holidays.lastSyncText(
+                for: codes.compactMap(Country.withCode), in: .gmt, locale: Locale(identifier: "en_GB"))
+        }
+        // Japan isn't chosen, so its older sync doesn't count.
+        #expect(text("SG", "ID") == "Synced 2 Jan, 11:00")
+        #expect(text("GB") == nil)
+    }
 }

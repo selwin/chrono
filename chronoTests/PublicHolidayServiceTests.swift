@@ -14,6 +14,8 @@ extension GoogleTests {
         init() throws {
             container = try ModelContainer(
                 for: PublicHoliday.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
+            // Most tests answer with Google's calendars.
+            UserDefaults(suiteName: defaultsName)!.set("google", forKey: PublicHolidayService.sourceKey)
         }
 
         isolated deinit { UserDefaults().removePersistentDomain(forName: defaultsName) }
@@ -21,7 +23,7 @@ extension GoogleTests {
         /// Starts without a chosen country, unless one was saved before or `region` has holidays.
         private func makeService(region: String? = nil) -> PublicHolidayService {
             PublicHolidayService(
-                container: container, api: GoogleHolidayAPI(session: CalendarEndpoint.session()),
+                container: container, session: CalendarEndpoint.session(),
                 defaults: UserDefaults(suiteName: defaultsName)!, regionCode: region, progressDelay: .zero)
         }
 
@@ -31,6 +33,12 @@ extension GoogleTests {
         {
             let day = PlainDay.text(for: .now.addingTimeInterval(30 * 24 * 60 * 60), in: .current)
             return calendar(titles.map { event(id: $0, $1, kind: kind, on: day) })
+        }
+
+        /// One holiday as vacanza lists it, also a month away.
+        private func vacanzaFile(_ title: String) -> CalendarEndpoint.Reply {
+            let day = PlainDay.text(for: .now.addingTimeInterval(30 * 24 * 60 * 60), in: .current)
+            return .json(200, #"[{"date": "\#(day)", "name": "\#(title)"}]"#)
         }
 
         private func calendar(_ events: [String]) -> CalendarEndpoint.Reply {
@@ -131,6 +139,45 @@ extension GoogleTests {
             #expect(try titles("JP") == ["New Year"])
         }
 
+        // MARK: Changing the source
+
+        @Test func vacanzaIsTheDefaultSource() {
+            UserDefaults(suiteName: defaultsName)!.removeObject(forKey: PublicHolidayService.sourceKey)
+            #expect(makeService().source == .vacanza)
+        }
+
+        @Test func changingTheSourceReplacesEveryHolidayAtOnce() async throws {
+            CalendarEndpoint.install(
+                calendar(["1": "New Year"]), calendar(["1": "New Year"]), vacanzaFile("Founding Day"),
+                .failure(.notConnectedToInternet))
+            let service = makeService()
+            #expect(service.source == .google)
+            await service.toggle(singapore)?.value
+            await service.toggle(japan)?.value
+
+            await service.changeSource(to: .vacanza)?.value
+            #expect(CalendarEndpoint.requests.suffix(2).allSatisfy { $0.url.host() == "vacanza.github.io" })
+            // Either country can be the one that fails, which then has no holidays left from Google.
+            #expect(try titles("SG").union(titles("JP")) == ["Founding Day"])
+            #expect(Array(service.downloadStates.values) == [.failed])
+
+            #expect(service.changeSource(to: .vacanza) == nil)
+            #expect(makeService().source == .vacanza)
+        }
+
+        @Test func aLateDownloadFromThePreviousSourceSavesNothing() async throws {
+            let held = HeldReply()
+            CalendarEndpoint.install(.held(held, calendar(["1": "New Year"])), vacanzaFile("Founding Day"))
+            let service = makeService()
+            let oldDownload = service.toggle(japan)
+            try await held.waitForRequest()
+            await service.changeSource(to: .vacanza)?.value
+            held.release()
+            await oldDownload?.value
+            #expect(try titles("JP") == ["Founding Day"])
+            #expect(service.downloadStates.isEmpty)
+        }
+
         // MARK: Downloading
 
         @Test func failedDownloadsCanBeTriedAgain() async throws {
@@ -157,6 +204,22 @@ extension GoogleTests {
             #expect(try titles("JP") == ["New Year"])
             // Three countries and one retry: Singapore wasn't downloaded again.
             #expect(CalendarEndpoint.requests.count == 4)
+        }
+
+        @Test func refreshingNowDoesntWaitADayAndReturnsTheFailures() async throws {
+            CalendarEndpoint.install(
+                calendar(["1": "New Year"]), calendar(["1": "New Year’s Day"]), .failure(.notConnectedToInternet),
+                calendar(["1": "New Year"]))
+            let service = makeService()
+            await service.toggle(singapore)?.value
+            #expect(await service.refreshNow().isEmpty)
+            #expect(try titles("SG") == ["New Year’s Day"])
+
+            #expect(await service.refreshNow() == [singapore])
+            // Only the button shows this, because there are still holidays to list.
+            #expect(service.downloadStates.isEmpty)
+            #expect(try titles("SG") == ["New Year’s Day"])
+            #expect(await service.refreshNow().isEmpty)
         }
 
         @Test func updatingReplacesTheSavedHolidays() async throws {

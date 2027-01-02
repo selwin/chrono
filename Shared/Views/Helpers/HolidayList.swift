@@ -6,14 +6,14 @@ struct HolidayList {
     struct Row: Identifiable {
         let title: String
         /// As in `PlainDay`.
-        let date: String
+        let day: String
         /// From A to Z.
         let countries: [Country]
 
-        var id: [String] { [date, title] + countries.map(\.code) }
+        var id: [String] { [day, title] + countries.map(\.code) }
 
         fileprivate static func comesBefore(_ a: Row, _ b: Row) -> Bool {
-            if a.date != b.date { return a.date < b.date }
+            if a.day != b.day { return a.day < b.day }
             if a.title != b.title { return a.title < b.title }
             return a.countries.map(\.name).lexicographicallyPrecedes(b.countries.map(\.name))
         }
@@ -46,8 +46,8 @@ struct HolidayList {
         _ holidays: [PublicHoliday], in countries: [Country], today: String,
         downloadStates: [String: PublicHolidayService.DownloadState] = [:], isDownloading: Bool = false
     ) {
-        let rows = Self.rows(for: holidays.filter { $0.date >= today }, in: countries)
-        months = Dictionary(grouping: rows) { String($0.date.prefix(7)) }
+        let rows = Self.rows(for: holidays.filter { $0.day >= today }, in: countries)
+        months = Dictionary(grouping: rows) { String($0.day.prefix(7)) }
             .map { Month(id: $0.key, rows: $0.value) }
             .sorted { $0.id < $1.id }
         upNext = rows.first
@@ -71,12 +71,12 @@ struct HolidayList {
             countries.first { $0.code == holiday.regionCode }.map { (holiday: holiday, country: $0) }
         }
         return Dictionary(grouping: holidays) {
-            [normalizedTitle($0.holiday.title), $0.holiday.date]
+            [normalizedTitle($0.holiday.title), $0.holiday.day]
         }
         .values.map { copies in
             let copies = copies.sorted { $0.country.name < $1.country.name }
             return Row(
-                title: copies[0].holiday.title, date: copies[0].holiday.date,
+                title: copies[0].holiday.title, day: copies[0].holiday.day,
                 countries: copies.map(\.country).reduce(into: []) { if !$0.contains($1) { $0.append($1) } })
         }
         .sorted(by: Row.comesBefore)

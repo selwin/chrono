@@ -1,3 +1,5 @@
+import Foundation
+
 extension Account {
     var statusText: String {
         switch state {
@@ -25,6 +27,20 @@ extension AddressBook.Access {
         case .notAsked: "Allow access"
         case .allowed: nil
         case .refused: "System Settings"
+        }
+    }
+}
+
+extension [PublicHoliday] {
+    /// Such as "Synced 2 Jan, 14:03", with the day in the region's order. Nil if none of the countries has saved holidays.
+    func lastSyncText(for countries: [Country], in timeZone: TimeZone = .current, locale: Locale = .current) -> String?
+    {
+        let codes = countries.map(\.code)
+        let dayStyle = Date.FormatStyle(locale: locale, calendar: .gregorian(in: timeZone), timeZone: timeZone)
+            .day().month(.abbreviated)
+        // The oldest, so the text is true of every country.
+        return filter { codes.contains($0.regionCode) }.map(\.downloadedAt).min().map {
+            "Synced \($0.formatted(dayStyle)), \($0.timeText(in: timeZone))"
         }
     }
 }

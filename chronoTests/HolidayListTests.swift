@@ -7,9 +7,9 @@ struct HolidayListTests {
     private let indonesia = Country.withCode("ID")!
     private let singapore = Country.withCode("SG")!
 
-    private func holiday(_ title: String, in code: String = "ID", _ date: String) -> PublicHoliday {
+    private func holiday(_ title: String, in code: String = "ID", _ day: String) -> PublicHoliday {
         PublicHoliday(
-            regionCode: code, externalID: title + date, title: title, date: date, notes: "Public holiday",
+            regionCode: code, externalID: title + day, title: title, day: day, notes: "Public holiday",
             downloadedAt: .now)
     }
 

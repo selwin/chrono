@@ -21,7 +21,7 @@ struct GoogleHolidayAPITests {
             holidays
                 == ["2027-12-31", "2028-01-01"].map {
                     ProviderHoliday(
-                        id: "new-year \($0)", title: "New Year", date: $0,
+                        id: "new-year \($0)", title: "New Year", day: $0,
                         notes: "Public holiday in England, Wales\nDate: may change")
                 })
     }

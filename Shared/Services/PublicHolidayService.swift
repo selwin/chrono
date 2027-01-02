@@ -2,7 +2,7 @@ import Foundation
 import Observation
 import SwiftData
 
-/// Keeps the chosen countries, and saves their public holidays.
+/// Keeps the chosen countries and source, and saves their public holidays.
 @MainActor @Observable
 final class PublicHolidayService {
     /// A country without upcoming holidays. One that has some shows nothing, because they stay until a download works.
@@ -18,28 +18,34 @@ final class PublicHolidayService {
 
     /// In the order they were added.
     private(set) var chosenCountries: [Country]
+    /// The same for every country.
+    private(set) var source: PublicHolidaySource
     /// By country code. Nothing for a first download that only just started, so that a quick one doesn't flicker.
     private(set) var downloadStates: [String: DownloadState] = [:]
     /// By country code. Shared, so a country is never downloaded twice at the same time.
     private var downloads: [String: Task<Void, Never>] = [:]
     var isDownloading: Bool { !downloads.isEmpty }
+    /// The codes of countries whose last download failed, even if they still have upcoming holidays.
+    private var failedCodes: Set<String> = []
     private let container: ModelContainer
-    private let api: any PublicHolidayAPI
+    private let session: URLSession
     private let defaults: UserDefaults
     private let progressDelay: Duration
 
     /// Where UserDefaults keeps the country codes. An empty list is a choice too.
     static let chosenCodesKey = "holidayCountryCodes"
+    static let sourceKey = "holidaySource"
 
     /// Chooses the Mac's region the first time.
     init(
-        container: ModelContainer, api: any PublicHolidayAPI = GoogleHolidayAPI(), defaults: UserDefaults = .standard,
+        container: ModelContainer, session: URLSession = .shared, defaults: UserDefaults = .standard,
         regionCode: String? = Locale.current.region?.identifier, progressDelay: Duration = .milliseconds(300)
     ) {
         self.container = container
-        self.api = api
+        self.session = session
         self.defaults = defaults
         self.progressDelay = progressDelay
+        source = defaults.string(forKey: Self.sourceKey).flatMap(PublicHolidaySource.init) ?? .vacanza
         if let codes = defaults.stringArray(forKey: Self.chosenCodesKey) {
             chosenCountries = codes.compactMap(Country.withCode)
         } else {
@@ -67,8 +73,25 @@ final class PublicHolidayService {
         saveChoice()
         downloads.removeValue(forKey: country.code)?.cancel()
         downloadStates[country.code] = nil
+        failedCodes.remove(country.code)
         // If this fails, `deleteLeftovers` tries again the next time chrono opens.
         try? delete(container.mainContext.holidays(in: country.code))
+    }
+
+    /// Replaces every saved holiday at once, without waiting a day. Returns the downloads, or nil if nothing changed.
+    @discardableResult
+    func changeSource(to newSource: PublicHolidaySource) -> Task<Void, Never>? {
+        guard newSource != source else { return nil }
+        source = newSource
+        defaults.set(newSource.rawValue, forKey: Self.sourceKey)
+        for download in downloads.values { download.cancel() }
+        downloads = [:]
+        downloadStates = [:]
+        failedCodes = []
+        // Otherwise a failed download would leave the old source's holidays in the list, and not show that it failed.
+        try? delete(container.mainContext.fetch(FetchDescriptor<PublicHoliday>()))
+        let newDownloads = chosenCountries.map { download($0) }
+        return Task { for download in newDownloads { await download.value } }
     }
 
     private func saveChoice() {
@@ -95,6 +118,13 @@ final class PublicHolidayService {
         }
         .map { download($0, at: now) }
         for download in downloads { await download.value }
+    }
+
+    /// Downloads every country, even if the last download was less than a day ago. Returns the ones that failed.
+    func refreshNow() async -> [Country] {
+        let downloads = chosenCountries.map { download($0) }
+        for download in downloads { await download.value }
+        return chosenCountries.filter { failedCodes.contains($0.code) }
     }
 
     /// Downloads only the countries that failed.
@@ -129,6 +159,7 @@ final class PublicHolidayService {
             // The country was removed, and may have been added again with a download of its own.
             guard !Task.isCancelled else { return }
             downloads[code] = nil
+            if hasFailed { failedCodes.insert(code) } else { failedCodes.remove(code) }
             downloadStates[code] = hasFailed && !hasUpcomingHolidays ? .failed : nil
         }
         downloads[code] = download
@@ -142,8 +173,12 @@ final class PublicHolidayService {
 
     /// Replaces the country's saved holidays. They stay as they are if the download fails or can't be read.
     private func updateHolidays(in country: Country, at now: Date) async throws {
-        let holidays = try await api.listHolidays(in: country).filter { Self.isSaved($0, at: now) }
-        // Otherwise a late download would bring back the holidays of a removed country.
+        // Not over yet, and up to two years ahead, although sources list more.
+        let end = Calendar.gregorian(in: .current).date(byAdding: .year, value: 2, to: now) ?? .distantFuture
+        let savedDays = PlainDay.text(for: now, in: .current)..<PlainDay.text(for: end, in: .current)
+        let holidays = try await source.api(session: session).listHolidays(in: country)
+            .filter { savedDays.contains($0.day) }
+        // Otherwise a late download would bring back the holidays of a removed country, or of the previous source.
         try Task.checkCancellation()
         let context = container.mainContext
         let keys = Set(holidays.map { PublicHoliday.key(country.code, $0.id) })
@@ -153,16 +188,9 @@ final class PublicHolidayService {
             context.insert(
                 PublicHoliday(
                     regionCode: country.code, externalID: holiday.id, title: holiday.title,
-                    date: holiday.date, notes: holiday.notes, downloadedAt: now))
+                    day: holiday.day, notes: holiday.notes, downloadedAt: now))
         }
         try context.saveOrRollBack()
-    }
-
-    /// Not over yet, and up to two years ahead, although sources list more.
-    private static func isSaved(_ holiday: ProviderHoliday, at now: Date) -> Bool {
-        guard let end = Calendar.gregorian(in: .current).date(byAdding: .year, value: 2, to: now) else { return false }
-        return holiday.date >= PlainDay.text(for: now, in: .current)
-            && holiday.date < PlainDay.text(for: end, in: .current)
     }
 
     /// Whether any saved holiday isn't over yet.
@@ -170,7 +198,7 @@ final class PublicHolidayService {
         let code = country.code
         let today = PlainDay.text(for: now, in: .current)
         let upcoming = FetchDescriptor<PublicHoliday>(
-            predicate: #Predicate { $0.regionCode == code && $0.date >= today })
+            predicate: #Predicate { $0.regionCode == code && $0.day >= today })
         return ((try? container.mainContext.fetchCount(upcoming)) ?? 0) > 0
     }
 

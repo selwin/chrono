@@ -8,6 +8,7 @@
             case severalAccounts, manyAccounts, noAccounts, waitingForSignIn, signInFailed, confirmRemove, notSetUp
             case contactsAllowed, contactsOff
             case threeCountries, noCountries, longCountryNames, downloadFailed, downloadsFailed, retryingDownload
+            case refreshingHolidays, refreshFailed
         }
 
         private let state: State
@@ -55,7 +56,11 @@
                         JoinApp(bundleID: "com.apple.Safari", displayName: "Safari"),
                     ]),
                 contactsAccess: contactsAccess, chosenCountries: countryCodes.compactMap(Country.withCode),
-                downloadStates: downloadStates, preferredBundleID: $preferredBundleID,
+                downloadStates: downloadStates, holidaySource: .vacanza,
+                lastHolidaySyncText: state == .noCountries ? nil : "Synced 2 Jan, 16:49",
+                isDownloadingHolidays: state == .refreshingHolidays || state == .retryingDownload,
+                refreshFailureMessage: state == .refreshFailed ? "Couldn’t download holidays in Singapore" : nil,
+                preferredBundleID: $preferredBundleID,
                 confirmingRemove: state == .confirmRemove ? accounts[2] : nil
             )
             .modelContainer(container)
@@ -122,6 +127,8 @@
     #Preview("Download failed") { SettingsPreview(.downloadFailed) }
     #Preview("Two downloads failed") { SettingsPreview(.downloadsFailed) }
     #Preview("Trying again") { SettingsPreview(.retryingDownload) }
+    #Preview("Refreshing holidays") { SettingsPreview(.refreshingHolidays) }
+    #Preview("Couldn't refresh holidays") { SettingsPreview(.refreshFailed) }
     #Preview("Choosing countries") { CountryChoicesPreview() }
     #Preview("Choosing the first country") { CountryChoicesPreview(codes: []) }
     #Preview("Searching countries") { CountryChoicesPreview(searchText: "kor") }

@@ -6,7 +6,7 @@ struct ProviderHoliday: Equatable {
     let id: String
     let title: String
     /// As in `PlainDay`. A longer holiday is one `ProviderHoliday` for each day.
-    let date: String
+    let day: String
     /// Empty if the source has none.
     let notes: String
 }

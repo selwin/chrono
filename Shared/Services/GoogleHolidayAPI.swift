@@ -64,7 +64,7 @@ extension GoogleHolidayAPI {
             let end = fields["DTEND"].flatMap(day), end > firstDay
         else { return nil }
         return sequence(first: firstDay) { PlainDay.adding(1, to: $0) }.prefix { $0 < end }
-            .map { ProviderHoliday(id: "\(id) \($0)", title: title, date: $0, notes: notes) }
+            .map { ProviderHoliday(id: "\(id) \($0)", title: title, day: $0, notes: notes) }
     }
 
     /// A long line continues on the next one, after a space or tab.
