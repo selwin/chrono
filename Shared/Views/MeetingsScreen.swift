@@ -37,6 +37,10 @@ struct MeetingsScreen: View {
     var actions = Actions()
     /// Shown instead of the selected meeting's details.
     var newMeetingForm: NewMeetingView?
+    /// Makes the other section once it is opened, so it loads nothing before. Gets whether its list takes the arrow keys.
+    var holidays: (Bool) -> AnyView = { _ in AnyView(EmptyView()) }
+    /// Not saved, so chrono always opens on the events.
+    @State var section = AppSection.events
     /// Not saved, so chrono always opens on every event.
     @State var filter = EventFilter.all
     @State var selectedKey: String?
@@ -46,6 +50,7 @@ struct MeetingsScreen: View {
     @State var expandedCard: ShowAll?
     /// Restarts the wait when the same link is copied again.
     @State private var copyCount = 0
+    @FocusState private var sectionButtonsHaveFocus: Bool
     @Environment(\.timeZone) private var timeZone
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -65,18 +70,18 @@ struct MeetingsScreen: View {
                 selectedKey: selected?.key, isFormShown: isFormShown, hasNotes: notes != nil,
                 hasGuests: !guests.isEmpty) == true
         HStack(alignment: .top, spacing: 16) {
-            MeetingsSidebar(
-                filter: $filter, list: list,
-                problem: SyncProblem(accounts: accounts, failedKeys: failedSyncKeys, now: now, timeZone: timeZone),
-                now: now, deletingKeys: deletingKeys, pendingReplies: pendingReplies, copied: copied,
-                isSample: isSample,
-                isFormShown: isFormShown, selectedKey: selected?.key, onSelectMeeting: select, copy: copy,
-                actions: actions
-            )
-            .frame(width: 400)
-            .padding(.vertical, 10)
+            sidebarAndList {
+                MeetingsList(
+                    filter: $filter, list: list,
+                    problem: SyncProblem(
+                        accounts: accounts, failedKeys: failedSyncKeys, now: now, timeZone: timeZone),
+                    now: now, deletingKeys: deletingKeys, pendingReplies: pendingReplies, copied: copied,
+                    isSample: isSample, isFormShown: isFormShown, isShown: section == .events,
+                    takesFocus: !sectionButtonsHaveFocus, selectedKey: selected?.key, onSelectMeeting: select,
+                    copy: copy, actions: actions)
+            }
             if let newMeetingForm {
-                newMeetingForm.padding(.vertical, 16)
+                newMeetingForm.padding(.vertical, 16).modifier(ShownInEvents(section: section))
             } else if let selected {
                 ZStack(alignment: .top) {
                     MeetingDetails(
@@ -115,12 +120,16 @@ struct MeetingsScreen: View {
                     }
                 }
                 .padding(.trailing, 16)
+                .modifier(ShownInEvents(section: section))
             }
         }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.24), value: section)
         .padding(.leading, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background { lake }
+        .focusedSceneValue(\.createMeeting, newMeetingCommand)
         .ignoresSafeArea()
+        .navigationTitle(section.title)
         .tint(.pine)
         // `preferredColorScheme` applies after the first draw, which leaves spinners white in dark mode.
         .environment(\.colorScheme, .light)
@@ -160,6 +169,36 @@ struct MeetingsScreen: View {
         // An open alert keeps its buttons, so close it once "Try again" can't work.
         .onChange(of: failedEvent == nil) { _, isGone in
             if isGone { actions.dismissFailedDelete() }
+        }
+    }
+
+    /// One panel, with the icons beside the list of the section.
+    private func sidebarAndList(@ViewBuilder events: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            SectionButtons(section: $section)
+                .focused($sectionButtonsHaveFocus)
+                // As far from the edge as from the Up next card, which has the same padding.
+                .padding(.leading, 14)
+                // Centers the first icon on the title.
+                .padding(.top, 4)
+            ZStack {
+                events().modifier(ShownInEvents(section: section))
+                if section == .holidays { holidays(!sectionButtonsHaveFocus).transition(.opacity) }
+            }
+            .frame(width: 392)
+        }
+        // The window buttons sit here.
+        .padding(.top, 50)
+        .panel(cornerRadius: 18)
+        .padding(.vertical, 10)
+    }
+
+    /// What File > New Meeting does. The form belongs to Events, so that is shown first. Nil for samples.
+    private var newMeetingCommand: (() -> Void)? {
+        if isSample { return nil }
+        return {
+            section = .events
+            actions.create()
         }
     }
 
@@ -236,5 +275,32 @@ struct MeetingsScreen: View {
         copied = CopiedLink(key: event.key, place: place)
         copyCount += 1
         AccessibilityNotification.Announcement("Copied").post()
+    }
+}
+
+/// Hides a part of Events behind the other section. Not removed, so that it stays as you left it.
+private struct ShownInEvents: ViewModifier {
+    let section: AppSection
+
+    func body(content: Content) -> some View {
+        let isShown = section == .events
+        content
+            .opacity(isShown ? 1 : 0)
+            .disabled(!isShown)
+            // Otherwise it would still scroll.
+            .allowsHitTesting(isShown)
+            .accessibilityHidden(!isShown)
+    }
+}
+
+extension FocusedValues {
+    private struct CreateMeetingKey: FocusedValueKey {
+        typealias Value = () -> Void
+    }
+
+    /// Opens the form for a new meeting in the front window. Used by File > New Meeting.
+    var createMeeting: (() -> Void)? {
+        get { self[CreateMeetingKey.self] }
+        set { self[CreateMeetingKey.self] = newValue }
     }
 }

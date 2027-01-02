@@ -25,22 +25,31 @@ extension GoogleTests {
                 defaults: UserDefaults(suiteName: defaultsName)!, regionCode: region, progressDelay: .zero)
         }
 
-        /// A calendar with these holidays, by ID.
+        /// A calendar with these holidays, by ID. They are a month away, so they are always saved.
         private func calendar(_ titles: KeyValuePairs<String, String>, kind: String = "Public holiday")
             -> CalendarEndpoint.Reply
         {
-            let events = titles.map { id, title in
-                """
-                BEGIN:VEVENT
-                DTSTART;VALUE=DATE:20270101
-                DTEND;VALUE=DATE:20270102
-                UID:\(id)
-                DESCRIPTION:\(kind)
-                SUMMARY:\(title)
-                END:VEVENT
-                """
-            }
-            return .json(200, (["BEGIN:VCALENDAR"] + events + ["END:VCALENDAR"]).joined(separator: "\n"))
+            let day = PlainDay.text(for: .now.addingTimeInterval(30 * 24 * 60 * 60), in: .current)
+            return calendar(titles.map { event(id: $0, $1, kind: kind, from: day, to: day) })
+        }
+
+        private func calendar(_ events: [String]) -> CalendarEndpoint.Reply {
+            .json(200, (["BEGIN:VCALENDAR"] + events + ["END:VCALENDAR"]).joined(separator: "\n"))
+        }
+
+        /// `lastDay` is included, unlike in Google's file.
+        private func event(
+            id: String, _ title: String, kind: String = "Public holiday", from firstDay: String, to lastDay: String
+        ) -> String {
+            """
+            BEGIN:VEVENT
+            DTSTART;VALUE=DATE:\(firstDay.replacing("-", with: ""))
+            DTEND;VALUE=DATE:\(PlainDay.adding(1, to: lastDay)!.replacing("-", with: ""))
+            UID:\(id)
+            DESCRIPTION:\(kind)
+            SUMMARY:\(title)
+            END:VEVENT
+            """
         }
 
         private func titles(_ regionCode: String) throws -> Set<String> {
@@ -162,6 +171,17 @@ extension GoogleTests {
             #expect(try titles("GB") == ["New Year’s Day", "Coronation"])
         }
 
+        @Test func savesUpcomingHolidaysForTwoYears() async throws {
+            let days = [
+                "over": ("2027-06-14", "2027-06-14"), "running": ("2027-06-14", "2027-06-15"),
+                "last": ("2029-06-14", "2029-06-16"), "too far": ("2029-06-15", "2029-06-15"),
+            ]
+            CalendarEndpoint.install(calendar(days.map { event(id: $0, $0, from: $1.0, to: $1.1) }))
+            let noon = try #require(PlainDay.startOfDay("2027-06-15", in: .current)).addingTimeInterval(12 * 60 * 60)
+            await makeService(region: "GB").refreshHolidays(at: noon)
+            #expect(try titles("GB") == ["running", "last"])
+        }
+
         @Test func aFailedUpdateKeepsTheSavedHolidaysAndShowsNothing() async throws {
             let partial = """
                 BEGIN:VCALENDAR
@@ -188,6 +208,15 @@ extension GoogleTests {
             }
             #expect(CalendarEndpoint.requests.count == 6)
             #expect(try titles("GB") == ["New Year", "Boxing Day"])
+        }
+
+        @Test func aFailureShowsOnceEverySavedHolidayIsOver() async throws {
+            CalendarEndpoint.install(calendar(["1": "New Year"]), .failure(.notConnectedToInternet))
+            let service = makeService()
+            await service.toggle(unitedKingdom)?.value
+            // The only holiday was a month after the first download.
+            await refresh(service, afterDays: 40)
+            #expect(service.downloadStates == ["GB": .failed])
         }
 
         @Test func refreshesOnceADayAndTriesAgainAfterAFailure() async throws {

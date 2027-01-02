@@ -8,6 +8,7 @@ struct MeetingsView: View {
     let viewModel: MeetingsViewModel
     let newMeeting: NewMeetingViewModel
     let calendarSync: CalendarSyncService
+    let publicHolidays: PublicHolidayService
     /// Samples can't create meetings, so nobody is emailed by accident.
     var isSample = false
     @Environment(\.modelContext) private var context
@@ -33,9 +34,14 @@ struct MeetingsView: View {
                     delete: delete,
                     dismissFailedDelete: viewModel.dismissFailedDelete),
                 newMeetingForm: showsNewMeeting
-                    ? NewMeetingView(viewModel: newMeeting, addressBook: addressBook, close: closeForm) : nil)
+                    ? NewMeetingView(viewModel: newMeeting, addressBook: addressBook, close: closeForm) : nil,
+                holidays: { takesFocus in
+                    AnyView(
+                        HolidaysView(
+                            publicHolidays: publicHolidays, now: timeline.date, isSample: isSample,
+                            takesFocus: takesFocus))
+                })
         }
-        .navigationTitle("Events")
         .task {
             guard !isSample else { return }
             await calendarSync.syncAccounts()

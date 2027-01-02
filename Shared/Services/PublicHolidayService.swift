@@ -5,7 +5,7 @@ import SwiftData
 /// Keeps the chosen countries, and saves the public holidays that Google lists for them.
 @MainActor @Observable
 final class PublicHolidayService {
-    /// A country without saved holidays. One that has some shows nothing, because they stay until a download works.
+    /// A country without upcoming holidays. One that has some shows nothing, because they stay until a download works.
     enum DownloadState {
         case downloading, failed
         /// Trying again. Looks the same as `failed`, so that a quick attempt doesn't flicker.
@@ -22,6 +22,7 @@ final class PublicHolidayService {
     private(set) var downloadStates: [String: DownloadState] = [:]
     /// By country code. Shared, so a country is never downloaded twice at the same time.
     private var downloads: [String: Task<Void, Never>] = [:]
+    var isDownloading: Bool { !downloads.isEmpty }
     private let container: ModelContainer
     private let api: PublicHolidayAPI
     private let defaults: UserDefaults
@@ -113,14 +114,14 @@ final class PublicHolidayService {
     private func download(_ country: Country, at now: Date = .now) -> Task<Void, Never> {
         let code = country.code
         if let running = downloads[code] { return running }
-        let hasHolidays = lastDownload(of: country) != nil
+        let hasUpcomingHolidays = hasUpcomingHolidays(in: country, at: now)
         // At once, so that Try again can't be clicked twice.
         if downloadStates[code] == .failed { downloadStates[code] = .retrying }
         let download = Task {
             var hasFailed = false
             do {
                 // Cancelled once the download ends, or the country is removed.
-                async let _ = hasHolidays ? () : showProgress(of: code)
+                async let _ = hasUpcomingHolidays ? () : showProgress(of: code)
                 try await updateHolidays(in: country, at: now)
             } catch {
                 hasFailed = true
@@ -128,7 +129,7 @@ final class PublicHolidayService {
             // The country was removed, and may have been added again with a download of its own.
             guard !Task.isCancelled else { return }
             downloads[code] = nil
-            downloadStates[code] = hasFailed && !hasHolidays ? .failed : nil
+            downloadStates[code] = hasFailed && !hasUpcomingHolidays ? .failed : nil
         }
         downloads[code] = download
         return download
@@ -141,7 +142,7 @@ final class PublicHolidayService {
 
     /// Replaces the country's saved holidays. They stay as they are if the download fails or can't be read.
     private func updateHolidays(in country: Country, at now: Date) async throws {
-        let holidays = try await api.listHolidays(in: country)
+        let holidays = try await api.listHolidays(in: country).filter { Self.isSaved($0, at: now) }
         // Otherwise a late download would bring back the holidays of a removed country.
         try Task.checkCancellation()
         let context = container.mainContext
@@ -155,6 +156,22 @@ final class PublicHolidayService {
                     firstDay: holiday.firstDay, lastDay: holiday.lastDay, notes: holiday.notes, downloadedAt: now))
         }
         try context.saveOrRollBack()
+    }
+
+    /// Not over yet, and up to two years ahead, of the five that Google lists.
+    private static func isSaved(_ holiday: ProviderHoliday, at now: Date) -> Bool {
+        guard let end = Calendar.gregorian(in: .current).date(byAdding: .year, value: 2, to: now) else { return false }
+        return holiday.lastDay >= PlainDay.text(for: now, in: .current)
+            && holiday.firstDay < PlainDay.text(for: end, in: .current)
+    }
+
+    /// Whether any saved holiday isn't over yet.
+    private func hasUpcomingHolidays(in country: Country, at now: Date) -> Bool {
+        let code = country.code
+        let today = PlainDay.text(for: now, in: .current)
+        let upcoming = FetchDescriptor<PublicHoliday>(
+            predicate: #Predicate { $0.regionCode == code && $0.lastDay >= today })
+        return ((try? container.mainContext.fetchCount(upcoming)) ?? 0) > 0
     }
 
     /// Nil without saved holidays.
